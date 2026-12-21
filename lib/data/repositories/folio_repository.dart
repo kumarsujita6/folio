@@ -1,0 +1,608 @@
+import 'package:drift/drift.dart';
+
+import '../../core/services/notification_service.dart';
+import '../db/app_database.dart';
+import '../db/sample_data.dart';
+
+/// Unified repository encapsulating all encrypted Drift operations,
+/// payment-history logging, backup serialization, and reminder syncing.
+class FolioRepository {
+  FolioRepository({
+    required this._db,
+    required this._notifications,
+  });
+
+  final AppDatabase _db;
+  final NotificationService _notifications;
+
+  // --- Reactive Streams ---
+
+  Stream<List<CreditCardEntry>> watchCards() {
+    return (_db.select(_db.creditCards)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.sortOrder),
+            (t) => OrderingTerm(expression: t.id),
+          ]))
+        .watch();
+  }
+
+  Stream<List<LoanEntry>> watchLoans() {
+    return (_db.select(_db.loans)
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.emiDay),
+            (t) => OrderingTerm(expression: t.id),
+          ]))
+        .watch();
+  }
+
+  Stream<List<BankAccountEntry>> watchBankAccounts() {
+    return (_db.select(_db.bankAccounts)
+          ..orderBy([
+            (t) => OrderingTerm(
+                  expression: t.currentBalance,
+                  mode: OrderingMode.desc,
+                ),
+            (t) => OrderingTerm(expression: t.id),
+          ]))
+        .watch();
+  }
+
+  Stream<List<PaymentHistoryEntry>> watchPaymentHistory({
+    String? entityType,
+    int? entityId,
+  }) {
+    final query = _db.select(_db.paymentHistory);
+    if (entityType != null && entityId != null) {
+      query.where(
+        (t) =>
+            t.entityType.equals(entityType) & t.entityId.equals(entityId),
+      );
+    }
+    query.orderBy([
+      (t) => OrderingTerm(expression: t.paidAt, mode: OrderingMode.desc),
+      (t) => OrderingTerm(expression: t.id, mode: OrderingMode.desc),
+    ]);
+    return query.watch();
+  }
+
+  // --- Credit Cards ---
+
+  Future<int> saveCard({
+    int? id,
+    required String bankName,
+    required String cardName,
+    required String network,
+    required String last4,
+    required double creditLimit,
+    required int statementDay,
+    required int dueDay,
+    required double totalDue,
+    required double minDue,
+    required double paidAmount,
+    required bool isPaidThisCycle,
+    required String skinId,
+    required bool remindersEnabled,
+  }) async {
+    int cardId;
+    if (id == null) {
+      final count = await _db.select(_db.creditCards).get();
+      cardId = await _db.into(_db.creditCards).insert(
+            CreditCardsCompanion.insert(
+              bankName: bankName.trim(),
+              cardName: cardName.trim(),
+              network: Value(network),
+              last4: last4.trim(),
+              creditLimit: Value(creditLimit),
+              statementDay: statementDay,
+              dueDay: dueDay,
+              totalDue: Value(totalDue),
+              minDue: Value(minDue),
+              paidAmount: Value(isPaidThisCycle ? totalDue : paidAmount),
+              isPaidThisCycle: Value(isPaidThisCycle),
+              skinId: Value(skinId),
+              sortOrder: Value(count.length),
+              createdAt: Value(DateTime.now()),
+            ),
+          );
+    } else {
+      cardId = id;
+      await (_db.update(_db.creditCards)..where((t) => t.id.equals(id))).write(
+        CreditCardsCompanion(
+          bankName: Value(bankName.trim()),
+          cardName: Value(cardName.trim()),
+          network: Value(network),
+          last4: Value(last4.trim()),
+          creditLimit: Value(creditLimit),
+          statementDay: Value(statementDay),
+          dueDay: Value(dueDay),
+          totalDue: Value(totalDue),
+          minDue: Value(minDue),
+          paidAmount: Value(isPaidThisCycle ? totalDue : paidAmount),
+          isPaidThisCycle: Value(isPaidThisCycle),
+          skinId: Value(skinId),
+        ),
+      );
+    }
+    final entry = await (_db.select(_db.creditCards)
+          ..where((t) => t.id.equals(cardId)))
+        .getSingle();
+    await _notifications.scheduleCard(entry, enabled: remindersEnabled);
+    return cardId;
+  }
+
+  Future<void> toggleCardPaid(
+    CreditCardEntry card, {
+    required bool markPaid,
+    required bool remindersEnabled,
+    String note = 'Marked paid in Folio',
+  }) async {
+    final remaining = (card.totalDue - card.paidAmount).clamp(0.0, card.totalDue);
+    await _db.transaction(() async {
+      await (_db.update(_db.creditCards)..where((t) => t.id.equals(card.id)))
+          .write(
+        CreditCardsCompanion(
+          isPaidThisCycle: Value(markPaid),
+          paidAmount: Value(markPaid ? card.totalDue : 0.0),
+        ),
+      );
+      if (markPaid && remaining > 0) {
+        await _db.into(_db.paymentHistory).insert(
+              PaymentHistoryCompanion.insert(
+                entityType: 'card',
+                entityId: card.id,
+                amount: remaining,
+                paidAt: Value(DateTime.now()),
+                note: Value(note),
+              ),
+            );
+      }
+    });
+
+    if (markPaid) {
+      await _notifications.cancelCard(card.id);
+    } else {
+      final updated = await (_db.select(_db.creditCards)
+            ..where((t) => t.id.equals(card.id)))
+          .getSingle();
+      await _notifications.scheduleCard(updated, enabled: remindersEnabled);
+    }
+  }
+
+  Future<void> recordCardPartialPayment(
+    CreditCardEntry card, {
+    required double amount,
+    required bool remindersEnabled,
+    String note = 'Partial payment',
+  }) async {
+    if (amount <= 0) return;
+    final newPaid = (card.paidAmount + amount).clamp(0.0, card.totalDue > 0 ? card.totalDue : card.paidAmount + amount);
+    final isNowPaid = card.totalDue > 0 && newPaid >= card.totalDue;
+    await _db.transaction(() async {
+      await (_db.update(_db.creditCards)..where((t) => t.id.equals(card.id)))
+          .write(
+        CreditCardsCompanion(
+          paidAmount: Value(newPaid),
+          isPaidThisCycle: Value(isNowPaid),
+        ),
+      );
+      await _db.into(_db.paymentHistory).insert(
+            PaymentHistoryCompanion.insert(
+              entityType: 'card',
+              entityId: card.id,
+              amount: amount,
+              paidAt: Value(DateTime.now()),
+              note: Value(note),
+            ),
+          );
+    });
+    if (isNowPaid) {
+      await _notifications.cancelCard(card.id);
+    } else {
+      final updated = await (_db.select(_db.creditCards)
+            ..where((t) => t.id.equals(card.id)))
+          .getSingle();
+      await _notifications.scheduleCard(updated, enabled: remindersEnabled);
+    }
+  }
+
+  Future<void> deleteCard(int cardId) async {
+    await _db.transaction(() async {
+      await (_db.delete(_db.paymentHistory)
+            ..where(
+              (t) => t.entityType.equals('card') & t.entityId.equals(cardId),
+            ))
+          .go();
+      await (_db.delete(_db.creditCards)..where((t) => t.id.equals(cardId)))
+          .go();
+    });
+    await _notifications.cancelCard(cardId);
+  }
+
+  // --- Loans / EMIs ---
+
+  Future<int> saveLoan({
+    int? id,
+    required String lenderName,
+    required String loanName,
+    required String loanType,
+    required double emiAmount,
+    required int emiDay,
+    required int totalEmis,
+    required int paidEmis,
+    required int? linkedBankAccountId,
+    required bool isPaidThisMonth,
+    required String skinId,
+    required bool remindersEnabled,
+  }) async {
+    int loanId;
+    if (id == null) {
+      loanId = await _db.into(_db.loans).insert(
+            LoansCompanion.insert(
+              lenderName: lenderName.trim(),
+              loanName: loanName.trim(),
+              loanType: Value(loanType),
+              emiAmount: Value(emiAmount),
+              emiDay: emiDay,
+              totalEmis: totalEmis,
+              paidEmis: Value(paidEmis.clamp(0, totalEmis)),
+              linkedBankAccountId: Value(linkedBankAccountId),
+              isPaidThisMonth: Value(isPaidThisMonth),
+              skinId: Value(skinId),
+              createdAt: Value(DateTime.now()),
+            ),
+          );
+    } else {
+      loanId = id;
+      await (_db.update(_db.loans)..where((t) => t.id.equals(id))).write(
+        LoansCompanion(
+          lenderName: Value(lenderName.trim()),
+          loanName: Value(loanName.trim()),
+          loanType: Value(loanType),
+          emiAmount: Value(emiAmount),
+          emiDay: Value(emiDay),
+          totalEmis: Value(totalEmis),
+          paidEmis: Value(paidEmis.clamp(0, totalEmis)),
+          linkedBankAccountId: Value(linkedBankAccountId),
+          isPaidThisMonth: Value(isPaidThisMonth),
+          skinId: Value(skinId),
+        ),
+      );
+    }
+    final entry = await (_db.select(_db.loans)
+          ..where((t) => t.id.equals(loanId)))
+        .getSingle();
+    await _notifications.scheduleLoan(entry, enabled: remindersEnabled);
+    return loanId;
+  }
+
+  Future<void> toggleLoanPaid(
+    LoanEntry loan, {
+    required bool markPaid,
+    required bool remindersEnabled,
+  }) async {
+    final nextPaidEmis = markPaid
+        ? (loan.paidEmis + 1).clamp(0, loan.totalEmis)
+        : (loan.paidEmis - 1).clamp(0, loan.totalEmis);
+    await _db.transaction(() async {
+      await (_db.update(_db.loans)..where((t) => t.id.equals(loan.id))).write(
+        LoansCompanion(
+          isPaidThisMonth: Value(markPaid),
+          paidEmis: Value(nextPaidEmis),
+        ),
+      );
+      if (markPaid && loan.emiAmount > 0) {
+        await _db.into(_db.paymentHistory).insert(
+              PaymentHistoryCompanion.insert(
+                entityType: 'loan',
+                entityId: loan.id,
+                amount: loan.emiAmount,
+                paidAt: Value(DateTime.now()),
+                note: Value('EMI #$nextPaidEmis paid'),
+              ),
+            );
+      }
+    });
+    if (markPaid) {
+      await _notifications.cancelLoan(loan.id);
+    } else {
+      final updated = await (_db.select(_db.loans)
+            ..where((t) => t.id.equals(loan.id)))
+          .getSingle();
+      await _notifications.scheduleLoan(updated, enabled: remindersEnabled);
+    }
+  }
+
+  Future<void> deleteLoan(int loanId) async {
+    await _db.transaction(() async {
+      await (_db.delete(_db.paymentHistory)
+            ..where(
+              (t) => t.entityType.equals('loan') & t.entityId.equals(loanId),
+            ))
+          .go();
+      await (_db.delete(_db.loans)..where((t) => t.id.equals(loanId))).go();
+    });
+    await _notifications.cancelLoan(loanId);
+  }
+
+  // --- Bank Accounts ---
+
+  Future<int> saveBankAccount({
+    int? id,
+    required String bankName,
+    required String accountNickname,
+    required String accountType,
+    required String last4,
+    required double currentBalance,
+    required String skinId,
+  }) async {
+    if (id == null) {
+      return _db.into(_db.bankAccounts).insert(
+            BankAccountsCompanion.insert(
+              bankName: bankName.trim(),
+              accountNickname: accountNickname.trim(),
+              accountType: Value(accountType),
+              last4: last4.trim(),
+              currentBalance: Value(currentBalance),
+              skinId: Value(skinId),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
+    }
+    await (_db.update(_db.bankAccounts)..where((t) => t.id.equals(id))).write(
+      BankAccountsCompanion(
+        bankName: Value(bankName.trim()),
+        accountNickname: Value(accountNickname.trim()),
+        accountType: Value(accountType),
+        last4: Value(last4.trim()),
+        currentBalance: Value(currentBalance),
+        skinId: Value(skinId),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+    return id;
+  }
+
+  Future<void> updateBankBalance(int accountId, double newBalance) async {
+    await (_db.update(_db.bankAccounts)..where((t) => t.id.equals(accountId)))
+        .write(
+      BankAccountsCompanion(
+        currentBalance: Value(newBalance),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
+  }
+
+  Future<void> deleteBankAccount(int accountId) async {
+    await (_db.delete(_db.bankAccounts)..where((t) => t.id.equals(accountId)))
+        .go();
+  }
+
+  // --- Sample / Clear / Reminders ---
+
+  Future<void> loadSampleData({required bool remindersEnabled}) async {
+    await SampleData.seed(_db);
+    await syncReminders(enabled: remindersEnabled);
+  }
+
+  Future<void> clearAllData() async {
+    await _db.transaction(() async {
+      await _db.delete(_db.paymentHistory).go();
+      await _db.delete(_db.loans).go();
+      await _db.delete(_db.creditCards).go();
+      await _db.delete(_db.bankAccounts).go();
+    });
+    await _notifications.cancelAll();
+  }
+
+  Future<void> syncReminders({required bool enabled}) async {
+    final cards = await _db.select(_db.creditCards).get();
+    final loans = await _db.select(_db.loans).get();
+    await _notifications.syncAll(
+      cards: cards,
+      loans: loans,
+      enabled: enabled,
+    );
+  }
+
+  // --- Encrypted Backup Serialization ---
+
+  Future<Map<String, dynamic>> exportSnapshot() async {
+    final cards = await _db.select(_db.creditCards).get();
+    final banks = await _db.select(_db.bankAccounts).get();
+    final loans = await _db.select(_db.loans).get();
+    final history = await _db.select(_db.paymentHistory).get();
+
+    return {
+      'app': 'Folio',
+      'exportedAt': DateTime.now().toIso8601String(),
+      'schemaVersion': 1,
+      'bankAccounts': banks
+          .map(
+            (b) => {
+              'id': b.id,
+              'bankName': b.bankName,
+              'accountNickname': b.accountNickname,
+              'accountType': b.accountType,
+              'last4': b.last4,
+              'currentBalance': b.currentBalance,
+              'skinId': b.skinId,
+              'updatedAt': b.updatedAt.toIso8601String(),
+            },
+          )
+          .toList(),
+      'creditCards': cards
+          .map(
+            (c) => {
+              'id': c.id,
+              'bankName': c.bankName,
+              'cardName': c.cardName,
+              'network': c.network,
+              'last4': c.last4,
+              'creditLimit': c.creditLimit,
+              'statementDay': c.statementDay,
+              'dueDay': c.dueDay,
+              'totalDue': c.totalDue,
+              'minDue': c.minDue,
+              'paidAmount': c.paidAmount,
+              'isPaidThisCycle': c.isPaidThisCycle,
+              'skinId': c.skinId,
+              'sortOrder': c.sortOrder,
+              'createdAt': c.createdAt.toIso8601String(),
+            },
+          )
+          .toList(),
+      'loans': loans
+          .map(
+            (l) => {
+              'id': l.id,
+              'lenderName': l.lenderName,
+              'loanName': l.loanName,
+              'loanType': l.loanType,
+              'emiAmount': l.emiAmount,
+              'emiDay': l.emiDay,
+              'totalEmis': l.totalEmis,
+              'paidEmis': l.paidEmis,
+              'linkedBankAccountId': l.linkedBankAccountId,
+              'isPaidThisMonth': l.isPaidThisMonth,
+              'skinId': l.skinId,
+              'createdAt': l.createdAt.toIso8601String(),
+            },
+          )
+          .toList(),
+      'paymentHistory': history
+          .map(
+            (h) => {
+              'entityType': h.entityType,
+              'entityId': h.entityId,
+              'amount': h.amount,
+              'paidAt': h.paidAt.toIso8601String(),
+              'note': h.note,
+            },
+          )
+          .toList(),
+    };
+  }
+
+  /// Replaces local data atomically with a decrypted backup snapshot,
+  /// remapping foreign keys (`linkedBankAccountId` and `paymentHistory.entityId`).
+  Future<void> importSnapshot(
+    Map<String, dynamic> snapshot, {
+    required bool remindersEnabled,
+  }) async {
+    final banksRaw = (snapshot['bankAccounts'] as List?) ?? const [];
+    final cardsRaw = (snapshot['creditCards'] as List?) ?? const [];
+    final loansRaw = (snapshot['loans'] as List?) ?? const [];
+    final historyRaw = (snapshot['paymentHistory'] as List?) ?? const [];
+
+    await _db.transaction(() async {
+      await _db.delete(_db.paymentHistory).go();
+      await _db.delete(_db.loans).go();
+      await _db.delete(_db.creditCards).go();
+      await _db.delete(_db.bankAccounts).go();
+
+      final bankIdMap = <int, int>{};
+      for (final raw in banksRaw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final oldId = m['id'] as int?;
+        final newId = await _db.into(_db.bankAccounts).insert(
+              BankAccountsCompanion.insert(
+                bankName: m['bankName'] as String,
+                accountNickname: m['accountNickname'] as String,
+                accountType: Value(m['accountType'] as String? ?? 'Savings'),
+                last4: (m['last4'] as String).padLeft(4, '0').substring(0, 4),
+                currentBalance:
+                    Value((m['currentBalance'] as num?)?.toDouble() ?? 0.0),
+                skinId: Value(m['skinId'] as String? ?? 'oceanic_slate'),
+                updatedAt: Value(
+                  DateTime.tryParse(m['updatedAt'] as String? ?? '') ??
+                      DateTime.now(),
+                ),
+              ),
+            );
+        if (oldId != null) bankIdMap[oldId] = newId;
+      }
+
+      final cardIdMap = <int, int>{};
+      for (final raw in cardsRaw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final oldId = m['id'] as int?;
+        final newId = await _db.into(_db.creditCards).insert(
+              CreditCardsCompanion.insert(
+                bankName: m['bankName'] as String,
+                cardName: m['cardName'] as String,
+                network: Value(m['network'] as String? ?? 'Visa'),
+                last4: (m['last4'] as String).padLeft(4, '0').substring(0, 4),
+                creditLimit:
+                    Value((m['creditLimit'] as num?)?.toDouble() ?? 0.0),
+                statementDay: (m['statementDay'] as num).toInt().clamp(1, 31),
+                dueDay: (m['dueDay'] as num).toInt().clamp(1, 31),
+                totalDue: Value((m['totalDue'] as num?)?.toDouble() ?? 0.0),
+                minDue: Value((m['minDue'] as num?)?.toDouble() ?? 0.0),
+                paidAmount: Value((m['paidAmount'] as num?)?.toDouble() ?? 0.0),
+                isPaidThisCycle:
+                    Value(m['isPaidThisCycle'] as bool? ?? false),
+                skinId: Value(m['skinId'] as String? ?? 'midnight_cyber'),
+                sortOrder: Value((m['sortOrder'] as num?)?.toInt() ?? 0),
+                createdAt: Value(
+                  DateTime.tryParse(m['createdAt'] as String? ?? '') ??
+                      DateTime.now(),
+                ),
+              ),
+            );
+        if (oldId != null) cardIdMap[oldId] = newId;
+      }
+
+      final loanIdMap = <int, int>{};
+      for (final raw in loansRaw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final oldId = m['id'] as int?;
+        final oldLinkedBank = m['linkedBankAccountId'] as int?;
+        final newId = await _db.into(_db.loans).insert(
+              LoansCompanion.insert(
+                lenderName: m['lenderName'] as String,
+                loanName: m['loanName'] as String,
+                loanType: Value(m['loanType'] as String? ?? 'Personal'),
+                emiAmount: Value((m['emiAmount'] as num?)?.toDouble() ?? 0.0),
+                emiDay: (m['emiDay'] as num).toInt().clamp(1, 31),
+                totalEmis: (m['totalEmis'] as num).toInt().clamp(1, 600),
+                paidEmis: Value((m['paidEmis'] as num?)?.toInt() ?? 0),
+                linkedBankAccountId: Value(
+                  oldLinkedBank != null ? bankIdMap[oldLinkedBank] : null,
+                ),
+                isPaidThisMonth:
+                    Value(m['isPaidThisMonth'] as bool? ?? false),
+                skinId: Value(m['skinId'] as String? ?? 'brushed_obsidian'),
+                createdAt: Value(
+                  DateTime.tryParse(m['createdAt'] as String? ?? '') ??
+                      DateTime.now(),
+                ),
+              ),
+            );
+        if (oldId != null) loanIdMap[oldId] = newId;
+      }
+
+      for (final raw in historyRaw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final type = m['entityType'] as String? ?? 'card';
+        final oldEntityId = (m['entityId'] as num?)?.toInt() ?? 0;
+        final mappedId =
+            type == 'loan' ? loanIdMap[oldEntityId] : cardIdMap[oldEntityId];
+        if (mappedId == null) continue;
+        await _db.into(_db.paymentHistory).insert(
+              PaymentHistoryCompanion.insert(
+                entityType: type,
+                entityId: mappedId,
+                amount: (m['amount'] as num?)?.toDouble() ?? 0.0,
+                paidAt: Value(
+                  DateTime.tryParse(m['paidAt'] as String? ?? '') ??
+                      DateTime.now(),
+                ),
+                note: Value(m['note'] as String? ?? ''),
+              ),
+            );
+      }
+    });
+
+    await syncReminders(enabled: remindersEnabled);
+  }
+}

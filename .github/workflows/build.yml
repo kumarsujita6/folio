@@ -1,0 +1,94 @@
+name: Build & Verify Folio APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Analyze, Test & Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Run unit tests
+        run: flutter test
+
+      - name: Configure optional Android release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "Decoding release keystore from GitHub Secrets..."
+            echo "$KEYSTORE_BASE64" | base64 --decode > "${{ runner.temp }}/folio-release.jks"
+            echo "FOLIO_KEYSTORE_PATH=${{ runner.temp }}/folio-release.jks" >> "$GITHUB_ENV"
+            echo "FOLIO_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "FOLIO_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "FOLIO_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "No release keystore secrets configured; falling back to debug signing config."
+          fi
+
+      - name: Build release Android APK
+        run: flutter build apk --release
+
+      - name: Verify Zero-Cloud release manifest guardrails
+        run: |
+          MANIFEST="build/app/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            if grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+              echo "::error::Release manifest unexpectedly contains android.permission.INTERNET!"
+              exit 1
+            fi
+            if grep -q 'android.permission.READ_MEDIA_IMAGES' "$MANIFEST"; then
+              echo "::error::Release manifest unexpectedly contains android.permission.READ_MEDIA_IMAGES!"
+              exit 1
+            fi
+            echo "Privacy guardrail passed: zero INTERNET or READ_MEDIA_IMAGES permissions in release manifest."
+          else
+            echo "Warning: merged release manifest not found at $MANIFEST"
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: folio-android-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/app/outputs/flutter-apk/app-release.apk
+          generate_release_notes: true

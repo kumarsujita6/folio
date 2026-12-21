@@ -1,0 +1,42 @@
+name: folio
+description: "Offline-first, zero-tracking personal wallet for credit cards, loans/EMIs, and bank accounts."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  cryptography: ^2.9.0
+  drift: ^2.36.0
+  flutter:
+    sdk: flutter
+  flutter_local_notifications: ^23.2.0
+  flutter_riverpod: ^3.5.0
+  flutter_secure_storage: ^11.2.0
+  intl: ^0.20.3
+  local_auth: ^3.0.4
+  material_ui: ^1.1.0
+  path: ^1.9.1
+  path_provider: ^2.1.7
+  sensors_plus: ^7.1.1
+  sqlite3: ^3.9.3
+  timezone: ^0.11.2
+
+dev_dependencies:
+  build_runner: ^2.17.2
+  drift_dev: ^2.36.0
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  mocktail: ^1.0.5
+
+# Bundle AES-256 SQLCipher natively via sqlite3 v3 Dart build hooks
+# (replaces the obsolete sqlcipher_flutter_libs 0.7.0+eol package).
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlcipher
+
+flutter:
+  uses-material-design: true
