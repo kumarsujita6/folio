@@ -30,7 +30,7 @@ val hasFileSigning = keystorePropertiesFile.exists() &&
 
 android {
     namespace = "com.folio.finance"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
