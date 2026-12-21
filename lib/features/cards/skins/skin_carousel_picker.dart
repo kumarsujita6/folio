@@ -59,45 +59,53 @@ class SkinCarouselPicker extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Expanded(
-                    child: Stack(
-                      children: [
-                        ProceduralCardWidget(
-                          skinId: skin.id,
-                          headerTitle: previewHeader.isEmpty
-                              ? 'FOLIO'
-                              : previewHeader,
-                          subtitle: '',
-                          last4: previewLast4.length == 4
-                              ? previewLast4
-                              : 'â€¢â€¢â€¢â€¢',
-                          compact: true,
-                          cornerRadius: 9,
-                        ),
-                        if (isSuggested)
-                          Positioned(
-                            top: 4,
-                            right: 4,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.65),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: const Text(
-                                'AUTO',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 7,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 0.5,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(9),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Center(
+                            child: ProceduralCardWidget(
+                              skinId: skin.id,
+                              headerTitle: previewHeader.isEmpty
+                                  ? 'FOLIO'
+                                  : previewHeader,
+                              subtitle: '',
+                              last4: previewLast4.length == 4
+                                  ? previewLast4
+                                  : '\u2022\u2022\u2022\u2022',
+                              compact: true,
+                              cornerRadius: 9,
+                            ),
+                          ),
+                          if (isSuggested)
+                            Positioned(
+                              top: 4,
+                              right: 4,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.65),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  'AUTO',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 7,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.5,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 5),

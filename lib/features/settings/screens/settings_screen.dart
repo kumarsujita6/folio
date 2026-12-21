@@ -62,7 +62,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       SizedBox(width: 8),
                       Text(
-                        'Zero Cloud Â· 100% Offline Vault',
+                        'Zero Cloud \u00B7 100% Offline Vault',
                         style: TextStyle(
                           color: FolioColors.emerald,
                           fontSize: 14.5,
@@ -73,7 +73,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'No INTERNET permission Â· No ads Â· No analytics Â· AES-256 SQLCipher database keyed by Android Keystore Â· Last 4 digits only.',
+                    'No INTERNET permission \u00B7 No ads \u00B7 No analytics \u00B7 AES-256 SQLCipher database keyed by Android Keystore \u00B7 Last 4 digits only.',
                     style: TextStyle(
                       color: FolioColors.emerald,
                       fontSize: 12,
@@ -134,8 +134,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   title: const Text('Allow Screenshots'),
                   subtitle: Text(
                     settings.allowScreenshots
-                        ? 'FLAG_SECURE disabled â€” balances visible in Recents'
-                        : 'FLAG_SECURE active â€” screenshots & Recents hidden',
+                        ? 'FLAG_SECURE disabled \u2014 balances visible in Recents'
+                        : 'FLAG_SECURE active \u2014 screenshots & Recents hidden',
                   ),
                   value: settings.allowScreenshots,
                   onChanged: (v) {
@@ -236,7 +236,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
             Center(
               child: Text(
-                'Folio v0.1.0 Â· MIT Open Source',
+                'Folio v0.2.1 \u00B7 MIT Open Source',
                 style: TextStyle(
                   color: context.folioTextMuted,
                   fontSize: 12,

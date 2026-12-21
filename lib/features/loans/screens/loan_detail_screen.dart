@@ -106,7 +106,7 @@ class LoanDetailScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${loan.lenderName.toUpperCase()} Â· ${loan.loanType.toUpperCase()}',
+                        '${loan.lenderName.toUpperCase()} \u00B7 ${loan.loanType.toUpperCase()}',
                         style: TextStyle(
                           color: skin.subtleTextColor,
                           fontSize: 11,
@@ -137,7 +137,7 @@ class LoanDetailScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '${loan.paidEmis} paid Â· $remainingEmis remaining of ${loan.totalEmis} EMIs',
+                        '${loan.paidEmis} paid \u00B7 $remainingEmis remaining of ${loan.totalEmis} EMIs',
                         style: TextStyle(
                           color: skin.subtleTextColor,
                           fontSize: 12,
@@ -178,7 +178,7 @@ class LoanDetailScreen extends ConsumerWidget {
                   _InfoRow(
                     label: 'Auto-Debit Account',
                     value:
-                        '${linkedBank.bankName} â€¢â€¢ ${linkedBank.last4} (${CurrencyFormatter.formatInr(linkedBank.currentBalance)})',
+                        '${linkedBank.bankName} \u2022\u2022 ${linkedBank.last4} (${CurrencyFormatter.formatInr(linkedBank.currentBalance)})',
                     valueColor: linkedBank.currentBalance < loan.emiAmount
                         ? FolioColors.crimson
                         : FolioColors.emerald,

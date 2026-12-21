@@ -30,7 +30,7 @@ void main() {
     ),
   ];
 
-  group('StatementParser — Indian bank fixtures', () {
+  group('StatementParser \u2014 Indian bank fixtures', () {
     test('parses HDFC statement headers, transactions, categories, fees & duplicates', () {
       const hdfcFixture = '''
 HDFC BANK CREDIT CARD STATEMENT
@@ -113,7 +113,7 @@ Card Number: 5412 XXXX XXXX 7194
 Statement Date: 12 Dec 2026
 Payment Due Date    Total Amount Due    Minimum Amount Due
 02 Jan 2027         26,800.50           1,340.00
-Total Credit Limit: ₹4,50,000.00
+Total Credit Limit: \u20B94,50,000.00
 
 03 Dec 2026  ZOMATO ORDER                  1,120.00
 05 Dec 2026  MYNTRA DESIGNS                3,450.50
@@ -195,8 +195,8 @@ ICICI Bank Credit Card
 Card Number: XX5510
 Statement Date: 10/12/2026
 Due Date: 28/12/2026
-Total Amount Due: ₹11,840.00
-Minimum Amount Due: ₹592.00
+Total Amount Due: \u20B911,840.00
+Minimum Amount Due: \u20B9592.00
 
 01/12/2026  BLINKIT GROCERIES               840.00
 03/12/2026  SPOTIFY INDIA                   119.00

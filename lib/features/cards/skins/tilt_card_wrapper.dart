@@ -80,7 +80,7 @@ class _TiltCardWrapperState extends State<TiltCardWrapper> {
           }
         },
         onError: (_) {
-          // Device has no gyroscope â€” silently stay flat.
+          // Device has no gyroscope -- silently stay flat.
           _detachSensor();
         },
         cancelOnError: true,

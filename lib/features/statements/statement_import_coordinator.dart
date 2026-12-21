@@ -13,8 +13,8 @@ import 'widgets/pdf_password_sheet.dart';
 import 'widgets/statement_review_sheet.dart';
 
 /// Orchestrates the entire zero-disk-write Smart Statement import pipeline:
-/// pick/receive PDF bytes → try empty password → try saved card password →
-/// prompt password sheet if locked → isolate parse → review & save → open overview.
+/// pick/receive PDF bytes -> try empty password -> try saved card password ->
+/// prompt password sheet if locked -> isolate parse -> review & save -> open overview.
 abstract final class StatementImportCoordinator {
   static final PdfUnlockService _pdfService = PdfUnlockService();
 
@@ -96,7 +96,7 @@ abstract final class StatementImportCoordinator {
           context,
           fileName: payload.fileName,
           cardLabel: preselectedCard != null
-              ? '${preselectedCard.bankName} •• ${preselectedCard.last4}'
+              ? '${preselectedCard.bankName} \u2022\u2022 ${preselectedCard.last4}'
               : null,
           showWrongPasswordError: result.wasWrongPassword,
         );
@@ -202,7 +202,7 @@ abstract final class StatementImportCoordinator {
               children: [
                 CircularProgressIndicator(strokeWidth: 2.5),
                 SizedBox(height: 14),
-                Text('Parsing statement offline…'),
+                Text('Parsing statement offline\u2026'),
               ],
             ),
           ),

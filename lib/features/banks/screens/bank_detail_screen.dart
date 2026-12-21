@@ -52,7 +52,7 @@ class BankDetailScreen extends ConsumerWidget {
                 builder: (ctx) => AlertDialog(
                   title: const Text('Delete Bank Account?'),
                   content: Text(
-                    'Remove ${account.bankName} â€¢â€¢ ${account.last4}? Any linked loans will simply be unlinked.',
+                    'Remove ${account.bankName} \u2022\u2022 ${account.last4}? Any linked loans will simply be unlinked.',
                   ),
                   actions: [
                     TextButton(
@@ -97,7 +97,7 @@ class BankDetailScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${account.bankName.toUpperCase()} Â· ${account.accountType.toUpperCase()}',
+                        '${account.bankName.toUpperCase()} \u00B7 ${account.accountType.toUpperCase()}',
                         style: TextStyle(
                           color: skin.subtleTextColor,
                           fontSize: 11,
@@ -117,7 +117,7 @@ class BankDetailScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Account â€¢â€¢ ${account.last4} Â· Updated ${DueDateUtils.formatFull(account.updatedAt)}',
+                        'Account \u2022\u2022 ${account.last4} \u00B7 Updated ${DueDateUtils.formatFull(account.updatedAt)}',
                         style: TextStyle(
                           color: skin.subtleTextColor,
                           fontSize: 12,
@@ -185,7 +185,7 @@ class BankDetailScreen extends ConsumerWidget {
                             ),
                           ),
                           Text(
-                            'Debit on day ${loan.emiDay} Â· ${loan.isPaidThisMonth ? "Paid this month" : "Pending"}',
+                            'Debit on day ${loan.emiDay} \u00B7 ${loan.isPaidThisMonth ? "Paid this month" : "Pending"}',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ],

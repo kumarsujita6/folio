@@ -22,17 +22,17 @@ class CashFlowPill extends StatelessWidget {
       CashFlowStatus.covered when summary.totalRemainingDue <= 0 => (
           FolioColors.emerald,
           Icons.verified_rounded,
-          'All dues cleared Â· ${CurrencyFormatter.formatCompact(summary.totalBankBalance)} liquid',
+          'All dues cleared \u00B7 ${CurrencyFormatter.formatCompact(summary.totalBankBalance)} liquid',
         ),
       CashFlowStatus.covered => (
           FolioColors.emerald,
           Icons.check_circle_rounded,
-          'Covered Â· +${CurrencyFormatter.formatCompact(summary.netAfterDues)} buffer',
+          'Covered \u00B7 +${CurrencyFormatter.formatCompact(summary.netAfterDues)} buffer',
         ),
       CashFlowStatus.tight => (
           FolioColors.amber,
           Icons.warning_amber_rounded,
-          'Tight buffer Â· +${CurrencyFormatter.formatCompact(summary.netAfterDues)} left',
+          'Tight buffer \u00B7 +${CurrencyFormatter.formatCompact(summary.netAfterDues)} left',
         ),
       CashFlowStatus.shortfall => (
           FolioColors.crimson,

@@ -32,7 +32,7 @@ abstract final class FolioValidators {
     String label = 'Amount',
     bool allowZero = true,
   }) {
-    final cleaned = (value ?? '').replaceAll(',', '').replaceAll('₹', '').trim();
+    final cleaned = (value ?? '').replaceAll(',', '').replaceAll('\u20B9', '').trim();
     if (cleaned.isEmpty) {
       return allowZero ? null : 'Enter $label';
     }
@@ -50,7 +50,7 @@ abstract final class FolioValidators {
 
   /// Parses sanitized currency string safely to double.
   static double parseAmount(String? value) {
-    final cleaned = (value ?? '').replaceAll(',', '').replaceAll('₹', '').trim();
+    final cleaned = (value ?? '').replaceAll(',', '').replaceAll('\u20B9', '').trim();
     if (cleaned.isEmpty) return 0.0;
     return double.tryParse(cleaned) ?? 0.0;
   }

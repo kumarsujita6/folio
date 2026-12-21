@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart';
 
-/// Credit cards table — strictly stores last 4 digits only.
+/// Credit cards table -- strictly stores last 4 digits only.
 /// Never stores full card numbers, CVVs, PINs, or expiry dates.
 ///
 /// `pdfPassword` (added in schema v2) is stored exclusively inside the
@@ -30,7 +30,7 @@ class CreditCards extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
-/// Bank accounts table — strictly stores last 4 digits only.
+/// Bank accounts table -- strictly stores last 4 digits only.
 @DataClassName('BankAccountEntry')
 class BankAccounts extends Table {
   @override

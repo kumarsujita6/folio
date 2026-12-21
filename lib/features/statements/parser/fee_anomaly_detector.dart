@@ -53,7 +53,7 @@ abstract final class FeeAnomalyDetector {
         final tx = updated[idx];
         final reason = tx.flagReason.isEmpty
             ? 'Possible duplicate charge'
-            : '${tx.flagReason} · Possible duplicate';
+            : '${tx.flagReason} \u00B7 Possible duplicate';
         updated[idx] = tx.copyWith(
           isFlaggedFee: true,
           flagReason: reason,
@@ -81,7 +81,7 @@ abstract final class FeeAnomalyDetector {
           final pct = (share * 100).round();
           final reason = tx.flagReason.isEmpty
               ? 'Large spend ($pct% of statement)'
-              : '${tx.flagReason} · $pct% of statement';
+              : '${tx.flagReason} \u00B7 $pct% of statement';
           updated[i] = tx.copyWith(
             isFlaggedFee: true,
             flagReason: reason,

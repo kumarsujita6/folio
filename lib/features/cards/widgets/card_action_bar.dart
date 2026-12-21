@@ -8,7 +8,7 @@ import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
 
 /// Quick actions row beneath the active hero card:
-/// Urgency pill, Due amount/date, "Copy â‚¹", and morphing emerald "Mark Paid".
+/// Urgency pill, Due amount/date, "Copy INR ", and morphing emerald "Mark Paid".
 class CardActionBar extends StatelessWidget {
   const CardActionBar({
     super.key,
@@ -58,41 +58,51 @@ class CardActionBar extends StatelessWidget {
           Row(
             children: [
               // Color-coded status pill
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
-                decoration: BoxDecoration(
-                  color: urgencyColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: urgencyColor.withValues(alpha: 0.35),
-                    width: 0.9,
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+                    decoration: BoxDecoration(
+                      color: urgencyColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: urgencyColor.withValues(alpha: 0.35),
+                        width: 0.9,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: urgencyColor,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            statusLabel,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: urgencyColor,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: urgencyColor,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      statusLabel,
-                      style: TextStyle(
-                        color: urgencyColor,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               TextButton(
                 onPressed: () {
                   HapticFeedback.lightImpact();
@@ -139,23 +149,30 @@ class CardActionBar extends StatelessWidget {
                       style: Theme.of(context).textTheme.labelSmall,
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      CurrencyFormatter.formatInr(
-                        isEffectivelyPaid ? card.totalDue : remaining,
-                      ),
-                      style: TextStyle(
-                        color: isEffectivelyPaid
-                            ? FolioColors.emerald
-                            : context.folioTextPrimary,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.6,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        CurrencyFormatter.formatInr(
+                          isEffectivelyPaid ? card.totalDue : remaining,
+                        ),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: TextStyle(
+                          color: isEffectivelyPaid
+                              ? FolioColors.emerald
+                              : context.folioTextPrimary,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.6,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 12),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -188,7 +205,7 @@ class CardActionBar extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              // Copy â‚¹ quick button
+              // Copy INR  quick button
               OutlinedButton.icon(
                 onPressed: () async {
                   HapticFeedback.lightImpact();
@@ -200,7 +217,7 @@ class CardActionBar extends StatelessWidget {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                          'Copied â‚¹$copyVal for ${card.bankName} â€¢â€¢ ${card.last4}',
+                          'Copied \u20B9$copyVal for ${card.bankName} \u2022\u2022 ${card.last4}',
                         ),
                         duration: const Duration(seconds: 2),
                       ),
@@ -208,7 +225,7 @@ class CardActionBar extends StatelessWidget {
                   }
                 },
                 icon: const Icon(Icons.copy_rounded, size: 15),
-                label: const Text('Copy â‚¹'),
+                label: const Text('Copy \u20B9'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: context.folioTextPrimary,
                   side: BorderSide(color: context.folioBorder),
@@ -300,7 +317,7 @@ class _MorphMarkPaidButton extends StatelessWidget {
                           size: 18, color: Colors.white),
                       SizedBox(width: 7),
                       Text(
-                        'Paid Â· Undo',
+                        'Paid \u00B7 Undo',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 13.5,

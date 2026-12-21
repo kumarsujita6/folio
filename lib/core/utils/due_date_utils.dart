@@ -20,14 +20,14 @@ abstract final class DueDateUtils {
   static final DateFormat _shortDate = DateFormat('d MMM');
   static final DateFormat _fullDate = DateFormat('d MMM yyyy');
 
-  /// Clamps a day-of-month (1–31) to the last valid day of [year]/[month].
+  /// Clamps a day-of-month (1-31) to the last valid day of [year]/[month].
   static int clampDay(int year, int month, int day) {
     final clampedInput = day.clamp(1, 31);
     final lastDay = DateTime(year, month + 1, 0).day;
     return clampedInput > lastDay ? lastDay : clampedInput;
   }
 
-  /// Returns the next occurrence of [dueDay] (1–31) relative to [reference].
+  /// Returns the next occurrence of [dueDay] (1-31) relative to [reference].
   ///
   /// If [dueDay] in the current month is today or in the future, returns that
   /// date. Otherwise returns [dueDay] in the following month (clamped for

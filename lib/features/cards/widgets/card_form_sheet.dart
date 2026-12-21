@@ -20,7 +20,7 @@ const List<String> kCardNetworks = [
 ];
 
 /// Modal sheet to add or edit a credit card.
-/// Strictly enforces Last 4 Digits Only â€” never asks for full numbers, CVV,
+/// Strictly enforces Last 4 Digits Only -- never asks for full numbers, CVV,
 /// PIN, or expiry dates.
 class CardFormSheet extends ConsumerStatefulWidget {
   const CardFormSheet({super.key, this.existing});
@@ -210,7 +210,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                             ? 'Card Name'
                             : _nameCtrl.text.trim(),
                         last4: _last4Ctrl.text.trim().isEmpty
-                            ? 'â€¢â€¢â€¢â€¢'
+                            ? '\u2022\u2022\u2022\u2022'
                             : _last4Ctrl.text.trim(),
                         network: _network,
                       ),
@@ -348,7 +348,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Statement Day',
-                                hintText: '1â€“31',
+                                hintText: '1\u201331',
                               ),
                               validator: (v) => FolioValidators.dayOfMonth(
                                 v,
@@ -367,7 +367,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                               ],
                               decoration: const InputDecoration(
                                 labelText: 'Due Day',
-                                hintText: '1â€“31',
+                                hintText: '1\u201331',
                               ),
                               validator: (v) => FolioValidators.dayOfMonth(
                                 v,
@@ -385,8 +385,8 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                           decimal: true,
                         ),
                         decoration: const InputDecoration(
-                          labelText: 'Credit Limit (â‚¹)',
-                          prefixText: 'â‚¹ ',
+                          labelText: 'Credit Limit (\u20B9)',
+                          prefixText: '\u20B9 ',
                         ),
                         validator: (v) => FolioValidators.amount(
                           v,
@@ -405,8 +405,8 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                                 decimal: true,
                               ),
                               decoration: const InputDecoration(
-                                labelText: 'Total Due (â‚¹)',
-                                prefixText: 'â‚¹ ',
+                                labelText: 'Total Due (\u20B9)',
+                                prefixText: '\u20B9 ',
                               ),
                               validator: (v) => FolioValidators.amount(
                                 v,
@@ -423,8 +423,8 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                                 decimal: true,
                               ),
                               decoration: const InputDecoration(
-                                labelText: 'Min Due (â‚¹)',
-                                prefixText: 'â‚¹ ',
+                                labelText: 'Min Due (\u20B9)',
+                                prefixText: '\u20B9 ',
                               ),
                               validator: (v) => FolioValidators.amount(
                                 v,
@@ -443,8 +443,8 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                           decimal: true,
                         ),
                         decoration: const InputDecoration(
-                          labelText: 'Already Paid This Cycle (â‚¹)',
-                          prefixText: 'â‚¹ ',
+                          labelText: 'Already Paid This Cycle (\u20B9)',
+                          prefixText: '\u20B9 ',
                         ),
                         validator: (v) => FolioValidators.amount(
                           v,
@@ -477,7 +477,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                         ),
                         child: Text(
                           _saving
-                              ? 'Encrypting & Savingâ€¦'
+                              ? 'Encrypting & Saving\u2026'
                               : (widget.existing == null
                                   ? 'Save to Vault'
                                   : 'Update Card'),

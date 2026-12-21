@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'card_skin.dart';
 import 'procedural_card_painter.dart';
 
-/// Standard ISO-7810 ID-1 credit-card aspect ratio (85.60 Ã— 53.98 mm â‰ˆ 1.586).
+/// Standard ISO-7810 ID-1 credit-card aspect ratio (85.60 x 53.98 mm ~ 1.586).
 const double kCardAspectRatio = 1.586;
 
-/// Hardware-realistic procedural card widget â€” zero bundled bank logos or PNGs.
+/// Hardware-realistic procedural card widget -- zero bundled bank logos or PNGs.
 class ProceduralCardWidget extends StatelessWidget {
   const ProceduralCardWidget({
     super.key,
@@ -63,17 +63,22 @@ class ProceduralCardWidget extends StatelessWidget {
               ),
           ],
         ),
-        child: CustomPaint(
-          painter: ProceduralCardPainter(
-            skin: skin,
-            tiltX: tiltX,
-            tiltY: tiltY,
-            cornerRadius: cornerRadius,
-            isCompact: compact,
-          ),
-          child: Padding(
-            padding: EdgeInsets.all(compact ? 8 : 20),
-            child: compact ? _buildCompact(skin) : _buildFull(skin),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(cornerRadius),
+          child: CustomPaint(
+            painter: ProceduralCardPainter(
+              skin: skin,
+              tiltX: tiltX,
+              tiltY: tiltY,
+              cornerRadius: cornerRadius,
+              isCompact: compact,
+            ),
+            child: Padding(
+              padding: compact
+                  ? const EdgeInsets.symmetric(horizontal: 7, vertical: 6)
+                  : const EdgeInsets.all(18),
+              child: compact ? _buildCompact(skin) : _buildFull(skin),
+            ),
           ),
         ),
       ),
@@ -81,6 +86,8 @@ class ProceduralCardWidget extends StatelessWidget {
   }
 
   Widget _buildCompact(CardSkin skin) {
+    final maskedPreview =
+        last4.replaceAll('\u2022', '').isEmpty ? last4 : '\u2022\u2022 $last4';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -88,26 +95,39 @@ class ProceduralCardWidget extends StatelessWidget {
         Text(
           headerTitle.toUpperCase(),
           maxLines: 1,
+          softWrap: false,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: skin.textColor,
             fontSize: 8.5,
             fontWeight: FontWeight.w800,
-            letterSpacing: 0.9,
+            letterSpacing: 0.7,
           ),
         ),
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'â€¢â€¢ $last4',
-              style: TextStyle(
-                color: skin.textColor.withValues(alpha: 0.9),
-                fontSize: 9,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    maskedPreview,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      color: skin.textColor.withValues(alpha: 0.92),
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.3,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
               ),
             ),
+            const SizedBox(width: 4),
             Container(
               width: 8,
               height: 5.5,
@@ -137,24 +157,26 @@ class ProceduralCardWidget extends StatelessWidget {
                   Text(
                     headerTitle.toUpperCase(),
                     maxLines: 1,
+                    softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: skin.textColor,
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 2.2,
+                      letterSpacing: 1.8,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
                     maxLines: 1,
+                    softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: skin.subtleTextColor.withValues(alpha: 0.9),
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
-                      letterSpacing: 0.4,
+                      letterSpacing: 0.3,
                     ),
                   ),
                 ],
@@ -162,24 +184,32 @@ class ProceduralCardWidget extends StatelessWidget {
             ),
             if (badgeText != null) ...[
               const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: (badgeColor ?? skin.accentColor).withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: (badgeColor ?? skin.accentColor).withValues(alpha: 0.5),
-                    width: 0.8,
+              Flexible(
+                fit: FlexFit.loose,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color:
+                        (badgeColor ?? skin.accentColor).withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: (badgeColor ?? skin.accentColor)
+                          .withValues(alpha: 0.5),
+                      width: 0.8,
+                    ),
                   ),
-                ),
-                child: Text(
-                  badgeText!,
-                  style: TextStyle(
-                    color: skin.textColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.4,
+                  child: Text(
+                    badgeText!,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: skin.textColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                    ),
                   ),
                 ),
               ),
@@ -214,17 +244,27 @@ class ProceduralCardWidget extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
-              child: Text(
-                'â€¢â€¢â€¢â€¢  $last4',
-                style: TextStyle(
-                  color: skin.textColor,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 2.2,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '\u2022\u2022\u2022\u2022  $last4',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      color: skin.textColor,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 2.0,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
               ),
             ),
+            const SizedBox(width: 8),
             footerRight ?? _MinimalNetworkBadge(network: network, skin: skin),
           ],
         ),
@@ -233,7 +273,7 @@ class ProceduralCardWidget extends StatelessWidget {
   }
 }
 
-/// Minimalist geometric network badge â€” no third-party raster logos.
+/// Minimalist geometric network badge -- no third-party raster logos.
 class _MinimalNetworkBadge extends StatelessWidget {
   const _MinimalNetworkBadge({required this.network, required this.skin});
 

@@ -92,7 +92,7 @@ class LockScreen extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.fingerprint_rounded, size: 22),
                   label: Text(
-                    authenticating ? 'Verifyingâ€¦' : 'Unlock Folio',
+                    authenticating ? 'Verifying\u2026' : 'Unlock Folio',
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -102,7 +102,7 @@ class LockScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                'AES-256 SQLCipher Â· Zero Cloud',
+                'AES-256 SQLCipher \u00B7 Zero Cloud',
                 style: TextStyle(
                   color: context.folioTextMuted,
                   fontSize: 11.5,

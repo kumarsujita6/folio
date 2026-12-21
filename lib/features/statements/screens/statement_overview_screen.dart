@@ -72,7 +72,7 @@ class _StatementOverviewScreenState
       appBar: AppBar(
         title: Text(
           card != null
-              ? '$monthLabel · ${card.bankName}'
+              ? '$monthLabel \u00B7 ${card.bankName}'
               : '$monthLabel Statement',
         ),
         actions: [
@@ -184,7 +184,7 @@ class _StatementOverviewScreenState
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Net payable · Min due ${CurrencyFormatter.formatInr(statement.minDue)}',
+                      'Net payable \u00B7 Min due ${CurrencyFormatter.formatInr(statement.minDue)}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 16),
@@ -306,7 +306,7 @@ class _StatementOverviewScreenState
                 controller: _searchCtrl,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Search merchant, category, or alert…',
+                  hintText: 'Search merchant, category, or alert\u2026',
                   prefixIcon: const Icon(Icons.search_rounded, size: 20),
                   suffixIcon: _searchCtrl.text.isNotEmpty
                       ? IconButton(
@@ -687,7 +687,7 @@ class _CategoryBarRow extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${CurrencyFormatter.formatInr(amount)} · ${(fraction * 100).round()}%',
+                  '${CurrencyFormatter.formatInr(amount)} \u00B7 ${(fraction * 100).round()}%',
                   style: TextStyle(
                     color: context.folioTextSecondary,
                     fontSize: 12,
@@ -815,7 +815,7 @@ class _TransactionRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${DueDateUtils.formatShort(tx.txDate)} · ${tx.category}',
+                      '${DueDateUtils.formatShort(tx.txDate)} \u00B7 ${tx.category}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     if (tx.isFlaggedFee && tx.flagReason.isNotEmpty) ...[

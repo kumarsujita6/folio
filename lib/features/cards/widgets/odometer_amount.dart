@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/currency_formatter.dart';
 
-/// Smooth rolling odometer animation for currency amounts (e.g., â‚¹48,250).
+/// Smooth rolling odometer animation for currency amounts (e.g., INR 48,250).
 class OdometerAmount extends StatelessWidget {
   const OdometerAmount({
     super.key,

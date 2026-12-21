@@ -30,11 +30,11 @@ abstract final class StatementTextUtils {
   };
 
   /// Parses Indian/international formatted currency strings like `1,24,500.00`,
-  /// `Rs. 14,320.50`, `₹9,850`, or `450.00`.
+  /// `Rs. 14,320.50`, `INR 9,850`, or `450.00`.
   static double? parseAmount(String? raw) {
     if (raw == null) return null;
     final cleaned = raw
-        .replaceAll('₹', '')
+        .replaceAll('\u20B9', '')
         .replaceAll(RegExp(r'\b(?:INR|Rs\.?)\b', caseSensitive: false), '')
         .replaceAll(',', '')
         .replaceAll(RegExp(r'\s+'), '')
@@ -182,14 +182,14 @@ abstract final class StatementTextUtils {
   static String? extractLast4(String text) {
     final patterns = <RegExp>[
       RegExp(
-        r'(?:card\s*(?:no|number|ending(?:\s+in)?)[^\n\d]{0,20}(?:[xX*•\s-]{4,18}))(\d{4})\b',
+        r'(?:card\s*(?:no|number|ending(?:\s+in)?)[^\n\d]{0,20}(?:[xX*' '\u2022' r'\s-]{4,18}))(\d{4})\b',
         caseSensitive: false,
       ),
       RegExp(
-        r'\b(?:\d{4}[\s-]?[xX*•]{4}[\s-]?[xX*•]{4}[\s-]?|[xX*•]{4}[\s-]?[xX*•]{4}[\s-]?[xX*•]{4}[\s-]?)(\d{4})\b',
+        r'\b(?:\d{4}[\s-]?[xX*' '\u2022' r']{4}[\s-]?[xX*' '\u2022' r']{4}[\s-]?|[xX*' '\u2022' r']{4}[\s-]?[xX*' '\u2022' r']{4}[\s-]?[xX*' '\u2022' r']{4}[\s-]?)(\d{4})\b',
       ),
       RegExp(
-        r'\b[xX*•]{2,6}[\s-]?(\d{4})\b',
+        r'\b[xX*' '\u2022' r']{2,6}[\s-]?(\d{4})\b',
       ),
     ];
     for (final pattern in patterns) {

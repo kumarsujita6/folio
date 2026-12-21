@@ -31,7 +31,7 @@ abstract final class CardSkins {
   static const CardSkin midnightCyber = CardSkin(
     id: 'midnight_cyber',
     name: 'Midnight Cyber',
-    subtitle: 'Indigo Â· Circuit',
+    subtitle: 'Indigo \u00B7 Circuit',
     gradientColors: [Color(0xFF1A1F4A), Color(0xFF0D1026), Color(0xFF05060C)],
     accentColor: Color(0xFF7B8FFF),
     textColor: Color(0xFFF3F5FF),
@@ -43,7 +43,7 @@ abstract final class CardSkins {
   static const CardSkin royalSapphire = CardSkin(
     id: 'royal_sapphire',
     name: 'Royal Sapphire',
-    subtitle: 'Cobalt Â· Vector',
+    subtitle: 'Cobalt \u00B7 Vector',
     gradientColors: [Color(0xFF1447B8), Color(0xFF0A2463), Color(0xFF05112E)],
     accentColor: Color(0xFF6FA8FF),
     textColor: Color(0xFFF5F8FF),
@@ -55,7 +55,7 @@ abstract final class CardSkins {
   static const CardSkin crimsonSilk = CardSkin(
     id: 'crimson_silk',
     name: 'Crimson Silk',
-    subtitle: 'Maroon Â· Ribbon',
+    subtitle: 'Maroon \u00B7 Ribbon',
     gradientColors: [Color(0xFF7C1732), Color(0xFF3E091A), Color(0xFF120408)],
     accentColor: Color(0xFFF28AA4),
     textColor: Color(0xFFFFF4F6),
@@ -67,7 +67,7 @@ abstract final class CardSkins {
   static const CardSkin brushedObsidian = CardSkin(
     id: 'brushed_obsidian',
     name: 'Brushed Obsidian',
-    subtitle: 'Metal Â· Champagne',
+    subtitle: 'Metal \u00B7 Champagne',
     gradientColors: [Color(0xFF282A30), Color(0xFF141519), Color(0xFF0A0A0D)],
     accentColor: Color(0xFFD9B878),
     textColor: Color(0xFFEBCA8B),
@@ -79,7 +79,7 @@ abstract final class CardSkins {
   static const CardSkin oceanicSlate = CardSkin(
     id: 'oceanic_slate',
     name: 'Oceanic Slate',
-    subtitle: 'Navy Â· Teal',
+    subtitle: 'Navy \u00B7 Teal',
     gradientColors: [Color(0xFF0D2847), Color(0xFF0C5266), Color(0xFF061B29)],
     accentColor: Color(0xFF4FD1C5),
     textColor: Color(0xFFF0FDFA),
@@ -91,7 +91,7 @@ abstract final class CardSkins {
   static const CardSkin terracottaGlow = CardSkin(
     id: 'terracotta_glow',
     name: 'Terracotta Glow',
-    subtitle: 'Amber Â· Radial',
+    subtitle: 'Amber \u00B7 Radial',
     gradientColors: [Color(0xFFB44A1D), Color(0xFF4B1E12), Color(0xFF170B08)],
     accentColor: Color(0xFFFFA96C),
     textColor: Color(0xFFFFF6F0),
@@ -103,7 +103,7 @@ abstract final class CardSkins {
   static const CardSkin emeraldCarbon = CardSkin(
     id: 'emerald_carbon',
     name: 'Emerald Carbon',
-    subtitle: 'Forest Â· Hex Weave',
+    subtitle: 'Forest \u00B7 Hex Weave',
     gradientColors: [Color(0xFF0E4032), Color(0xFF08241C), Color(0xFF040E0B)],
     accentColor: Color(0xFF4ADE80),
     textColor: Color(0xFFF0FDF4),
@@ -115,7 +115,7 @@ abstract final class CardSkins {
   static const CardSkin matteGold = CardSkin(
     id: 'matte_gold',
     name: 'Matte Gold',
-    subtitle: 'Brushed Â· Bronze',
+    subtitle: 'Brushed \u00B7 Bronze',
     gradientColors: [Color(0xFFCFA85A), Color(0xFF977030), Color(0xFF4B3513)],
     accentColor: Color(0xFFFCE6AE),
     textColor: Color(0xFF1E1405),
@@ -127,7 +127,7 @@ abstract final class CardSkins {
   static const CardSkin arcticSilver = CardSkin(
     id: 'arctic_silver',
     name: 'Arctic Silver',
-    subtitle: 'Frosted Â· Slate',
+    subtitle: 'Frosted \u00B7 Slate',
     gradientColors: [Color(0xFFDDE3EC), Color(0xFFAEB9C9), Color(0xFF6B778B)],
     accentColor: Color(0xFFFFFFFF),
     textColor: Color(0xFF121826),
@@ -139,7 +139,7 @@ abstract final class CardSkins {
   static const CardSkin velvetViolet = CardSkin(
     id: 'velvet_violet',
     name: 'Velvet Violet',
-    subtitle: 'Plum Â· Mesh Orb',
+    subtitle: 'Plum \u00B7 Mesh Orb',
     gradientColors: [Color(0xFF4C1D6E), Color(0xFF230C38), Color(0xFF0A0512)],
     accentColor: Color(0xFFC084FC),
     textColor: Color(0xFFFAF5FF),
@@ -169,7 +169,7 @@ abstract final class CardSkins {
   static CardSkin byId(String id) => _byId[id] ?? midnightCyber;
 
   /// Smart Auto-Match keyword engine suggesting a luxury skin based on issuer
-  /// or product name â€” strictly procedural with zero copyrighted assets.
+  /// or product name -- strictly procedural with zero copyrighted assets.
   static String suggestSkinId({
     required String institutionName,
     String productName = '',

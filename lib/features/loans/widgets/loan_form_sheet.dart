@@ -227,8 +227,8 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
                               decimal: true,
                             ),
                             decoration: const InputDecoration(
-                              labelText: 'EMI Amount (â‚¹)',
-                              prefixText: 'â‚¹ ',
+                              labelText: 'EMI Amount (\u20B9)',
+                              prefixText: '\u20B9 ',
                             ),
                             validator: (v) => FolioValidators.amount(
                               v,
@@ -247,7 +247,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
                               LengthLimitingTextInputFormatter(2),
                             ],
                             decoration: const InputDecoration(
-                              labelText: 'EMI Day (1â€“31)',
+                              labelText: 'EMI Day (1\u201331)',
                             ),
                             validator: (v) => FolioValidators.dayOfMonth(
                               v,
@@ -306,7 +306,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
                           (b) => DropdownMenuItem<int?>(
                             value: b.id,
                             child: Text(
-                              '${b.bankName} Â· ${b.accountNickname} (â€¢â€¢ ${b.last4})',
+                              '${b.bankName} \u00B7 ${b.accountNickname} (\u2022\u2022 ${b.last4})',
                             ),
                           ),
                         ),
@@ -334,7 +334,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
                       ),
                       child: Text(
                         _saving
-                            ? 'Encrypting & Savingâ€¦'
+                            ? 'Encrypting & Saving\u2026'
                             : (widget.existing == null
                                 ? 'Save Loan'
                                 : 'Update Loan'),

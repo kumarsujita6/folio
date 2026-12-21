@@ -161,8 +161,8 @@ class BanksScreen extends ConsumerWidget {
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(
-              labelText: 'Current Balance (â‚¹)',
-              prefixText: 'â‚¹ ',
+              labelText: 'Current Balance (\u20B9)',
+              prefixText: '\u20B9 ',
             ),
             validator: (v) => FolioValidators.amount(v, label: 'balance'),
           ),

@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'card_skin.dart';
 
 /// Renders one of Folio's 10 luxury procedural skins with hardware realism:
-/// bespoke vector pattern, 2â€“3% surface grain, 1px translucent inner rim, and
+/// bespoke vector pattern, 2-3% surface grain, 1px translucent inner rim, and
 /// dynamic diagonal metallic sheen responding to gyroscope tilt.
 class ProceduralCardPainter extends CustomPainter {
   const ProceduralCardPainter({
@@ -66,7 +66,7 @@ class ProceduralCardPainter extends CustomPainter {
         _paintMidnightCyber(canvas, size);
     }
 
-    // 3. Subtle 2â€“3% surface grain (deterministic, zero bitmap assets)
+    // 3. Subtle 2-3% surface grain (deterministic, zero bitmap assets)
     if (!isCompact) {
       _paintSurfaceGrain(canvas, size);
     }
@@ -488,7 +488,7 @@ class ProceduralCardPainter extends CustomPainter {
   }
 
   void _paintSurfaceGrain(Canvas canvas, Size size) {
-    // Lightweight deterministic ~2â€“3% matte grain specks
+    // Lightweight deterministic ~2-3% matte grain specks
     final rnd = math.Random(1337);
     final speckLight = Paint()..color = Colors.white.withValues(alpha: 0.028);
     final speckDark = Paint()..color = Colors.black.withValues(alpha: 0.03);

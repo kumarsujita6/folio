@@ -100,34 +100,37 @@ class CardDock extends StatelessWidget {
                         width: 1.6,
                       ),
                     ),
-                    child: Stack(
-                      children: [
-                        ProceduralCardWidget(
-                          skinId: card.skinId,
-                          headerTitle: card.bankName,
-                          subtitle: card.cardName,
-                          last4: card.last4,
-                          compact: true,
-                          cornerRadius: 8,
-                        ),
-                        if (dotColor != null)
-                          Positioned(
-                            top: 5,
-                            right: 5,
-                            child: Container(
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                color: dotColor,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.black.withValues(alpha: 0.6),
-                                  width: 1,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Stack(
+                        children: [
+                          ProceduralCardWidget(
+                            skinId: card.skinId,
+                            headerTitle: card.bankName,
+                            subtitle: card.cardName,
+                            last4: card.last4,
+                            compact: true,
+                            cornerRadius: 8,
+                          ),
+                          if (dotColor != null)
+                            Positioned(
+                              top: 5,
+                              right: 5,
+                              child: Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: dotColor,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.black.withValues(alpha: 0.6),
+                                    width: 1,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 );

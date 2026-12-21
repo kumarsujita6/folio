@@ -531,7 +531,7 @@ class _StatementReadyPill extends StatelessWidget {
               Expanded(
                 child: Text(
                   hasFees
-                      ? '$month statement ready · fees detected'
+                      ? '$month statement ready \u00B7 fees detected'
                       : '$month statement ready',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -593,7 +593,7 @@ class _EmptyCardsState extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Add unlimited cards using only their last 4 digits â€” stored 100% offline in an AES-256 encrypted vault.',
+            'Add unlimited cards using only their last 4 digits \u2014 stored 100% offline in an AES-256 encrypted vault.',
             style: Theme.of(context).textTheme.bodyMedium,
             textAlign: TextAlign.center,
           ),

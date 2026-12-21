@@ -5,12 +5,12 @@ import 'statement_text_utils.dart';
 /// text (`date`, `merchant`, `amount`, `isCredit`, `rawLine`).
 abstract final class StatementTransactionExtractor {
   static final RegExp _lineStartDate = RegExp(
-    r'^\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[\s-]+[A-Za-z]{3,9}(?:[\s-]+\d{2,4})?|[A-Za-z]{3,9}\s+\d{1,2}(?:,?\s+\d{2,4})?)(?:\s+\d{2}:\d{2}(?::\d{2})?)?\s+(.+?)\s+(?:(?:₹|INR|Rs\.?)\s*)?(-?[0-9][0-9,]*\.\d{2})\s*(CR|Cr|cr|DR|Dr|dr)?\s*$',
+    r'^\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[\s-]+[A-Za-z]{3,9}(?:[\s-]+\d{2,4})?|[A-Za-z]{3,9}\s+\d{1,2}(?:,?\s+\d{2,4})?)(?:\s+\d{2}:\d{2}(?::\d{2})?)?\s+(.+?)\s+(?:(?:' '\u20B9' r'|INR|Rs\.?)\s*)?(-?[0-9][0-9,]*\.\d{2})\s*(CR|Cr|cr|DR|Dr|dr)?\s*$',
   );
 
   // Fallback for whole-rupee statements without decimals (rare but possible).
   static final RegExp _lineWholeAmount = RegExp(
-    r'^\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[\s-]+[A-Za-z]{3,9}[\s-]+\d{2,4})\s+(.+?)\s+(?:₹|INR|Rs\.?)\s*([0-9][0-9,]+)\s*(CR|Cr|cr|DR|Dr|dr)?\s*$',
+    r'^\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[\s-]+[A-Za-z]{3,9}[\s-]+\d{2,4})\s+(.+?)\s+(?:' '\u20B9' r'|INR|Rs\.?)\s*([0-9][0-9,]+)\s*(CR|Cr|cr|DR|Dr|dr)?\s*$',
   );
 
   static final List<RegExp> _skipPatterns = [

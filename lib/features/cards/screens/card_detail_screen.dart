@@ -350,7 +350,7 @@ class CardDetailScreen extends ConsumerWidget {
                         ),
                         subtitle: Text(
                           'Spend ${CurrencyFormatter.formatInr(stmt.totalSpend)}'
-                          '${stmt.totalFees > 0 ? ' · Fees ${CurrencyFormatter.formatInr(stmt.totalFees)}' : ''}',
+                          '${stmt.totalFees > 0 ? ' \u00B7 Fees ${CurrencyFormatter.formatInr(stmt.totalFees)}' : ''}',
                         ),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () {
@@ -491,8 +491,8 @@ class CardDetailScreen extends ConsumerWidget {
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
-                  labelText: 'Amount (â‚¹)',
-                  prefixText: 'â‚¹ ',
+                  labelText: 'Amount (\u20B9)',
+                  prefixText: '\u20B9 ',
                 ),
                 validator: (v) => FolioValidators.amount(
                   v,
@@ -548,7 +548,7 @@ class CardDetailScreen extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Card?'),
         content: Text(
-          'Remove ${card.bankName} ${card.cardName} (â€¢â€¢ ${card.last4}) and its payment history from your vault?',
+          'Remove ${card.bankName} ${card.cardName} (\u2022\u2022 ${card.last4}) and its payment history from your vault?',
         ),
         actions: [
           TextButton(

@@ -96,7 +96,7 @@ class LoanCardTile extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${loan.lenderName.toUpperCase()} Â· ${loan.loanType.toUpperCase()}',
+                                '${loan.lenderName.toUpperCase()} \u00B7 ${loan.loanType.toUpperCase()}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -307,8 +307,8 @@ class LoanCardTile extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 bankShort
-                                    ? 'Low balance in ${linkedBank!.bankName} â€¢â€¢ ${linkedBank!.last4} (${CurrencyFormatter.formatInr(linkedBank!.currentBalance)})'
-                                    : 'Auto-debit: ${linkedBank!.bankName} â€¢â€¢ ${linkedBank!.last4} (${CurrencyFormatter.formatCompact(linkedBank!.currentBalance)})',
+                                    ? 'Low balance in ${linkedBank!.bankName} \u2022\u2022 ${linkedBank!.last4} (${CurrencyFormatter.formatInr(linkedBank!.currentBalance)})'
+                                    : 'Auto-debit: ${linkedBank!.bankName} \u2022\u2022 ${linkedBank!.last4} (${CurrencyFormatter.formatCompact(linkedBank!.currentBalance)})',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

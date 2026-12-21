@@ -204,7 +204,7 @@ class _PdfPasswordSheetState extends State<PdfPasswordSheet> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  'HDFC / ICICI / Axis: FIRST4NAME+DDMM (e.g. AMIT1408)\nSBI / Kotak / IDFC: DDMMYYYY or FIRST4NAME+YYYY\nDecrypted 100% locally — raw PDF is never stored.',
+                  'HDFC / ICICI / Axis: FIRST4NAME+DDMM (e.g. AMIT1408)\nSBI / Kotak / IDFC: DDMMYYYY or FIRST4NAME+YYYY\nDecrypted 100% locally \u2014 raw PDF is never stored.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         height: 1.45,
                       ),

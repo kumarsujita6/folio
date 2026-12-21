@@ -228,8 +228,8 @@ class _BankFormSheetState extends ConsumerState<BankFormSheet> {
                         decimal: true,
                       ),
                       decoration: const InputDecoration(
-                        labelText: 'Current Balance (â‚¹)',
-                        prefixText: 'â‚¹ ',
+                        labelText: 'Current Balance (\u20B9)',
+                        prefixText: '\u20B9 ',
                       ),
                       validator: (v) => FolioValidators.amount(
                         v,
@@ -247,7 +247,7 @@ class _BankFormSheetState extends ConsumerState<BankFormSheet> {
                       ),
                       child: Text(
                         _saving
-                            ? 'Encrypting & Savingâ€¦'
+                            ? 'Encrypting & Saving\u2026'
                             : (widget.existing == null
                                 ? 'Save Account'
                                 : 'Update Account'),

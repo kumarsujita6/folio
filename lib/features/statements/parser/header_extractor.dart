@@ -7,7 +7,7 @@ abstract final class StatementHeaderExtractor {
   static const String _dateGroup =
       r'(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[\s-]+[A-Za-z]{3,9},?[\s-]+\d{2,4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{2,4})';
   static const String _amtGroup =
-      r'(?:₹|INR|Rs\.?)?[ \t]*([0-9][0-9,]*(?:\.\d{1,2})?)';
+      r'(?:' '\u20B9' r'|INR|Rs\.?)?[ \t]*([0-9][0-9,]*(?:\.\d{1,2})?)';
 
   static ParsedStatementHeader extract(String text) {
     final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');

@@ -288,7 +288,7 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                               Padding(
                                 padding: const EdgeInsets.only(top: 2),
                                 child: Text(
-                                  '• ${alert.title}: ${CurrencyFormatter.formatInr(alert.amount)}',
+                                  '\u2022 ${alert.title}: ${CurrencyFormatter.formatInr(alert.amount)}',
                                   style: TextStyle(
                                     color: context.folioTextPrimary,
                                     fontSize: 12,
@@ -331,7 +331,7 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                               (c) => DropdownMenuItem<int>(
                                 value: c.id,
                                 child: Text(
-                                  '${c.bankName} ${c.cardName} (•• ${c.last4})',
+                                  '${c.bankName} ${c.cardName} (\u2022\u2022 ${c.last4})',
                                 ),
                               ),
                             )
@@ -349,8 +349,8 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                               decimal: true,
                             ),
                             decoration: const InputDecoration(
-                              labelText: 'Total Due (₹)',
-                              prefixText: '₹ ',
+                              labelText: 'Total Due (\u20B9)',
+                              prefixText: '\u20B9 ',
                             ),
                             validator: (v) => FolioValidators.amount(
                               v,
@@ -366,8 +366,8 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                               decimal: true,
                             ),
                             decoration: const InputDecoration(
-                              labelText: 'Min Due (₹)',
-                              prefixText: '₹ ',
+                              labelText: 'Min Due (\u20B9)',
+                              prefixText: '\u20B9 ',
                             ),
                             validator: (v) => FolioValidators.amount(
                               v,
@@ -412,7 +412,7 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                       icon: const Icon(Icons.check_circle_rounded, size: 19),
                       label: Text(
                         _saving
-                            ? 'Saving to Encrypted Vault…'
+                            ? 'Saving to Encrypted Vault\u2026'
                             : 'Save & Update Card',
                         style: const TextStyle(
                           fontSize: 15,

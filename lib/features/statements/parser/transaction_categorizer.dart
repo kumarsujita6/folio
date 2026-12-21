@@ -1,7 +1,7 @@
 import 'statement_models.dart';
 import 'statement_text_utils.dart';
 
-/// Pure local rule-based keyword categorizer — zero cloud calls.
+/// Pure local rule-based keyword categorizer -- zero cloud calls.
 abstract final class TransactionCategorizer {
   static const Map<String, List<String>> _rules = {
     StatementCategories.feesInterest: [

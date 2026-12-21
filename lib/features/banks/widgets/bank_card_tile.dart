@@ -58,7 +58,7 @@ class BankCardTile extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '${account.bankName.toUpperCase()} Â· ${account.accountType.toUpperCase()}',
+                                '${account.bankName.toUpperCase()} \u00B7 ${account.accountType.toUpperCase()}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -83,7 +83,7 @@ class BankCardTile extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          'â€¢â€¢ ${account.last4}',
+                          '\u2022\u2022 ${account.last4}',
                           style: TextStyle(
                             color: skin.textColor.withValues(alpha: 0.9),
                             fontSize: 14,
