@@ -20,10 +20,11 @@ abstract final class StatementHeaderExtractor {
     caseSensitive: false,
   );
 
-  static ParsedStatementHeader extract(String text) {
+  static ParsedStatementHeader extract(String text, {String? fileName}) {
     final normalized = PdfTextNormalizer.normalize(text);
     final bank = StatementTextUtils.detectBank(normalized);
-    final last4 = StatementTextUtils.extractLast4(normalized);
+    final last4 = StatementTextUtils.extractLast4(normalized) ??
+        StatementTextUtils.extractLast4FromFileName(fileName);
 
     // Filter out Past Dues aging strip lines for main due amount lookups.
     final filteredForDues = normalized
@@ -226,11 +227,24 @@ abstract final class StatementHeaderExtractor {
     final summaryBox = _extractHdfcSummaryEquationBlock(normalized);
     final limitsBox = _extractHdfcLimitsAndDueBlock(filteredForDues);
     final tableFallback = _extractFromTabularHeader(filteredForDues);
+    final twoLineDateFallback = _extractTwoLineLabeledDates(filteredForDues);
 
-    final resolvedStmtDate =
-        statementDate ?? periodEnd ?? tableFallback.statementDate;
-    final resolvedDueDate =
-        dueDate ?? limitsBox.dueDate ?? tableFallback.dueDate;
+    final resolvedStmtDate = statementDate ??
+        twoLineDateFallback.statementDate ??
+        periodEnd ??
+        tableFallback.statementDate;
+    final candidateDueDate = dueDate ??
+        twoLineDateFallback.dueDate ??
+        limitsBox.dueDate ??
+        tableFallback.dueDate;
+    // Sanity guard: reject stale or far-future dates (>60 days after statementDate
+    // or earlier than statementDate), preventing EMI/offer/history date leaks.
+    final DateTime? resolvedDueDate = (candidateDueDate != null &&
+            resolvedStmtDate != null &&
+            (candidateDueDate.isBefore(resolvedStmtDate) ||
+                candidateDueDate.difference(resolvedStmtDate).inDays > 60))
+        ? null
+        : candidateDueDate;
     final resolvedTotalDue =
         summaryBox.totalDue ?? totalDue ?? tableFallback.totalDue;
     final resolvedMinDue =
@@ -498,5 +512,50 @@ abstract final class StatementHeaderExtractor {
       minDue: null,
       dueDate: null,
     );
+  }
+
+  /// Strict 2-line label-anchored date extractor for columnar headers where
+  /// `STATEMENT DATE` or `PAYMENT DUE DATE` sits on one line and the value
+  /// sits on the immediately following line. Never scans arbitrary body dates.
+  static ({DateTime? statementDate, DateTime? dueDate})
+      _extractTwoLineLabeledDates(String text) {
+    final lines = text.split('\n');
+    final dateRegex = RegExp(_dateGroup);
+    DateTime? stmtDate;
+    DateTime? dueDate;
+
+    for (var i = 0; i < lines.length - 1; i++) {
+      final headerUpper = lines[i].toUpperCase();
+      final nextLine = lines[i + 1].trim();
+      if (nextLine.isEmpty) continue;
+
+      if (stmtDate == null &&
+          RegExp(r'\bSTATEMENT\s+(?:GENERATION\s+)?DATE\b')
+              .hasMatch(headerUpper) &&
+          !dateRegex.hasMatch(lines[i])) {
+        final m = dateRegex.firstMatch(nextLine);
+        if (m != null) {
+          stmtDate = StatementTextUtils.parseDate(m.group(1));
+        }
+      }
+
+      if (dueDate == null &&
+          RegExp(r'\b(?:PAYMENT\s+)?DUE\s+DATE\b').hasMatch(headerUpper) &&
+          !dateRegex.hasMatch(lines[i])) {
+        // Match the date on the next line corresponding to due date.
+        final matches = dateRegex.allMatches(nextLine).toList();
+        if (matches.isNotEmpty) {
+          final picked = headerUpper.contains('STATEMENT') &&
+                  matches.length >= 2 &&
+                  headerUpper.indexOf('DUE DATE') >
+                      headerUpper.indexOf('STATEMENT')
+              ? matches[1]
+              : matches.first;
+          dueDate = StatementTextUtils.parseDate(picked.group(1));
+        }
+      }
+    }
+
+    return (statementDate: stmtDate, dueDate: dueDate);
   }
 }

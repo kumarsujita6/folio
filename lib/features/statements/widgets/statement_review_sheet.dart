@@ -9,20 +9,23 @@ import '../../../core/utils/due_date_utils.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../../cards/domain/billing_cycle_utils.dart';
+import '../parser/card_matcher.dart';
 import '../parser/statement_models.dart';
 import '../parser/statement_text_utils.dart';
 
-/// Crisp review bottom sheet shown after offline PDF parsing.
-/// Lets the user verify/edit matched card, Total Due, Min Due, Due Date, and
-/// inspect fee/anomaly warnings before saving and updating the card.
+/// Crisp, reactive review bottom sheet shown after offline PDF parsing.
+/// Watches [creditCardsProvider] so cold-start PDF intents never flash a false
+/// "Add at least one credit card" banner while the encrypted vault initializes.
 class StatementReviewSheet extends ConsumerStatefulWidget {
   const StatementReviewSheet({
     super.key,
     required this.fileName,
     required this.result,
-    required this.cards,
+    this.cards = const [],
     this.initialCardId,
     this.passwordToSave,
+    this.extractedTextForMatching,
   });
 
   final String fileName;
@@ -30,15 +33,17 @@ class StatementReviewSheet extends ConsumerStatefulWidget {
   final List<CreditCardEntry> cards;
   final int? initialCardId;
   final String? passwordToSave;
+  final String? extractedTextForMatching;
 
   /// Returns the newly saved `statementId`, or `null` if dismissed.
   static Future<int?> show(
     BuildContext context, {
     required String fileName,
     required ParsedStatementResult result,
-    required List<CreditCardEntry> cards,
+    List<CreditCardEntry> cards = const [],
     int? initialCardId,
     String? passwordToSave,
+    String? extractedTextForMatching,
   }) {
     return showModalBottomSheet<int>(
       context: context,
@@ -50,6 +55,7 @@ class StatementReviewSheet extends ConsumerStatefulWidget {
         cards: cards,
         initialCardId: initialCardId,
         passwordToSave: passwordToSave,
+        extractedTextForMatching: extractedTextForMatching,
       ),
     );
   }
@@ -61,22 +67,22 @@ class StatementReviewSheet extends ConsumerStatefulWidget {
 
 class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
   final _formKey = GlobalKey<FormState>();
-  late int? _selectedCardId;
+  int? _selectedCardId;
+  String? _matchReason;
   late TextEditingController _totalDueCtrl;
   late TextEditingController _minDueCtrl;
   late DateTime _statementDate;
   late DateTime _dueDate;
+  bool _userEditedStatementDate = false;
+  bool _userEditedDueDate = false;
+  bool _userSelectedCard = false;
+  bool _dueDateEstimated = false;
   bool _saving = false;
   bool _showDiagnostic = false;
 
   @override
   void initState() {
     super.initState();
-    final matchedId = widget.initialCardId ?? widget.result.matchedCard?.cardId;
-    _selectedCardId = widget.cards.any((c) => c.id == matchedId)
-        ? matchedId
-        : (widget.cards.isNotEmpty ? widget.cards.first.id : null);
-
     final h = widget.result.header;
     final defaultTotal = h.totalDue ??
         (widget.result.totalSpend - widget.result.totalCredits)
@@ -92,6 +98,72 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
     final now = DateTime.now();
     _statementDate = h.statementDate ?? now;
     _dueDate = h.dueDate ?? now.add(const Duration(days: 18));
+    _matchReason = widget.result.matchedCard?.reason;
+
+    if (widget.cards.isNotEmpty) {
+      _applyCardMatch(widget.cards);
+    }
+  }
+
+  void _applyCardMatch(List<CreditCardEntry> liveCards) {
+    if (liveCards.isEmpty) return;
+
+    int? targetId = _selectedCardId;
+    String? reason = _matchReason;
+
+    if (!_userSelectedCard) {
+      final preferredId = widget.initialCardId ?? widget.result.matchedCard?.cardId;
+      if (preferredId != null && liveCards.any((c) => c.id == preferredId)) {
+        targetId = preferredId;
+        reason = widget.result.matchedCard?.reason;
+      } else {
+        final candidates = liveCards
+            .map(
+              (c) => CardMatchCandidate(
+                id: c.id,
+                bankName: c.bankName,
+                cardName: c.cardName,
+                last4: c.last4,
+              ),
+            )
+            .toList();
+        final match = CardAutoMatcher.match(
+          text: widget.extractedTextForMatching ??
+              widget.result.diagnosticPreview ??
+              '',
+          header: widget.result.header,
+          candidates: candidates,
+        );
+        if (match != null) {
+          targetId = match.cardId;
+          reason = match.reason;
+        } else {
+          targetId = liveCards.first.id;
+        }
+      }
+    } else if (targetId != null && !liveCards.any((c) => c.id == targetId)) {
+      targetId = liveCards.first.id;
+    }
+
+    _selectedCardId = targetId;
+    _matchReason = reason;
+
+    // When parsed.dueDate is null and the user hasn't edited the date manually,
+    // estimate Payment Due Date from the linked card's saved (statementDay, dueDay)
+    // anchored to the statement date (e.g., 20 Dec 2026 + dueDay 7 => 07 Jan 2027).
+    if (widget.result.header.dueDate == null &&
+        !_userEditedDueDate &&
+        targetId != null) {
+      final card = liveCards.where((c) => c.id == targetId).firstOrNull;
+      if (card != null) {
+        _dueDate = BillingCycleUtils.dueDateForStatement(
+          statementDate: _statementDate,
+          statementDay: card.statementDay,
+          dueDay: card.dueDay,
+        );
+        _dueDateEstimated = true;
+      }
+    }
   }
 
   @override
@@ -113,8 +185,11 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
     setState(() {
       if (isDue) {
         _dueDate = picked;
+        _userEditedDueDate = true;
+        _dueDateEstimated = false;
       } else {
         _statementDate = picked;
+        _userEditedStatementDate = true;
       }
     });
   }
@@ -155,6 +230,9 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
             creditLimitFromStatement: h.creditLimit,
             transactions: widget.result.transactions,
             savePdfPassword: widget.passwordToSave,
+            updateStatementDay:
+                h.statementDate != null || _userEditedStatementDate,
+            updateDueDay: h.dueDate != null || _userEditedDueDate,
             remindersEnabled: remindersEnabled,
           );
 
@@ -171,6 +249,20 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
     final result = widget.result;
     final hasAlerts = result.alerts.isNotEmpty;
     final insets = MediaQuery.of(context).viewInsets;
+
+    final cardsAsync = ref.watch(creditCardsProvider);
+    final isLoadingCards = cardsAsync.isLoading && widget.cards.isEmpty;
+    final liveCards = cardsAsync.hasValue
+        ? (cardsAsync.value ?? const <CreditCardEntry>[])
+        : widget.cards;
+
+    if (liveCards.isNotEmpty) {
+      final needsMatch = _selectedCardId == null ||
+          !liveCards.any((c) => c.id == _selectedCardId);
+      if (needsMatch || (result.header.dueDate == null && !_dueDateEstimated && !_userEditedDueDate)) {
+        _applyCardMatch(liveCards);
+      }
+    }
 
     return Padding(
       padding: EdgeInsets.only(bottom: insets.bottom),
@@ -410,7 +502,33 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                       const SizedBox(height: 14),
                     ],
 
-                    if (widget.cards.isEmpty)
+                    if (isLoadingCards)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: context.folioElevated,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: context.folioBorder),
+                        ),
+                        child: Row(
+                          children: [
+                            const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Loading your saved cards\u2026',
+                              style: TextStyle(
+                                color: context.folioTextSecondary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else if (liveCards.isEmpty)
                       Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
@@ -427,14 +545,15 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                       )
                     else
                       DropdownButtonFormField<int>(
+                        key: ValueKey('card_dd_${liveCards.length}_$_selectedCardId'),
                         initialValue: _selectedCardId,
                         decoration: InputDecoration(
                           labelText: 'Linked Credit Card',
-                          helperText: result.matchedCard != null
-                              ? 'Auto-matched by ${result.matchedCard!.reason}'
+                          helperText: _matchReason != null
+                              ? 'Auto-matched by $_matchReason'
                               : 'Select the card this statement belongs to',
                         ),
-                        items: widget.cards
+                        items: liveCards
                             .map(
                               (c) => DropdownMenuItem<int>(
                                 value: c.id,
@@ -444,7 +563,27 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                               ),
                             )
                             .toList(),
-                        onChanged: (v) => setState(() => _selectedCardId = v),
+                        onChanged: (v) {
+                          setState(() {
+                            _selectedCardId = v;
+                            _userSelectedCard = true;
+                            if (result.header.dueDate == null &&
+                                !_userEditedDueDate &&
+                                v != null) {
+                              final card = liveCards
+                                  .where((c) => c.id == v)
+                                  .firstOrNull;
+                              if (card != null) {
+                                _dueDate = BillingCycleUtils.dueDateForStatement(
+                                  statementDate: _statementDate,
+                                  statementDay: card.statementDay,
+                                  dueDay: card.dueDay,
+                                );
+                                _dueDateEstimated = true;
+                              }
+                            }
+                          });
+                        },
                       ),
                     const SizedBox(height: 14),
 
@@ -506,9 +645,18 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 22),
-
-                    const SizedBox(height: 14),
+                    if (_dueDateEstimated) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Estimated from card due day \u2014 please verify.',
+                        style: TextStyle(
+                          color: FolioColors.amber,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
 
                     // Collapsible RAM-only diagnostic viewer (never persisted)
                     if (result.diagnosticPreview != null) ...[

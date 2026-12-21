@@ -71,8 +71,22 @@ class CardDetailScreen extends ConsumerWidget {
     final utilColor = utilization > 0.7
         ? FolioColors.crimson
         : (utilization >= 0.3 ? FolioColors.amber : FolioColors.emerald);
-    final dueDate = DueDateUtils.nextDueDate(card.dueDay);
-    final stmtDate = DueDateUtils.nextStatementDate(card.statementDay);
+    final latestStmt = statementsAsync.value?.isNotEmpty == true
+        ? statementsAsync.value!.first
+        : null;
+    final hasCurrentCycleStmt = latestStmt != null &&
+        !latestStmt.statementDate.isBefore(
+          cycle.lastStatementDate.subtract(const Duration(days: 5)),
+        );
+    final stmtDate = hasCurrentCycleStmt
+        ? latestStmt.statementDate
+        : cycle.lastStatementDate;
+    final validImportedDue = !card.isPaidThisCycle &&
+        hasCurrentCycleStmt &&
+        !latestStmt.dueDate.isBefore(stmtDate) &&
+        latestStmt.dueDate.difference(stmtDate).inDays <= 60;
+    final dueDate =
+        validImportedDue ? latestStmt.dueDate : cycle.activeCycleDueDate;
 
     return Scaffold(
       appBar: AppBar(

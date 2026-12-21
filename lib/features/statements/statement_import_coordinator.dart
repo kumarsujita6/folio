@@ -62,7 +62,15 @@ abstract final class StatementImportCoordinator {
     CreditCardEntry? preselectedCard,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
-    final cards = ref.read(creditCardsProvider).value ?? const [];
+    // Wait for encrypted vault stream's first emission so cold-start PDF
+    // intents never race ahead of saved cards loading.
+    List<CreditCardEntry> cards;
+    try {
+      cards = await ref.read(creditCardsProvider.future);
+    } catch (_) {
+      cards = ref.read(creditCardsProvider).value ?? const [];
+    }
+    if (!context.mounted) return;
 
     String? usedPassword;
     bool rememberPassword = false;
@@ -161,6 +169,7 @@ abstract final class StatementImportCoordinator {
 
     var parsed = StatementParser.parse(
       extractedText: extractedText,
+      fileName: payload.fileName,
       candidates: candidates,
       preferredCardId: preselectedCard?.id,
       extractionMode: extractionMode,
@@ -174,6 +183,7 @@ abstract final class StatementImportCoordinator {
         fallbackLayoutText.trim().isNotEmpty) {
       final alt = StatementParser.parse(
         extractedText: fallbackLayoutText,
+        fileName: payload.fileName,
         candidates: candidates,
         preferredCardId: preselectedCard?.id,
         extractionMode: 'layout',
@@ -197,6 +207,7 @@ abstract final class StatementImportCoordinator {
       cards: cards,
       initialCardId: preselectedCard?.id ?? parsed.matchedCard?.cardId,
       passwordToSave: rememberPassword ? usedPassword : null,
+      extractedTextForMatching: extractedText,
     );
 
     if (savedStatementId != null && context.mounted) {

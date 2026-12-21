@@ -211,6 +211,16 @@ abstract final class StatementTextUtils {
     return null;
   }
 
+  /// Extracts masked last-4 digits from a statement PDF filename such as
+  /// `4111XXXXXXXX1234_000000_Retail_NORM.pdf` -> `1234`.
+  static String? extractLast4FromFileName(String? fileName) {
+    if (fileName == null || fileName.trim().isEmpty) return null;
+    final match = RegExp(
+      r'(?:\d{4}[xX*\u2022_-]{4,12}|[xX*\u2022]{4,12})(\d{4})(?=[_\s.\-]|$)',
+    ).firstMatch(fileName);
+    return match?.group(1);
+  }
+
   /// True when a description represents an active EMI principal installment
   /// (e.g., `P:03`, `MER EMI` without `INT NBR`, or `EMI`).
   static bool isEmiInstallmentMerchant(String merchant) {

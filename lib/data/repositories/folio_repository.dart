@@ -252,6 +252,8 @@ class FolioRepository {
     double? creditLimitFromStatement,
     required List<ParsedTransaction> transactions,
     String? savePdfPassword,
+    bool updateStatementDay = true,
+    bool updateDueDay = true,
     required bool remindersEnabled,
   }) async {
     final statementId = await _db.transaction(() async {
@@ -349,8 +351,9 @@ class FolioRepository {
         CreditCardsCompanion(
           totalDue: Value(totalDue),
           minDue: Value(minDue),
-          dueDay: Value(dueDate.day),
-          statementDay: Value(statementDate.day),
+          dueDay: updateDueDay ? Value(dueDate.day) : const Value.absent(),
+          statementDay:
+              updateStatementDay ? Value(statementDate.day) : const Value.absent(),
           creditLimit: creditLimitFromStatement != null &&
                   creditLimitFromStatement > 0 &&
                   existingCard.creditLimit <= 0

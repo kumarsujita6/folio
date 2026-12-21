@@ -1,7 +1,7 @@
 name: folio
 description: "Offline-first, zero-tracking personal wallet for credit cards, loans/EMIs, and bank accounts."
 publish_to: 'none'
-version: 0.4.3+8
+version: 0.4.4+9
 
 environment:
   sdk: ^3.14.3

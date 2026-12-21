@@ -25,7 +25,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busy = false;
   bool _checkingUpdates = false;
-  String _currentVersionLabel = 'v0.4.3';
+  String _currentVersionLabel = 'v0.4.4';
   String? _upToDateMessage;
   String? _updateError;
 

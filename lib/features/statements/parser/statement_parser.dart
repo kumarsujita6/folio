@@ -13,6 +13,7 @@ import 'transaction_extractor.dart';
 abstract final class StatementParser {
   static ParsedStatementResult parse({
     required String extractedText,
+    String? fileName,
     List<CardMatchCandidate> candidates = const [],
     int? preferredCardId,
     String extractionMode = 'lines',
@@ -20,7 +21,10 @@ abstract final class StatementParser {
     bool includeDiagnosticPreview = false,
   }) {
     final normalized = PdfTextNormalizer.normalize(extractedText);
-    final header = StatementHeaderExtractor.extract(normalized);
+    final header = StatementHeaderExtractor.extract(
+      normalized,
+      fileName: fileName,
+    );
     final fallbackYear = header.statementDate?.year ?? header.dueDate?.year;
 
     final rawTxs = StatementTransactionExtractor.extract(
