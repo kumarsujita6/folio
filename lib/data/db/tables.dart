@@ -2,6 +2,9 @@ import 'package:drift/drift.dart';
 
 /// Credit cards table — strictly stores last 4 digits only.
 /// Never stores full card numbers, CVVs, PINs, or expiry dates.
+///
+/// `pdfPassword` (added in schema v2) is stored exclusively inside the
+/// SQLCipher AES-256 encrypted vault for optional one-tap statement unlocking.
 @DataClassName('CreditCardEntry')
 class CreditCards extends Table {
   @override
@@ -23,6 +26,7 @@ class CreditCards extends Table {
   TextColumn get skinId =>
       text().withDefault(const Constant('midnight_cyber'))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get pdfPassword => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -80,4 +84,44 @@ class PaymentHistory extends Table {
   RealColumn get amount => real()();
   DateTimeColumn get paidAt => dateTime().withDefault(currentDateAndTime)();
   TextColumn get note => text().withDefault(const Constant(''))();
+}
+
+/// Parsed credit card statement headers (schema v2). Raw PDFs are never stored.
+@DataClassName('StatementEntry')
+class Statements extends Table {
+  @override
+  String get tableName => 'statements';
+
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get cardId =>
+      integer().references(CreditCards, #id, onDelete: KeyAction.cascade)();
+  TextColumn get billingMonth => text().withLength(min: 7, max: 7)(); // YYYY-MM
+  DateTimeColumn get statementDate => dateTime()();
+  DateTimeColumn get dueDate => dateTime()();
+  RealColumn get totalDue => real().withDefault(const Constant(0))();
+  RealColumn get minDue => real().withDefault(const Constant(0))();
+  RealColumn get totalSpend => real().withDefault(const Constant(0))();
+  RealColumn get totalCredits => real().withDefault(const Constant(0))();
+  RealColumn get totalFees => real().withDefault(const Constant(0))();
+  DateTimeColumn get parsedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// Parsed line-item transactions belonging to a [Statements] record (schema v2).
+@DataClassName('StatementTransactionEntry')
+class StatementTransactions extends Table {
+  @override
+  String get tableName => 'statement_transactions';
+
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get statementId =>
+      integer().references(Statements, #id, onDelete: KeyAction.cascade)();
+  IntColumn get cardId =>
+      integer().references(CreditCards, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get txDate => dateTime()();
+  TextColumn get merchant => text().withLength(min: 1, max: 200)();
+  RealColumn get amount => real()();
+  BoolColumn get isCredit => boolean().withDefault(const Constant(false))();
+  TextColumn get category => text().withDefault(const Constant('Other'))();
+  BoolColumn get isFlaggedFee => boolean().withDefault(const Constant(false))();
+  TextColumn get flagReason => text().withDefault(const Constant(''))();
 }

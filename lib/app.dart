@@ -1,14 +1,16 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'core/services/biometric_lock_service.dart';
+import 'core/services/platform_channel_service.dart';
 import 'core/theme/folio_theme.dart';
 import 'data/providers/folio_providers.dart';
 import 'features/lock/screens/lock_screen.dart';
 import 'features/shell/home_shell.dart';
+import 'features/statements/statement_import_coordinator.dart';
 
-/// Root widget applying AMOLED dark/light themes and the biometric gate with
-/// automatic 30-second background re-lock.
+/// Root widget applying AMOLED dark/light themes, the biometric gate with
+/// automatic 30-second background re-lock, and Share-to-Folio PDF intent intake.
 class FolioApp extends ConsumerStatefulWidget {
   const FolioApp({super.key});
 
@@ -18,23 +20,76 @@ class FolioApp extends ConsumerStatefulWidget {
 
 class _FolioAppState extends ConsumerState<FolioApp>
     with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
   bool _isLocked = false;
   bool _initialLockChecked = false;
   bool _authenticating = false;
   String? _authError;
   DateTime? _backgroundedAt;
 
+  // Holds a shared PDF in memory only until biometric unlock completes.
+  IncomingPdfPayload? _pendingPdf;
+  bool _processingPendingPdf = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    Future.microtask(_checkInitialLock);
+    ref.read(platformChannelProvider).setPdfSharedHandler(_pullSharedPdf);
+    Future.microtask(_initializeAppState);
   }
 
   @override
   void dispose() {
+    ref.read(platformChannelProvider).setPdfSharedHandler(null);
+    _pendingPdf?.clear();
+    _pendingPdf = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  Future<void> _initializeAppState() async {
+    await _pullSharedPdf(openImmediately: false);
+    await _checkInitialLock();
+  }
+
+  Future<void> _pullSharedPdf({bool openImmediately = true}) async {
+    final incoming =
+        await ref.read(platformChannelProvider).consumePendingPdf();
+    if (incoming == null || !mounted) return;
+    _pendingPdf?.clear();
+    _pendingPdf = incoming;
+    if (openImmediately) {
+      _maybeOpenPendingPdf();
+    }
+  }
+
+  void _maybeOpenPendingPdf() {
+    if (!mounted || !_initialLockChecked || _isLocked) return;
+    if (_pendingPdf == null || _processingPendingPdf) return;
+
+    final payload = _pendingPdf!;
+    _pendingPdf = null;
+    _processingPendingPdf = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final ctx = _navigatorKey.currentContext;
+      if (ctx == null || !ctx.mounted) {
+        payload.clear();
+        _processingPendingPdf = false;
+        return;
+      }
+      try {
+        await StatementImportCoordinator.processPayload(
+          ctx,
+          ref,
+          payload: payload,
+        );
+      } finally {
+        _processingPendingPdf = false;
+      }
+    });
   }
 
   Future<void> _checkInitialLock() async {
@@ -55,6 +110,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
         _isLocked = false;
         _initialLockChecked = true;
       });
+      _maybeOpenPendingPdf();
     }
   }
 
@@ -73,6 +129,8 @@ class _FolioAppState extends ConsumerState<FolioApp>
       _backgroundedAt = null;
       if (shouldLock) {
         _lockIfSupported();
+      } else {
+        _pullSharedPdf();
       }
     }
   }
@@ -106,6 +164,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
           _authenticating = false;
           _authError = null;
         });
+        _maybeOpenPendingPdf();
       case AuthAttemptStatus.failed:
         setState(() {
           _isLocked = true;
@@ -120,6 +179,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
     final settings = ref.watch(appSettingsProvider);
 
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'Folio',
       debugShowCheckedModeBanner: false,
       themeMode: settings.themeMode,

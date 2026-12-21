@@ -9,6 +9,9 @@ import '../../../core/utils/due_date_utils.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../../statements/parser/statement_text_utils.dart';
+import '../../statements/screens/statement_overview_screen.dart';
+import '../../statements/statement_import_coordinator.dart';
 import '../skins/procedural_card_widget.dart';
 import '../skins/tilt_card_wrapper.dart';
 import '../widgets/card_form_sheet.dart';
@@ -39,6 +42,7 @@ class CardDetailScreen extends ConsumerWidget {
     final historyAsync = ref.watch(
       paymentHistoryProvider((entityType: 'card', entityId: card.id)),
     );
+    final statementsAsync = ref.watch(cardStatementsProvider(card.id));
 
     final remaining = card.isPaidThisCycle
         ? 0.0
@@ -243,6 +247,128 @@ class CardDetailScreen extends ConsumerWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+
+          // Import Statement PDF quick action
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                StatementImportCoordinator.pickAndImport(
+                  context,
+                  ref,
+                  preselectedCard: card,
+                );
+              },
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+              label: const Text('Import Statement PDF'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ),
+
+          if (card.pdfPassword != null && card.pdfPassword!.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () async {
+                  await ref
+                      .read(folioRepositoryProvider)
+                      .saveCardPdfPassword(card.id, null);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Saved PDF password removed.'),
+                      ),
+                    );
+                  }
+                },
+                icon: const Icon(Icons.lock_reset_rounded, size: 15),
+                label: const Text('Clear saved PDF password'),
+              ),
+            ),
+          ],
+
+          const SizedBox(height: 16),
+          Text(
+            'PARSED STATEMENTS',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.2,
+                ),
+          ),
+          const SizedBox(height: 10),
+          statementsAsync.when(
+            loading: () => const SizedBox.shrink(),
+            error: (_, _) => const SizedBox.shrink(),
+            data: (stmts) {
+              if (stmts.isEmpty) {
+                return Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: context.folioSurface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: context.folioBorder),
+                  ),
+                  child: Text(
+                    'Import a PDF statement (or share it from Gmail) to analyze spend, categories, and hidden fees offline.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  for (final stmt in stmts)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 9),
+                      decoration: BoxDecoration(
+                        color: context.folioSurface,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: context.folioBorder),
+                      ),
+                      child: ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        leading: Icon(
+                          stmt.totalFees > 0
+                              ? Icons.warning_amber_rounded
+                              : Icons.description_outlined,
+                          color: stmt.totalFees > 0
+                              ? FolioColors.amber
+                              : context.folioAccent,
+                        ),
+                        title: Text(
+                          '${StatementTextUtils.monthNameFromBillingMonth(stmt.billingMonth)} ${stmt.billingMonth.split('-').first}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          'Spend ${CurrencyFormatter.formatInr(stmt.totalSpend)}'
+                          '${stmt.totalFees > 0 ? ' · Fees ${CurrencyFormatter.formatInr(stmt.totalFees)}' : ''}',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => StatementOverviewScreen(
+                                statementId: stmt.id,
+                                cardId: card.id,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: 24),
 

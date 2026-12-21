@@ -1,11 +1,13 @@
 import 'package:drift/drift.dart';
 
 import '../../core/services/notification_service.dart';
+import '../../features/statements/parser/statement_models.dart';
 import '../db/app_database.dart';
 import '../db/sample_data.dart';
 
 /// Unified repository encapsulating all encrypted Drift operations,
-/// payment-history logging, backup serialization, and reminder syncing.
+/// payment-history logging, parsed statement storage, backup serialization,
+/// and reminder syncing.
 class FolioRepository {
   FolioRepository({
     required this._db,
@@ -63,6 +65,151 @@ class FolioRepository {
       (t) => OrderingTerm(expression: t.id, mode: OrderingMode.desc),
     ]);
     return query.watch();
+  }
+
+  // --- Statements (Schema v2) ---
+
+  Stream<List<StatementEntry>> watchStatementsForCard(int cardId) {
+    return (_db.select(_db.statements)
+          ..where((t) => t.cardId.equals(cardId))
+          ..orderBy([
+            (t) => OrderingTerm(
+                  expression: t.statementDate,
+                  mode: OrderingMode.desc,
+                ),
+            (t) => OrderingTerm(expression: t.id, mode: OrderingMode.desc),
+          ]))
+        .watch();
+  }
+
+  /// Watches the latest parsed statement per card (`cardId -> StatementEntry`).
+  Stream<Map<int, StatementEntry>> watchLatestStatementsByCard() {
+    return (_db.select(_db.statements)
+          ..orderBy([
+            (t) => OrderingTerm(
+                  expression: t.statementDate,
+                  mode: OrderingMode.desc,
+                ),
+            (t) => OrderingTerm(expression: t.id, mode: OrderingMode.desc),
+          ]))
+        .watch()
+        .map((rows) {
+      final map = <int, StatementEntry>{};
+      for (final row in rows) {
+        map.putIfAbsent(row.cardId, () => row);
+      }
+      return map;
+    });
+  }
+
+  Stream<List<StatementTransactionEntry>> watchTransactionsForStatement(
+    int statementId,
+  ) {
+    return (_db.select(_db.statementTransactions)
+          ..where((t) => t.statementId.equals(statementId))
+          ..orderBy([
+            (t) => OrderingTerm(
+                  expression: t.txDate,
+                  mode: OrderingMode.desc,
+                ),
+            (t) => OrderingTerm(expression: t.id, mode: OrderingMode.desc),
+          ]))
+        .watch();
+  }
+
+  /// Saves a parsed statement and its line-item transactions, updates the
+  /// target credit card's due metadata (and optional encrypted PDF password),
+  /// and reschedules local reminders.
+  Future<int> saveParsedStatementAndUpdateCard({
+    required int cardId,
+    required String billingMonth,
+    required DateTime statementDate,
+    required DateTime dueDate,
+    required double totalDue,
+    required double minDue,
+    required double totalSpend,
+    required double totalCredits,
+    required double totalFees,
+    required List<ParsedTransaction> transactions,
+    String? savePdfPassword,
+    required bool remindersEnabled,
+  }) async {
+    final statementId = await _db.transaction(() async {
+      final existingCard = await (_db.select(_db.creditCards)
+            ..where((t) => t.id.equals(cardId)))
+          .getSingle();
+
+      final newStmtId = await _db.into(_db.statements).insert(
+            StatementsCompanion.insert(
+              cardId: cardId,
+              billingMonth: billingMonth,
+              statementDate: statementDate,
+              dueDate: dueDate,
+              totalDue: Value(totalDue),
+              minDue: Value(minDue),
+              totalSpend: Value(totalSpend),
+              totalCredits: Value(totalCredits),
+              totalFees: Value(totalFees),
+              parsedAt: Value(DateTime.now()),
+            ),
+          );
+
+      for (final tx in transactions) {
+        await _db.into(_db.statementTransactions).insert(
+              StatementTransactionsCompanion.insert(
+                statementId: newStmtId,
+                cardId: cardId,
+                txDate: tx.date,
+                merchant: tx.merchant,
+                amount: tx.amount,
+                isCredit: Value(tx.isCredit),
+                category: Value(tx.category),
+                isFlaggedFee: Value(tx.isFlaggedFee),
+                flagReason: Value(tx.flagReason),
+              ),
+            );
+      }
+
+      await (_db.update(_db.creditCards)..where((t) => t.id.equals(cardId)))
+          .write(
+        CreditCardsCompanion(
+          totalDue: Value(totalDue),
+          minDue: Value(minDue),
+          dueDay: Value(dueDate.day),
+          statementDay: Value(statementDate.day),
+          paidAmount: Value(totalDue > 0 ? 0.0 : existingCard.paidAmount),
+          isPaidThisCycle: Value(totalDue <= 0),
+          pdfPassword: savePdfPassword != null && savePdfPassword.isNotEmpty
+              ? Value(savePdfPassword)
+              : const Value.absent(),
+        ),
+      );
+
+      return newStmtId;
+    });
+
+    final updated = await (_db.select(_db.creditCards)
+          ..where((t) => t.id.equals(cardId)))
+        .getSingle();
+    await _notifications.scheduleCard(updated, enabled: remindersEnabled);
+    return statementId;
+  }
+
+  Future<void> updateTransactionCategory(int transactionId, String category) {
+    return (_db.update(_db.statementTransactions)
+          ..where((t) => t.id.equals(transactionId)))
+        .write(StatementTransactionsCompanion(category: Value(category)));
+  }
+
+  Future<void> saveCardPdfPassword(int cardId, String? password) {
+    return (_db.update(_db.creditCards)..where((t) => t.id.equals(cardId)))
+        .write(CreditCardsCompanion(pdfPassword: Value(password)));
+  }
+
+  Future<void> deleteStatement(int statementId) {
+    return (_db.delete(_db.statements)
+          ..where((t) => t.id.equals(statementId)))
+        .go();
   }
 
   // --- Credit Cards ---
@@ -175,7 +322,10 @@ class FolioRepository {
     String note = 'Partial payment',
   }) async {
     if (amount <= 0) return;
-    final newPaid = (card.paidAmount + amount).clamp(0.0, card.totalDue > 0 ? card.totalDue : card.paidAmount + amount);
+    final newPaid = (card.paidAmount + amount).clamp(
+      0.0,
+      card.totalDue > 0 ? card.totalDue : card.paidAmount + amount,
+    );
     final isNowPaid = card.totalDue > 0 && newPaid >= card.totalDue;
     await _db.transaction(() async {
       await (_db.update(_db.creditCards)..where((t) => t.id.equals(card.id)))
@@ -386,6 +536,8 @@ class FolioRepository {
 
   Future<void> clearAllData() async {
     await _db.transaction(() async {
+      await _db.delete(_db.statementTransactions).go();
+      await _db.delete(_db.statements).go();
       await _db.delete(_db.paymentHistory).go();
       await _db.delete(_db.loans).go();
       await _db.delete(_db.creditCards).go();
@@ -404,18 +556,20 @@ class FolioRepository {
     );
   }
 
-  // --- Encrypted Backup Serialization ---
+  // --- Encrypted Backup Serialization (v2, backward-compatible with v1) ---
 
   Future<Map<String, dynamic>> exportSnapshot() async {
     final cards = await _db.select(_db.creditCards).get();
     final banks = await _db.select(_db.bankAccounts).get();
     final loans = await _db.select(_db.loans).get();
     final history = await _db.select(_db.paymentHistory).get();
+    final stmts = await _db.select(_db.statements).get();
+    final stmtTxs = await _db.select(_db.statementTransactions).get();
 
     return {
       'app': 'Folio',
       'exportedAt': DateTime.now().toIso8601String(),
-      'schemaVersion': 1,
+      'schemaVersion': 2,
       'bankAccounts': banks
           .map(
             (b) => {
@@ -447,6 +601,7 @@ class FolioRepository {
               'isPaidThisCycle': c.isPaidThisCycle,
               'skinId': c.skinId,
               'sortOrder': c.sortOrder,
+              'pdfPassword': c.pdfPassword,
               'createdAt': c.createdAt.toIso8601String(),
             },
           )
@@ -480,11 +635,43 @@ class FolioRepository {
             },
           )
           .toList(),
+      'statements': stmts
+          .map(
+            (s) => {
+              'id': s.id,
+              'cardId': s.cardId,
+              'billingMonth': s.billingMonth,
+              'statementDate': s.statementDate.toIso8601String(),
+              'dueDate': s.dueDate.toIso8601String(),
+              'totalDue': s.totalDue,
+              'minDue': s.minDue,
+              'totalSpend': s.totalSpend,
+              'totalCredits': s.totalCredits,
+              'totalFees': s.totalFees,
+              'parsedAt': s.parsedAt.toIso8601String(),
+            },
+          )
+          .toList(),
+      'statementTransactions': stmtTxs
+          .map(
+            (t) => {
+              'statementId': t.statementId,
+              'cardId': t.cardId,
+              'txDate': t.txDate.toIso8601String(),
+              'merchant': t.merchant,
+              'amount': t.amount,
+              'isCredit': t.isCredit,
+              'category': t.category,
+              'isFlaggedFee': t.isFlaggedFee,
+              'flagReason': t.flagReason,
+            },
+          )
+          .toList(),
     };
   }
 
   /// Replaces local data atomically with a decrypted backup snapshot,
-  /// remapping foreign keys (`linkedBankAccountId` and `paymentHistory.entityId`).
+  /// remapping foreign keys cleanly. Compatible with both v1 and v2 backups.
   Future<void> importSnapshot(
     Map<String, dynamic> snapshot, {
     required bool remindersEnabled,
@@ -493,8 +680,13 @@ class FolioRepository {
     final cardsRaw = (snapshot['creditCards'] as List?) ?? const [];
     final loansRaw = (snapshot['loans'] as List?) ?? const [];
     final historyRaw = (snapshot['paymentHistory'] as List?) ?? const [];
+    final stmtsRaw = (snapshot['statements'] as List?) ?? const [];
+    final stmtTxsRaw =
+        (snapshot['statementTransactions'] as List?) ?? const [];
 
     await _db.transaction(() async {
+      await _db.delete(_db.statementTransactions).go();
+      await _db.delete(_db.statements).go();
       await _db.delete(_db.paymentHistory).go();
       await _db.delete(_db.loans).go();
       await _db.delete(_db.creditCards).go();
@@ -543,6 +735,7 @@ class FolioRepository {
                     Value(m['isPaidThisCycle'] as bool? ?? false),
                 skinId: Value(m['skinId'] as String? ?? 'midnight_cyber'),
                 sortOrder: Value((m['sortOrder'] as num?)?.toInt() ?? 0),
+                pdfPassword: Value(m['pdfPassword'] as String?),
                 createdAt: Value(
                   DateTime.tryParse(m['createdAt'] as String? ?? '') ??
                       DateTime.now(),
@@ -598,6 +791,61 @@ class FolioRepository {
                       DateTime.now(),
                 ),
                 note: Value(m['note'] as String? ?? ''),
+              ),
+            );
+      }
+
+      final stmtIdMap = <int, int>{};
+      for (final raw in stmtsRaw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final oldId = m['id'] as int?;
+        final oldCardId = (m['cardId'] as num?)?.toInt();
+        final newCardId = oldCardId != null ? cardIdMap[oldCardId] : null;
+        if (newCardId == null) continue;
+        final newStmtId = await _db.into(_db.statements).insert(
+              StatementsCompanion.insert(
+                cardId: newCardId,
+                billingMonth: m['billingMonth'] as String? ?? '2026-01',
+                statementDate:
+                    DateTime.tryParse(m['statementDate'] as String? ?? '') ??
+                        DateTime.now(),
+                dueDate: DateTime.tryParse(m['dueDate'] as String? ?? '') ??
+                    DateTime.now(),
+                totalDue: Value((m['totalDue'] as num?)?.toDouble() ?? 0.0),
+                minDue: Value((m['minDue'] as num?)?.toDouble() ?? 0.0),
+                totalSpend:
+                    Value((m['totalSpend'] as num?)?.toDouble() ?? 0.0),
+                totalCredits:
+                    Value((m['totalCredits'] as num?)?.toDouble() ?? 0.0),
+                totalFees: Value((m['totalFees'] as num?)?.toDouble() ?? 0.0),
+                parsedAt: Value(
+                  DateTime.tryParse(m['parsedAt'] as String? ?? '') ??
+                      DateTime.now(),
+                ),
+              ),
+            );
+        if (oldId != null) stmtIdMap[oldId] = newStmtId;
+      }
+
+      for (final raw in stmtTxsRaw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final oldStmtId = (m['statementId'] as num?)?.toInt();
+        final oldCardId = (m['cardId'] as num?)?.toInt();
+        final newStmtId = oldStmtId != null ? stmtIdMap[oldStmtId] : null;
+        final newCardId = oldCardId != null ? cardIdMap[oldCardId] : null;
+        if (newStmtId == null || newCardId == null) continue;
+        await _db.into(_db.statementTransactions).insert(
+              StatementTransactionsCompanion.insert(
+                statementId: newStmtId,
+                cardId: newCardId,
+                txDate: DateTime.tryParse(m['txDate'] as String? ?? '') ??
+                    DateTime.now(),
+                merchant: m['merchant'] as String? ?? 'Transaction',
+                amount: (m['amount'] as num?)?.toDouble() ?? 0.0,
+                isCredit: Value(m['isCredit'] as bool? ?? false),
+                category: Value(m['category'] as String? ?? 'Other'),
+                isFlaggedFee: Value(m['isFlaggedFee'] as bool? ?? false),
+                flagReason: Value(m['flagReason'] as String? ?? ''),
               ),
             );
       }

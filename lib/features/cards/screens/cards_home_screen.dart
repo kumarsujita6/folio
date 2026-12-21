@@ -8,6 +8,9 @@ import '../../../core/utils/cash_flow_utils.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../../statements/parser/statement_text_utils.dart';
+import '../../statements/screens/statement_overview_screen.dart';
+import '../../statements/statement_import_coordinator.dart';
 import '../widgets/card_action_bar.dart';
 import '../widgets/card_dock.dart';
 import '../widgets/card_form_sheet.dart';
@@ -27,6 +30,8 @@ class CardsHomeScreen extends ConsumerWidget {
     final selectedId = ref.watch(selectedCardIdProvider);
     final summary = ref.watch(cashFlowSummaryProvider);
     final remindersEnabled = ref.watch(appSettingsProvider).remindersEnabled;
+    final latestStatements =
+        ref.watch(latestStatementsByCardProvider).value ?? const {};
 
     return Scaffold(
       body: SafeArea(
@@ -111,6 +116,18 @@ class CardsHomeScreen extends ConsumerWidget {
                             ),
                           ),
                           const Spacer(),
+                          IconButton.filledTonal(
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              StatementImportCoordinator.pickAndImport(
+                                context,
+                                ref,
+                              );
+                            },
+                            icon: const Icon(Icons.picture_as_pdf_outlined),
+                            tooltip: 'Import Statement PDF',
+                          ),
+                          const SizedBox(width: 8),
                           IconButton.filledTonal(
                             onPressed: () {
                               HapticFeedback.lightImpact();
@@ -206,7 +223,25 @@ class CardsHomeScreen extends ConsumerWidget {
                             },
                             onOpenDetail: (card) => _openDetail(context, card),
                           ),
-                          const SizedBox(height: 16),
+                          if (latestStatements[activeCard.id] != null) ...[
+                            const SizedBox(height: 12),
+                            _StatementReadyPill(
+                              statement: latestStatements[activeCard.id]!,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                final stmt = latestStatements[activeCard.id]!;
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => StatementOverviewScreen(
+                                      statementId: stmt.id,
+                                      cardId: activeCard.id,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ],
+                          const SizedBox(height: 14),
                           CardActionBar(
                             card: activeCard,
                             onTogglePaid: () {
@@ -450,6 +485,67 @@ class _HeroSummaryCard extends StatelessWidget {
           const SizedBox(height: 14),
           CashFlowPill(summary: summary, onTap: onTapCashFlow),
         ],
+      ),
+    );
+  }
+}
+
+class _StatementReadyPill extends StatelessWidget {
+  const _StatementReadyPill({
+    required this.statement,
+    required this.onTap,
+  });
+
+  final StatementEntry statement;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final month =
+        StatementTextUtils.monthNameFromBillingMonth(statement.billingMonth);
+    final hasFees = statement.totalFees > 0;
+    final accent = hasFees ? FolioColors.amber : FolioColors.emerald;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: accent.withValues(alpha: 0.35)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                hasFees
+                    ? Icons.warning_amber_rounded
+                    : Icons.auto_awesome_rounded,
+                size: 16,
+                color: accent,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  hasFees
+                      ? '$month statement ready · fees detected'
+                      : '$month statement ready',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 18, color: accent),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -70,6 +70,27 @@ final allPaymentHistoryProvider =
   return ref.watch(folioRepositoryProvider).watchPaymentHistory();
 });
 
+// --- Statements (Schema v2) ---
+
+final latestStatementsByCardProvider =
+    StreamProvider<Map<int, StatementEntry>>((ref) {
+  return ref.watch(folioRepositoryProvider).watchLatestStatementsByCard();
+});
+
+final cardStatementsProvider =
+    StreamProvider.family<List<StatementEntry>, int>((ref, cardId) {
+  return ref.watch(folioRepositoryProvider).watchStatementsForCard(cardId);
+});
+
+final statementTransactionsProvider =
+    StreamProvider.family<List<StatementTransactionEntry>, int>(
+  (ref, statementId) {
+    return ref
+        .watch(folioRepositoryProvider)
+        .watchTransactionsForStatement(statementId);
+  },
+);
+
 // --- Derived Cash-Flow Summary ---
 
 final cashFlowSummaryProvider = Provider<CashFlowSummary>((ref) {

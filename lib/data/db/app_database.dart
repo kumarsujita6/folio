@@ -11,7 +11,16 @@ import 'tables.dart';
 part 'app_database.g.dart';
 
 /// Encrypted local SQLite vault powered by Drift + SQLCipher (AES-256).
-@DriftDatabase(tables: [CreditCards, BankAccounts, Loans, PaymentHistory])
+@DriftDatabase(
+  tables: [
+    CreditCards,
+    BankAccounts,
+    Loans,
+    PaymentHistory,
+    Statements,
+    StatementTransactions,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
@@ -48,12 +57,19 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
           await m.createAll();
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.addColumn(creditCards, creditCards.pdfPassword);
+            await m.createTable(statements);
+            await m.createTable(statementTransactions);
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');

@@ -180,6 +180,17 @@ class $CreditCardsTable extends CreditCards
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _pdfPasswordMeta = const VerificationMeta(
+    'pdfPassword',
+  );
+  @override
+  late final GeneratedColumn<String> pdfPassword = GeneratedColumn<String>(
+    'pdf_password',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -208,6 +219,7 @@ class $CreditCardsTable extends CreditCards
     isPaidThisCycle,
     skinId,
     sortOrder,
+    pdfPassword,
     createdAt,
   ];
   @override
@@ -322,6 +334,15 @@ class $CreditCardsTable extends CreditCards
         sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
       );
     }
+    if (data.containsKey('pdf_password')) {
+      context.handle(
+        _pdfPasswordMeta,
+        pdfPassword.isAcceptableOrUnknown(
+          data['pdf_password']!,
+          _pdfPasswordMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -393,6 +414,10 @@ class $CreditCardsTable extends CreditCards
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      pdfPassword: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pdf_password'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -421,6 +446,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
   final bool isPaidThisCycle;
   final String skinId;
   final int sortOrder;
+  final String? pdfPassword;
   final DateTime createdAt;
   const CreditCardEntry({
     required this.id,
@@ -437,6 +463,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     required this.isPaidThisCycle,
     required this.skinId,
     required this.sortOrder,
+    this.pdfPassword,
     required this.createdAt,
   });
   @override
@@ -456,6 +483,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     map['is_paid_this_cycle'] = Variable<bool>(isPaidThisCycle);
     map['skin_id'] = Variable<String>(skinId);
     map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || pdfPassword != null) {
+      map['pdf_password'] = Variable<String>(pdfPassword);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -476,6 +506,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       isPaidThisCycle: Value(isPaidThisCycle),
       skinId: Value(skinId),
       sortOrder: Value(sortOrder),
+      pdfPassword: pdfPassword == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pdfPassword),
       createdAt: Value(createdAt),
     );
   }
@@ -500,6 +533,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       isPaidThisCycle: serializer.fromJson<bool>(json['isPaidThisCycle']),
       skinId: serializer.fromJson<String>(json['skinId']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      pdfPassword: serializer.fromJson<String?>(json['pdfPassword']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -521,6 +555,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       'isPaidThisCycle': serializer.toJson<bool>(isPaidThisCycle),
       'skinId': serializer.toJson<String>(skinId),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'pdfPassword': serializer.toJson<String?>(pdfPassword),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -540,6 +575,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     bool? isPaidThisCycle,
     String? skinId,
     int? sortOrder,
+    Value<String?> pdfPassword = const Value.absent(),
     DateTime? createdAt,
   }) => CreditCardEntry(
     id: id ?? this.id,
@@ -556,6 +592,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     isPaidThisCycle: isPaidThisCycle ?? this.isPaidThisCycle,
     skinId: skinId ?? this.skinId,
     sortOrder: sortOrder ?? this.sortOrder,
+    pdfPassword: pdfPassword.present ? pdfPassword.value : this.pdfPassword,
     createdAt: createdAt ?? this.createdAt,
   );
   CreditCardEntry copyWithCompanion(CreditCardsCompanion data) {
@@ -582,6 +619,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           : this.isPaidThisCycle,
       skinId: data.skinId.present ? data.skinId.value : this.skinId,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      pdfPassword: data.pdfPassword.present
+          ? data.pdfPassword.value
+          : this.pdfPassword,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -603,6 +643,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           ..write('isPaidThisCycle: $isPaidThisCycle, ')
           ..write('skinId: $skinId, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('pdfPassword: $pdfPassword, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -624,6 +665,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     isPaidThisCycle,
     skinId,
     sortOrder,
+    pdfPassword,
     createdAt,
   );
   @override
@@ -644,6 +686,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           other.isPaidThisCycle == this.isPaidThisCycle &&
           other.skinId == this.skinId &&
           other.sortOrder == this.sortOrder &&
+          other.pdfPassword == this.pdfPassword &&
           other.createdAt == this.createdAt);
 }
 
@@ -662,6 +705,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
   final Value<bool> isPaidThisCycle;
   final Value<String> skinId;
   final Value<int> sortOrder;
+  final Value<String?> pdfPassword;
   final Value<DateTime> createdAt;
   const CreditCardsCompanion({
     this.id = const Value.absent(),
@@ -678,6 +722,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     this.isPaidThisCycle = const Value.absent(),
     this.skinId = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.pdfPassword = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   CreditCardsCompanion.insert({
@@ -695,6 +740,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     this.isPaidThisCycle = const Value.absent(),
     this.skinId = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.pdfPassword = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : bankName = Value(bankName),
        cardName = Value(cardName),
@@ -716,6 +762,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     Expression<bool>? isPaidThisCycle,
     Expression<String>? skinId,
     Expression<int>? sortOrder,
+    Expression<String>? pdfPassword,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -733,6 +780,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
       if (isPaidThisCycle != null) 'is_paid_this_cycle': isPaidThisCycle,
       if (skinId != null) 'skin_id': skinId,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (pdfPassword != null) 'pdf_password': pdfPassword,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -752,6 +800,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     Value<bool>? isPaidThisCycle,
     Value<String>? skinId,
     Value<int>? sortOrder,
+    Value<String?>? pdfPassword,
     Value<DateTime>? createdAt,
   }) {
     return CreditCardsCompanion(
@@ -769,6 +818,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
       isPaidThisCycle: isPaidThisCycle ?? this.isPaidThisCycle,
       skinId: skinId ?? this.skinId,
       sortOrder: sortOrder ?? this.sortOrder,
+      pdfPassword: pdfPassword ?? this.pdfPassword,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -818,6 +868,9 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (pdfPassword.present) {
+      map['pdf_password'] = Variable<String>(pdfPassword.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -841,6 +894,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
           ..write('isPaidThisCycle: $isPaidThisCycle, ')
           ..write('skinId: $skinId, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('pdfPassword: $pdfPassword, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -2466,6 +2520,1280 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
   }
 }
 
+class $StatementsTable extends Statements
+    with TableInfo<$StatementsTable, StatementEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StatementsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _cardIdMeta = const VerificationMeta('cardId');
+  @override
+  late final GeneratedColumn<int> cardId = GeneratedColumn<int>(
+    'card_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES credit_cards (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _billingMonthMeta = const VerificationMeta(
+    'billingMonth',
+  );
+  @override
+  late final GeneratedColumn<String> billingMonth = GeneratedColumn<String>(
+    'billing_month',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 7,
+      maxTextLength: 7,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statementDateMeta = const VerificationMeta(
+    'statementDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> statementDate =
+      GeneratedColumn<DateTime>(
+        'statement_date',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _dueDateMeta = const VerificationMeta(
+    'dueDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dueDate = GeneratedColumn<DateTime>(
+    'due_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _totalDueMeta = const VerificationMeta(
+    'totalDue',
+  );
+  @override
+  late final GeneratedColumn<double> totalDue = GeneratedColumn<double>(
+    'total_due',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _minDueMeta = const VerificationMeta('minDue');
+  @override
+  late final GeneratedColumn<double> minDue = GeneratedColumn<double>(
+    'min_due',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalSpendMeta = const VerificationMeta(
+    'totalSpend',
+  );
+  @override
+  late final GeneratedColumn<double> totalSpend = GeneratedColumn<double>(
+    'total_spend',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalCreditsMeta = const VerificationMeta(
+    'totalCredits',
+  );
+  @override
+  late final GeneratedColumn<double> totalCredits = GeneratedColumn<double>(
+    'total_credits',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _totalFeesMeta = const VerificationMeta(
+    'totalFees',
+  );
+  @override
+  late final GeneratedColumn<double> totalFees = GeneratedColumn<double>(
+    'total_fees',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _parsedAtMeta = const VerificationMeta(
+    'parsedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> parsedAt = GeneratedColumn<DateTime>(
+    'parsed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    cardId,
+    billingMonth,
+    statementDate,
+    dueDate,
+    totalDue,
+    minDue,
+    totalSpend,
+    totalCredits,
+    totalFees,
+    parsedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'statements';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StatementEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('card_id')) {
+      context.handle(
+        _cardIdMeta,
+        cardId.isAcceptableOrUnknown(data['card_id']!, _cardIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cardIdMeta);
+    }
+    if (data.containsKey('billing_month')) {
+      context.handle(
+        _billingMonthMeta,
+        billingMonth.isAcceptableOrUnknown(
+          data['billing_month']!,
+          _billingMonthMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_billingMonthMeta);
+    }
+    if (data.containsKey('statement_date')) {
+      context.handle(
+        _statementDateMeta,
+        statementDate.isAcceptableOrUnknown(
+          data['statement_date']!,
+          _statementDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_statementDateMeta);
+    }
+    if (data.containsKey('due_date')) {
+      context.handle(
+        _dueDateMeta,
+        dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dueDateMeta);
+    }
+    if (data.containsKey('total_due')) {
+      context.handle(
+        _totalDueMeta,
+        totalDue.isAcceptableOrUnknown(data['total_due']!, _totalDueMeta),
+      );
+    }
+    if (data.containsKey('min_due')) {
+      context.handle(
+        _minDueMeta,
+        minDue.isAcceptableOrUnknown(data['min_due']!, _minDueMeta),
+      );
+    }
+    if (data.containsKey('total_spend')) {
+      context.handle(
+        _totalSpendMeta,
+        totalSpend.isAcceptableOrUnknown(data['total_spend']!, _totalSpendMeta),
+      );
+    }
+    if (data.containsKey('total_credits')) {
+      context.handle(
+        _totalCreditsMeta,
+        totalCredits.isAcceptableOrUnknown(
+          data['total_credits']!,
+          _totalCreditsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_fees')) {
+      context.handle(
+        _totalFeesMeta,
+        totalFees.isAcceptableOrUnknown(data['total_fees']!, _totalFeesMeta),
+      );
+    }
+    if (data.containsKey('parsed_at')) {
+      context.handle(
+        _parsedAtMeta,
+        parsedAt.isAcceptableOrUnknown(data['parsed_at']!, _parsedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StatementEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StatementEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      cardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}card_id'],
+      )!,
+      billingMonth: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}billing_month'],
+      )!,
+      statementDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}statement_date'],
+      )!,
+      dueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}due_date'],
+      )!,
+      totalDue: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}total_due'],
+      )!,
+      minDue: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}min_due'],
+      )!,
+      totalSpend: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}total_spend'],
+      )!,
+      totalCredits: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}total_credits'],
+      )!,
+      totalFees: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}total_fees'],
+      )!,
+      parsedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}parsed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $StatementsTable createAlias(String alias) {
+    return $StatementsTable(attachedDatabase, alias);
+  }
+}
+
+class StatementEntry extends DataClass implements Insertable<StatementEntry> {
+  final int id;
+  final int cardId;
+  final String billingMonth;
+  final DateTime statementDate;
+  final DateTime dueDate;
+  final double totalDue;
+  final double minDue;
+  final double totalSpend;
+  final double totalCredits;
+  final double totalFees;
+  final DateTime parsedAt;
+  const StatementEntry({
+    required this.id,
+    required this.cardId,
+    required this.billingMonth,
+    required this.statementDate,
+    required this.dueDate,
+    required this.totalDue,
+    required this.minDue,
+    required this.totalSpend,
+    required this.totalCredits,
+    required this.totalFees,
+    required this.parsedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['card_id'] = Variable<int>(cardId);
+    map['billing_month'] = Variable<String>(billingMonth);
+    map['statement_date'] = Variable<DateTime>(statementDate);
+    map['due_date'] = Variable<DateTime>(dueDate);
+    map['total_due'] = Variable<double>(totalDue);
+    map['min_due'] = Variable<double>(minDue);
+    map['total_spend'] = Variable<double>(totalSpend);
+    map['total_credits'] = Variable<double>(totalCredits);
+    map['total_fees'] = Variable<double>(totalFees);
+    map['parsed_at'] = Variable<DateTime>(parsedAt);
+    return map;
+  }
+
+  StatementsCompanion toCompanion(bool nullToAbsent) {
+    return StatementsCompanion(
+      id: Value(id),
+      cardId: Value(cardId),
+      billingMonth: Value(billingMonth),
+      statementDate: Value(statementDate),
+      dueDate: Value(dueDate),
+      totalDue: Value(totalDue),
+      minDue: Value(minDue),
+      totalSpend: Value(totalSpend),
+      totalCredits: Value(totalCredits),
+      totalFees: Value(totalFees),
+      parsedAt: Value(parsedAt),
+    );
+  }
+
+  factory StatementEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StatementEntry(
+      id: serializer.fromJson<int>(json['id']),
+      cardId: serializer.fromJson<int>(json['cardId']),
+      billingMonth: serializer.fromJson<String>(json['billingMonth']),
+      statementDate: serializer.fromJson<DateTime>(json['statementDate']),
+      dueDate: serializer.fromJson<DateTime>(json['dueDate']),
+      totalDue: serializer.fromJson<double>(json['totalDue']),
+      minDue: serializer.fromJson<double>(json['minDue']),
+      totalSpend: serializer.fromJson<double>(json['totalSpend']),
+      totalCredits: serializer.fromJson<double>(json['totalCredits']),
+      totalFees: serializer.fromJson<double>(json['totalFees']),
+      parsedAt: serializer.fromJson<DateTime>(json['parsedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'cardId': serializer.toJson<int>(cardId),
+      'billingMonth': serializer.toJson<String>(billingMonth),
+      'statementDate': serializer.toJson<DateTime>(statementDate),
+      'dueDate': serializer.toJson<DateTime>(dueDate),
+      'totalDue': serializer.toJson<double>(totalDue),
+      'minDue': serializer.toJson<double>(minDue),
+      'totalSpend': serializer.toJson<double>(totalSpend),
+      'totalCredits': serializer.toJson<double>(totalCredits),
+      'totalFees': serializer.toJson<double>(totalFees),
+      'parsedAt': serializer.toJson<DateTime>(parsedAt),
+    };
+  }
+
+  StatementEntry copyWith({
+    int? id,
+    int? cardId,
+    String? billingMonth,
+    DateTime? statementDate,
+    DateTime? dueDate,
+    double? totalDue,
+    double? minDue,
+    double? totalSpend,
+    double? totalCredits,
+    double? totalFees,
+    DateTime? parsedAt,
+  }) => StatementEntry(
+    id: id ?? this.id,
+    cardId: cardId ?? this.cardId,
+    billingMonth: billingMonth ?? this.billingMonth,
+    statementDate: statementDate ?? this.statementDate,
+    dueDate: dueDate ?? this.dueDate,
+    totalDue: totalDue ?? this.totalDue,
+    minDue: minDue ?? this.minDue,
+    totalSpend: totalSpend ?? this.totalSpend,
+    totalCredits: totalCredits ?? this.totalCredits,
+    totalFees: totalFees ?? this.totalFees,
+    parsedAt: parsedAt ?? this.parsedAt,
+  );
+  StatementEntry copyWithCompanion(StatementsCompanion data) {
+    return StatementEntry(
+      id: data.id.present ? data.id.value : this.id,
+      cardId: data.cardId.present ? data.cardId.value : this.cardId,
+      billingMonth: data.billingMonth.present
+          ? data.billingMonth.value
+          : this.billingMonth,
+      statementDate: data.statementDate.present
+          ? data.statementDate.value
+          : this.statementDate,
+      dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
+      totalDue: data.totalDue.present ? data.totalDue.value : this.totalDue,
+      minDue: data.minDue.present ? data.minDue.value : this.minDue,
+      totalSpend: data.totalSpend.present
+          ? data.totalSpend.value
+          : this.totalSpend,
+      totalCredits: data.totalCredits.present
+          ? data.totalCredits.value
+          : this.totalCredits,
+      totalFees: data.totalFees.present ? data.totalFees.value : this.totalFees,
+      parsedAt: data.parsedAt.present ? data.parsedAt.value : this.parsedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StatementEntry(')
+          ..write('id: $id, ')
+          ..write('cardId: $cardId, ')
+          ..write('billingMonth: $billingMonth, ')
+          ..write('statementDate: $statementDate, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('totalDue: $totalDue, ')
+          ..write('minDue: $minDue, ')
+          ..write('totalSpend: $totalSpend, ')
+          ..write('totalCredits: $totalCredits, ')
+          ..write('totalFees: $totalFees, ')
+          ..write('parsedAt: $parsedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    cardId,
+    billingMonth,
+    statementDate,
+    dueDate,
+    totalDue,
+    minDue,
+    totalSpend,
+    totalCredits,
+    totalFees,
+    parsedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StatementEntry &&
+          other.id == this.id &&
+          other.cardId == this.cardId &&
+          other.billingMonth == this.billingMonth &&
+          other.statementDate == this.statementDate &&
+          other.dueDate == this.dueDate &&
+          other.totalDue == this.totalDue &&
+          other.minDue == this.minDue &&
+          other.totalSpend == this.totalSpend &&
+          other.totalCredits == this.totalCredits &&
+          other.totalFees == this.totalFees &&
+          other.parsedAt == this.parsedAt);
+}
+
+class StatementsCompanion extends UpdateCompanion<StatementEntry> {
+  final Value<int> id;
+  final Value<int> cardId;
+  final Value<String> billingMonth;
+  final Value<DateTime> statementDate;
+  final Value<DateTime> dueDate;
+  final Value<double> totalDue;
+  final Value<double> minDue;
+  final Value<double> totalSpend;
+  final Value<double> totalCredits;
+  final Value<double> totalFees;
+  final Value<DateTime> parsedAt;
+  const StatementsCompanion({
+    this.id = const Value.absent(),
+    this.cardId = const Value.absent(),
+    this.billingMonth = const Value.absent(),
+    this.statementDate = const Value.absent(),
+    this.dueDate = const Value.absent(),
+    this.totalDue = const Value.absent(),
+    this.minDue = const Value.absent(),
+    this.totalSpend = const Value.absent(),
+    this.totalCredits = const Value.absent(),
+    this.totalFees = const Value.absent(),
+    this.parsedAt = const Value.absent(),
+  });
+  StatementsCompanion.insert({
+    this.id = const Value.absent(),
+    required int cardId,
+    required String billingMonth,
+    required DateTime statementDate,
+    required DateTime dueDate,
+    this.totalDue = const Value.absent(),
+    this.minDue = const Value.absent(),
+    this.totalSpend = const Value.absent(),
+    this.totalCredits = const Value.absent(),
+    this.totalFees = const Value.absent(),
+    this.parsedAt = const Value.absent(),
+  }) : cardId = Value(cardId),
+       billingMonth = Value(billingMonth),
+       statementDate = Value(statementDate),
+       dueDate = Value(dueDate);
+  static Insertable<StatementEntry> custom({
+    Expression<int>? id,
+    Expression<int>? cardId,
+    Expression<String>? billingMonth,
+    Expression<DateTime>? statementDate,
+    Expression<DateTime>? dueDate,
+    Expression<double>? totalDue,
+    Expression<double>? minDue,
+    Expression<double>? totalSpend,
+    Expression<double>? totalCredits,
+    Expression<double>? totalFees,
+    Expression<DateTime>? parsedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (cardId != null) 'card_id': cardId,
+      if (billingMonth != null) 'billing_month': billingMonth,
+      if (statementDate != null) 'statement_date': statementDate,
+      if (dueDate != null) 'due_date': dueDate,
+      if (totalDue != null) 'total_due': totalDue,
+      if (minDue != null) 'min_due': minDue,
+      if (totalSpend != null) 'total_spend': totalSpend,
+      if (totalCredits != null) 'total_credits': totalCredits,
+      if (totalFees != null) 'total_fees': totalFees,
+      if (parsedAt != null) 'parsed_at': parsedAt,
+    });
+  }
+
+  StatementsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? cardId,
+    Value<String>? billingMonth,
+    Value<DateTime>? statementDate,
+    Value<DateTime>? dueDate,
+    Value<double>? totalDue,
+    Value<double>? minDue,
+    Value<double>? totalSpend,
+    Value<double>? totalCredits,
+    Value<double>? totalFees,
+    Value<DateTime>? parsedAt,
+  }) {
+    return StatementsCompanion(
+      id: id ?? this.id,
+      cardId: cardId ?? this.cardId,
+      billingMonth: billingMonth ?? this.billingMonth,
+      statementDate: statementDate ?? this.statementDate,
+      dueDate: dueDate ?? this.dueDate,
+      totalDue: totalDue ?? this.totalDue,
+      minDue: minDue ?? this.minDue,
+      totalSpend: totalSpend ?? this.totalSpend,
+      totalCredits: totalCredits ?? this.totalCredits,
+      totalFees: totalFees ?? this.totalFees,
+      parsedAt: parsedAt ?? this.parsedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (cardId.present) {
+      map['card_id'] = Variable<int>(cardId.value);
+    }
+    if (billingMonth.present) {
+      map['billing_month'] = Variable<String>(billingMonth.value);
+    }
+    if (statementDate.present) {
+      map['statement_date'] = Variable<DateTime>(statementDate.value);
+    }
+    if (dueDate.present) {
+      map['due_date'] = Variable<DateTime>(dueDate.value);
+    }
+    if (totalDue.present) {
+      map['total_due'] = Variable<double>(totalDue.value);
+    }
+    if (minDue.present) {
+      map['min_due'] = Variable<double>(minDue.value);
+    }
+    if (totalSpend.present) {
+      map['total_spend'] = Variable<double>(totalSpend.value);
+    }
+    if (totalCredits.present) {
+      map['total_credits'] = Variable<double>(totalCredits.value);
+    }
+    if (totalFees.present) {
+      map['total_fees'] = Variable<double>(totalFees.value);
+    }
+    if (parsedAt.present) {
+      map['parsed_at'] = Variable<DateTime>(parsedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StatementsCompanion(')
+          ..write('id: $id, ')
+          ..write('cardId: $cardId, ')
+          ..write('billingMonth: $billingMonth, ')
+          ..write('statementDate: $statementDate, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('totalDue: $totalDue, ')
+          ..write('minDue: $minDue, ')
+          ..write('totalSpend: $totalSpend, ')
+          ..write('totalCredits: $totalCredits, ')
+          ..write('totalFees: $totalFees, ')
+          ..write('parsedAt: $parsedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StatementTransactionsTable extends StatementTransactions
+    with TableInfo<$StatementTransactionsTable, StatementTransactionEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StatementTransactionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _statementIdMeta = const VerificationMeta(
+    'statementId',
+  );
+  @override
+  late final GeneratedColumn<int> statementId = GeneratedColumn<int>(
+    'statement_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES statements (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _cardIdMeta = const VerificationMeta('cardId');
+  @override
+  late final GeneratedColumn<int> cardId = GeneratedColumn<int>(
+    'card_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES credit_cards (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _txDateMeta = const VerificationMeta('txDate');
+  @override
+  late final GeneratedColumn<DateTime> txDate = GeneratedColumn<DateTime>(
+    'tx_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantMeta = const VerificationMeta(
+    'merchant',
+  );
+  @override
+  late final GeneratedColumn<String> merchant = GeneratedColumn<String>(
+    'merchant',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 200,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountMeta = const VerificationMeta('amount');
+  @override
+  late final GeneratedColumn<double> amount = GeneratedColumn<double>(
+    'amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isCreditMeta = const VerificationMeta(
+    'isCredit',
+  );
+  @override
+  late final GeneratedColumn<bool> isCredit = GeneratedColumn<bool>(
+    'is_credit',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_credit" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _categoryMeta = const VerificationMeta(
+    'category',
+  );
+  @override
+  late final GeneratedColumn<String> category = GeneratedColumn<String>(
+    'category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('Other'),
+  );
+  static const VerificationMeta _isFlaggedFeeMeta = const VerificationMeta(
+    'isFlaggedFee',
+  );
+  @override
+  late final GeneratedColumn<bool> isFlaggedFee = GeneratedColumn<bool>(
+    'is_flagged_fee',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_flagged_fee" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _flagReasonMeta = const VerificationMeta(
+    'flagReason',
+  );
+  @override
+  late final GeneratedColumn<String> flagReason = GeneratedColumn<String>(
+    'flag_reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    statementId,
+    cardId,
+    txDate,
+    merchant,
+    amount,
+    isCredit,
+    category,
+    isFlaggedFee,
+    flagReason,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'statement_transactions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StatementTransactionEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('statement_id')) {
+      context.handle(
+        _statementIdMeta,
+        statementId.isAcceptableOrUnknown(
+          data['statement_id']!,
+          _statementIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_statementIdMeta);
+    }
+    if (data.containsKey('card_id')) {
+      context.handle(
+        _cardIdMeta,
+        cardId.isAcceptableOrUnknown(data['card_id']!, _cardIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cardIdMeta);
+    }
+    if (data.containsKey('tx_date')) {
+      context.handle(
+        _txDateMeta,
+        txDate.isAcceptableOrUnknown(data['tx_date']!, _txDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_txDateMeta);
+    }
+    if (data.containsKey('merchant')) {
+      context.handle(
+        _merchantMeta,
+        merchant.isAcceptableOrUnknown(data['merchant']!, _merchantMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantMeta);
+    }
+    if (data.containsKey('amount')) {
+      context.handle(
+        _amountMeta,
+        amount.isAcceptableOrUnknown(data['amount']!, _amountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMeta);
+    }
+    if (data.containsKey('is_credit')) {
+      context.handle(
+        _isCreditMeta,
+        isCredit.isAcceptableOrUnknown(data['is_credit']!, _isCreditMeta),
+      );
+    }
+    if (data.containsKey('category')) {
+      context.handle(
+        _categoryMeta,
+        category.isAcceptableOrUnknown(data['category']!, _categoryMeta),
+      );
+    }
+    if (data.containsKey('is_flagged_fee')) {
+      context.handle(
+        _isFlaggedFeeMeta,
+        isFlaggedFee.isAcceptableOrUnknown(
+          data['is_flagged_fee']!,
+          _isFlaggedFeeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('flag_reason')) {
+      context.handle(
+        _flagReasonMeta,
+        flagReason.isAcceptableOrUnknown(data['flag_reason']!, _flagReasonMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StatementTransactionEntry map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StatementTransactionEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      statementId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}statement_id'],
+      )!,
+      cardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}card_id'],
+      )!,
+      txDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}tx_date'],
+      )!,
+      merchant: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant'],
+      )!,
+      amount: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}amount'],
+      )!,
+      isCredit: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_credit'],
+      )!,
+      category: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category'],
+      )!,
+      isFlaggedFee: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_flagged_fee'],
+      )!,
+      flagReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}flag_reason'],
+      )!,
+    );
+  }
+
+  @override
+  $StatementTransactionsTable createAlias(String alias) {
+    return $StatementTransactionsTable(attachedDatabase, alias);
+  }
+}
+
+class StatementTransactionEntry extends DataClass
+    implements Insertable<StatementTransactionEntry> {
+  final int id;
+  final int statementId;
+  final int cardId;
+  final DateTime txDate;
+  final String merchant;
+  final double amount;
+  final bool isCredit;
+  final String category;
+  final bool isFlaggedFee;
+  final String flagReason;
+  const StatementTransactionEntry({
+    required this.id,
+    required this.statementId,
+    required this.cardId,
+    required this.txDate,
+    required this.merchant,
+    required this.amount,
+    required this.isCredit,
+    required this.category,
+    required this.isFlaggedFee,
+    required this.flagReason,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['statement_id'] = Variable<int>(statementId);
+    map['card_id'] = Variable<int>(cardId);
+    map['tx_date'] = Variable<DateTime>(txDate);
+    map['merchant'] = Variable<String>(merchant);
+    map['amount'] = Variable<double>(amount);
+    map['is_credit'] = Variable<bool>(isCredit);
+    map['category'] = Variable<String>(category);
+    map['is_flagged_fee'] = Variable<bool>(isFlaggedFee);
+    map['flag_reason'] = Variable<String>(flagReason);
+    return map;
+  }
+
+  StatementTransactionsCompanion toCompanion(bool nullToAbsent) {
+    return StatementTransactionsCompanion(
+      id: Value(id),
+      statementId: Value(statementId),
+      cardId: Value(cardId),
+      txDate: Value(txDate),
+      merchant: Value(merchant),
+      amount: Value(amount),
+      isCredit: Value(isCredit),
+      category: Value(category),
+      isFlaggedFee: Value(isFlaggedFee),
+      flagReason: Value(flagReason),
+    );
+  }
+
+  factory StatementTransactionEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StatementTransactionEntry(
+      id: serializer.fromJson<int>(json['id']),
+      statementId: serializer.fromJson<int>(json['statementId']),
+      cardId: serializer.fromJson<int>(json['cardId']),
+      txDate: serializer.fromJson<DateTime>(json['txDate']),
+      merchant: serializer.fromJson<String>(json['merchant']),
+      amount: serializer.fromJson<double>(json['amount']),
+      isCredit: serializer.fromJson<bool>(json['isCredit']),
+      category: serializer.fromJson<String>(json['category']),
+      isFlaggedFee: serializer.fromJson<bool>(json['isFlaggedFee']),
+      flagReason: serializer.fromJson<String>(json['flagReason']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'statementId': serializer.toJson<int>(statementId),
+      'cardId': serializer.toJson<int>(cardId),
+      'txDate': serializer.toJson<DateTime>(txDate),
+      'merchant': serializer.toJson<String>(merchant),
+      'amount': serializer.toJson<double>(amount),
+      'isCredit': serializer.toJson<bool>(isCredit),
+      'category': serializer.toJson<String>(category),
+      'isFlaggedFee': serializer.toJson<bool>(isFlaggedFee),
+      'flagReason': serializer.toJson<String>(flagReason),
+    };
+  }
+
+  StatementTransactionEntry copyWith({
+    int? id,
+    int? statementId,
+    int? cardId,
+    DateTime? txDate,
+    String? merchant,
+    double? amount,
+    bool? isCredit,
+    String? category,
+    bool? isFlaggedFee,
+    String? flagReason,
+  }) => StatementTransactionEntry(
+    id: id ?? this.id,
+    statementId: statementId ?? this.statementId,
+    cardId: cardId ?? this.cardId,
+    txDate: txDate ?? this.txDate,
+    merchant: merchant ?? this.merchant,
+    amount: amount ?? this.amount,
+    isCredit: isCredit ?? this.isCredit,
+    category: category ?? this.category,
+    isFlaggedFee: isFlaggedFee ?? this.isFlaggedFee,
+    flagReason: flagReason ?? this.flagReason,
+  );
+  StatementTransactionEntry copyWithCompanion(
+    StatementTransactionsCompanion data,
+  ) {
+    return StatementTransactionEntry(
+      id: data.id.present ? data.id.value : this.id,
+      statementId: data.statementId.present
+          ? data.statementId.value
+          : this.statementId,
+      cardId: data.cardId.present ? data.cardId.value : this.cardId,
+      txDate: data.txDate.present ? data.txDate.value : this.txDate,
+      merchant: data.merchant.present ? data.merchant.value : this.merchant,
+      amount: data.amount.present ? data.amount.value : this.amount,
+      isCredit: data.isCredit.present ? data.isCredit.value : this.isCredit,
+      category: data.category.present ? data.category.value : this.category,
+      isFlaggedFee: data.isFlaggedFee.present
+          ? data.isFlaggedFee.value
+          : this.isFlaggedFee,
+      flagReason: data.flagReason.present
+          ? data.flagReason.value
+          : this.flagReason,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StatementTransactionEntry(')
+          ..write('id: $id, ')
+          ..write('statementId: $statementId, ')
+          ..write('cardId: $cardId, ')
+          ..write('txDate: $txDate, ')
+          ..write('merchant: $merchant, ')
+          ..write('amount: $amount, ')
+          ..write('isCredit: $isCredit, ')
+          ..write('category: $category, ')
+          ..write('isFlaggedFee: $isFlaggedFee, ')
+          ..write('flagReason: $flagReason')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    statementId,
+    cardId,
+    txDate,
+    merchant,
+    amount,
+    isCredit,
+    category,
+    isFlaggedFee,
+    flagReason,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StatementTransactionEntry &&
+          other.id == this.id &&
+          other.statementId == this.statementId &&
+          other.cardId == this.cardId &&
+          other.txDate == this.txDate &&
+          other.merchant == this.merchant &&
+          other.amount == this.amount &&
+          other.isCredit == this.isCredit &&
+          other.category == this.category &&
+          other.isFlaggedFee == this.isFlaggedFee &&
+          other.flagReason == this.flagReason);
+}
+
+class StatementTransactionsCompanion
+    extends UpdateCompanion<StatementTransactionEntry> {
+  final Value<int> id;
+  final Value<int> statementId;
+  final Value<int> cardId;
+  final Value<DateTime> txDate;
+  final Value<String> merchant;
+  final Value<double> amount;
+  final Value<bool> isCredit;
+  final Value<String> category;
+  final Value<bool> isFlaggedFee;
+  final Value<String> flagReason;
+  const StatementTransactionsCompanion({
+    this.id = const Value.absent(),
+    this.statementId = const Value.absent(),
+    this.cardId = const Value.absent(),
+    this.txDate = const Value.absent(),
+    this.merchant = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.isCredit = const Value.absent(),
+    this.category = const Value.absent(),
+    this.isFlaggedFee = const Value.absent(),
+    this.flagReason = const Value.absent(),
+  });
+  StatementTransactionsCompanion.insert({
+    this.id = const Value.absent(),
+    required int statementId,
+    required int cardId,
+    required DateTime txDate,
+    required String merchant,
+    required double amount,
+    this.isCredit = const Value.absent(),
+    this.category = const Value.absent(),
+    this.isFlaggedFee = const Value.absent(),
+    this.flagReason = const Value.absent(),
+  }) : statementId = Value(statementId),
+       cardId = Value(cardId),
+       txDate = Value(txDate),
+       merchant = Value(merchant),
+       amount = Value(amount);
+  static Insertable<StatementTransactionEntry> custom({
+    Expression<int>? id,
+    Expression<int>? statementId,
+    Expression<int>? cardId,
+    Expression<DateTime>? txDate,
+    Expression<String>? merchant,
+    Expression<double>? amount,
+    Expression<bool>? isCredit,
+    Expression<String>? category,
+    Expression<bool>? isFlaggedFee,
+    Expression<String>? flagReason,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (statementId != null) 'statement_id': statementId,
+      if (cardId != null) 'card_id': cardId,
+      if (txDate != null) 'tx_date': txDate,
+      if (merchant != null) 'merchant': merchant,
+      if (amount != null) 'amount': amount,
+      if (isCredit != null) 'is_credit': isCredit,
+      if (category != null) 'category': category,
+      if (isFlaggedFee != null) 'is_flagged_fee': isFlaggedFee,
+      if (flagReason != null) 'flag_reason': flagReason,
+    });
+  }
+
+  StatementTransactionsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? statementId,
+    Value<int>? cardId,
+    Value<DateTime>? txDate,
+    Value<String>? merchant,
+    Value<double>? amount,
+    Value<bool>? isCredit,
+    Value<String>? category,
+    Value<bool>? isFlaggedFee,
+    Value<String>? flagReason,
+  }) {
+    return StatementTransactionsCompanion(
+      id: id ?? this.id,
+      statementId: statementId ?? this.statementId,
+      cardId: cardId ?? this.cardId,
+      txDate: txDate ?? this.txDate,
+      merchant: merchant ?? this.merchant,
+      amount: amount ?? this.amount,
+      isCredit: isCredit ?? this.isCredit,
+      category: category ?? this.category,
+      isFlaggedFee: isFlaggedFee ?? this.isFlaggedFee,
+      flagReason: flagReason ?? this.flagReason,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (statementId.present) {
+      map['statement_id'] = Variable<int>(statementId.value);
+    }
+    if (cardId.present) {
+      map['card_id'] = Variable<int>(cardId.value);
+    }
+    if (txDate.present) {
+      map['tx_date'] = Variable<DateTime>(txDate.value);
+    }
+    if (merchant.present) {
+      map['merchant'] = Variable<String>(merchant.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<double>(amount.value);
+    }
+    if (isCredit.present) {
+      map['is_credit'] = Variable<bool>(isCredit.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
+    if (isFlaggedFee.present) {
+      map['is_flagged_fee'] = Variable<bool>(isFlaggedFee.value);
+    }
+    if (flagReason.present) {
+      map['flag_reason'] = Variable<String>(flagReason.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StatementTransactionsCompanion(')
+          ..write('id: $id, ')
+          ..write('statementId: $statementId, ')
+          ..write('cardId: $cardId, ')
+          ..write('txDate: $txDate, ')
+          ..write('merchant: $merchant, ')
+          ..write('amount: $amount, ')
+          ..write('isCredit: $isCredit, ')
+          ..write('category: $category, ')
+          ..write('isFlaggedFee: $isFlaggedFee, ')
+          ..write('flagReason: $flagReason')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2473,6 +3801,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BankAccountsTable bankAccounts = $BankAccountsTable(this);
   late final $LoansTable loans = $LoansTable(this);
   late final $PaymentHistoryTable paymentHistory = $PaymentHistoryTable(this);
+  late final $StatementsTable statements = $StatementsTable(this);
+  late final $StatementTransactionsTable statementTransactions =
+      $StatementTransactionsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2482,6 +3813,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     bankAccounts,
     loans,
     paymentHistory,
+    statements,
+    statementTransactions,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -2491,6 +3824,27 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('loans', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'credit_cards',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('statements', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'statements',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('statement_transactions', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'credit_cards',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('statement_transactions', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -2511,6 +3865,7 @@ typedef $$CreditCardsTableCreateCompanionBuilder =
       Value<bool> isPaidThisCycle,
       Value<String> skinId,
       Value<int> sortOrder,
+      Value<String?> pdfPassword,
       Value<DateTime> createdAt,
     });
 typedef $$CreditCardsTableUpdateCompanionBuilder =
@@ -2529,8 +3884,57 @@ typedef $$CreditCardsTableUpdateCompanionBuilder =
       Value<bool> isPaidThisCycle,
       Value<String> skinId,
       Value<int> sortOrder,
+      Value<String?> pdfPassword,
       Value<DateTime> createdAt,
     });
+
+final class $$CreditCardsTableReferences
+    extends BaseReferences<_$AppDatabase, $CreditCardsTable, CreditCardEntry> {
+  $$CreditCardsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$StatementsTable, List<StatementEntry>>
+  _statementsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.statements,
+    aliasName: 'credit_cards__id__statements__card_id',
+  );
+
+  $$StatementsTableProcessedTableManager get statementsRefs {
+    final manager = $$StatementsTableTableManager(
+      $_db,
+      $_db.statements,
+    ).filter((f) => f.cardId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_statementsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $StatementTransactionsTable,
+    List<StatementTransactionEntry>
+  >
+  _statementTransactionsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.statementTransactions,
+        aliasName: 'credit_cards__id__statement_transactions__card_id',
+      );
+
+  $$StatementTransactionsTableProcessedTableManager
+  get statementTransactionsRefs {
+    final manager = $$StatementTransactionsTableTableManager(
+      $_db,
+      $_db.statementTransactions,
+    ).filter((f) => f.cardId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _statementTransactionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
 
 class $$CreditCardsTableFilterComposer
     extends Composer<_$AppDatabase, $CreditCardsTable> {
@@ -2611,10 +4015,66 @@ class $$CreditCardsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get pdfPassword => $composableBuilder(
+    column: $table.pdfPassword,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> statementsRefs(
+    Expression<bool> Function($$StatementsTableFilterComposer f) f,
+  ) {
+    final $$StatementsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.statements,
+      getReferencedColumn: (t) => t.cardId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StatementsTableFilterComposer(
+            $db: $db,
+            $table: $db.statements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> statementTransactionsRefs(
+    Expression<bool> Function($$StatementTransactionsTableFilterComposer f) f,
+  ) {
+    final $$StatementTransactionsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.statementTransactions,
+          getReferencedColumn: (t) => t.cardId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$StatementTransactionsTableFilterComposer(
+                $db: $db,
+                $table: $db.statementTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$CreditCardsTableOrderingComposer
@@ -2696,6 +4156,11 @@ class $$CreditCardsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get pdfPassword => $composableBuilder(
+    column: $table.pdfPassword,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2761,8 +4226,64 @@ class $$CreditCardsTableAnnotationComposer
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
 
+  GeneratedColumn<String> get pdfPassword => $composableBuilder(
+    column: $table.pdfPassword,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  Expression<T> statementsRefs<T extends Object>(
+    Expression<T> Function($$StatementsTableAnnotationComposer a) f,
+  ) {
+    final $$StatementsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.statements,
+      getReferencedColumn: (t) => t.cardId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StatementsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.statements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> statementTransactionsRefs<T extends Object>(
+    Expression<T> Function($$StatementTransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$StatementTransactionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.statementTransactions,
+          getReferencedColumn: (t) => t.cardId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$StatementTransactionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.statementTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$CreditCardsTableTableManager
@@ -2776,12 +4297,12 @@ class $$CreditCardsTableTableManager
           $$CreditCardsTableAnnotationComposer,
           $$CreditCardsTableCreateCompanionBuilder,
           $$CreditCardsTableUpdateCompanionBuilder,
-          (
-            CreditCardEntry,
-            BaseReferences<_$AppDatabase, $CreditCardsTable, CreditCardEntry>,
-          ),
+          (CreditCardEntry, $$CreditCardsTableReferences),
           CreditCardEntry,
-          PrefetchHooks Function()
+          PrefetchHooks Function({
+            bool statementsRefs,
+            bool statementTransactionsRefs,
+          })
         > {
   $$CreditCardsTableTableManager(_$AppDatabase db, $CreditCardsTable table)
     : super(
@@ -2810,6 +4331,7 @@ class $$CreditCardsTableTableManager
                 Value<bool> isPaidThisCycle = const Value.absent(),
                 Value<String> skinId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<String?> pdfPassword = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CreditCardsCompanion(
                 id: id,
@@ -2826,6 +4348,7 @@ class $$CreditCardsTableTableManager
                 isPaidThisCycle: isPaidThisCycle,
                 skinId: skinId,
                 sortOrder: sortOrder,
+                pdfPassword: pdfPassword,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -2844,6 +4367,7 @@ class $$CreditCardsTableTableManager
                 Value<bool> isPaidThisCycle = const Value.absent(),
                 Value<String> skinId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<String?> pdfPassword = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CreditCardsCompanion.insert(
                 id: id,
@@ -2860,21 +4384,72 @@ class $$CreditCardsTableTableManager
                 isPaidThisCycle: isPaidThisCycle,
                 skinId: skinId,
                 sortOrder: sortOrder,
+                pdfPassword: pdfPassword,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
                   e.readTable<$CreditCardsTable, CreditCardEntry>(table),
-                  BaseReferences<
-                    _$AppDatabase,
-                    $CreditCardsTable,
-                    CreditCardEntry
-                  >(db, table, e),
+                  $$CreditCardsTableReferences(db, table, e),
                 ),
               )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback:
+              ({statementsRefs = false, statementTransactionsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (statementsRefs) db.statements,
+                    if (statementTransactionsRefs) db.statementTransactions,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (statementsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CreditCardEntry,
+                          $CreditCardsTable,
+                          StatementEntry,
+                          $StatementsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CreditCardsTableReferences
+                              ._statementsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CreditCardsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).statementsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'card_id',
+                          typedResults: items,
+                        ),
+                      if (statementTransactionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CreditCardEntry,
+                          $CreditCardsTable,
+                          StatementTransactionEntry,
+                          $StatementTransactionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CreditCardsTableReferences
+                              ._statementTransactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CreditCardsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).statementTransactionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'card_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
         ),
       );
 }
@@ -2889,12 +4464,12 @@ typedef $$CreditCardsTableProcessedTableManager =
       $$CreditCardsTableAnnotationComposer,
       $$CreditCardsTableCreateCompanionBuilder,
       $$CreditCardsTableUpdateCompanionBuilder,
-      (
-        CreditCardEntry,
-        BaseReferences<_$AppDatabase, $CreditCardsTable, CreditCardEntry>,
-      ),
+      (CreditCardEntry, $$CreditCardsTableReferences),
       CreditCardEntry,
-      PrefetchHooks Function()
+      PrefetchHooks Function({
+        bool statementsRefs,
+        bool statementTransactionsRefs,
+      })
     >;
 typedef $$BankAccountsTableCreateCompanionBuilder =
     BankAccountsCompanion Function({
@@ -3934,6 +5509,1051 @@ typedef $$PaymentHistoryTableProcessedTableManager =
       PaymentHistoryEntry,
       PrefetchHooks Function()
     >;
+typedef $$StatementsTableCreateCompanionBuilder = StatementsCompanion Function({
+  Value<int> id,
+  required int cardId,
+  required String billingMonth,
+  required DateTime statementDate,
+  required DateTime dueDate,
+  Value<double> totalDue,
+  Value<double> minDue,
+  Value<double> totalSpend,
+  Value<double> totalCredits,
+  Value<double> totalFees,
+  Value<DateTime> parsedAt,
+});
+typedef $$StatementsTableUpdateCompanionBuilder = StatementsCompanion Function({
+  Value<int> id,
+  Value<int> cardId,
+  Value<String> billingMonth,
+  Value<DateTime> statementDate,
+  Value<DateTime> dueDate,
+  Value<double> totalDue,
+  Value<double> minDue,
+  Value<double> totalSpend,
+  Value<double> totalCredits,
+  Value<double> totalFees,
+  Value<DateTime> parsedAt,
+});
+
+final class $$StatementsTableReferences
+    extends BaseReferences<_$AppDatabase, $StatementsTable, StatementEntry> {
+  $$StatementsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $CreditCardsTable _cardIdTable(_$AppDatabase db) =>
+      db.creditCards.createAlias('statements__card_id__credit_cards__id');
+
+  $$CreditCardsTableProcessedTableManager get cardId {
+    final $_column = $_itemColumn<int>('card_id')!;
+
+    final manager = $$CreditCardsTableTableManager(
+      $_db,
+      $_db.creditCards,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_cardIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $StatementTransactionsTable,
+    List<StatementTransactionEntry>
+  >
+  _statementTransactionsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.statementTransactions,
+        aliasName: 'statements__id__statement_transactions__statement_id',
+      );
+
+  $$StatementTransactionsTableProcessedTableManager
+  get statementTransactionsRefs {
+    final manager = $$StatementTransactionsTableTableManager(
+      $_db,
+      $_db.statementTransactions,
+    ).filter((f) => f.statementId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _statementTransactionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$StatementsTableFilterComposer
+    extends Composer<_$AppDatabase, $StatementsTable> {
+  $$StatementsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get billingMonth => $composableBuilder(
+    column: $table.billingMonth,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get statementDate => $composableBuilder(
+    column: $table.statementDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalDue => $composableBuilder(
+    column: $table.totalDue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get minDue => $composableBuilder(
+    column: $table.minDue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalSpend => $composableBuilder(
+    column: $table.totalSpend,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalCredits => $composableBuilder(
+    column: $table.totalCredits,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get totalFees => $composableBuilder(
+    column: $table.totalFees,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get parsedAt => $composableBuilder(
+    column: $table.parsedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CreditCardsTableFilterComposer get cardId {
+    final $$CreditCardsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableFilterComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> statementTransactionsRefs(
+    Expression<bool> Function($$StatementTransactionsTableFilterComposer f) f,
+  ) {
+    final $$StatementTransactionsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.statementTransactions,
+          getReferencedColumn: (t) => t.statementId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$StatementTransactionsTableFilterComposer(
+                $db: $db,
+                $table: $db.statementTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$StatementsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StatementsTable> {
+  $$StatementsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get billingMonth => $composableBuilder(
+    column: $table.billingMonth,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get statementDate => $composableBuilder(
+    column: $table.statementDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalDue => $composableBuilder(
+    column: $table.totalDue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get minDue => $composableBuilder(
+    column: $table.minDue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalSpend => $composableBuilder(
+    column: $table.totalSpend,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalCredits => $composableBuilder(
+    column: $table.totalCredits,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get totalFees => $composableBuilder(
+    column: $table.totalFees,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get parsedAt => $composableBuilder(
+    column: $table.parsedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CreditCardsTableOrderingComposer get cardId {
+    final $$CreditCardsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableOrderingComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StatementsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StatementsTable> {
+  $$StatementsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get billingMonth => $composableBuilder(
+    column: $table.billingMonth,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get statementDate => $composableBuilder(
+    column: $table.statementDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get dueDate =>
+      $composableBuilder(column: $table.dueDate, builder: (column) => column);
+
+  GeneratedColumn<double> get totalDue =>
+      $composableBuilder(column: $table.totalDue, builder: (column) => column);
+
+  GeneratedColumn<double> get minDue =>
+      $composableBuilder(column: $table.minDue, builder: (column) => column);
+
+  GeneratedColumn<double> get totalSpend => $composableBuilder(
+    column: $table.totalSpend,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get totalCredits => $composableBuilder(
+    column: $table.totalCredits,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get totalFees =>
+      $composableBuilder(column: $table.totalFees, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get parsedAt =>
+      $composableBuilder(column: $table.parsedAt, builder: (column) => column);
+
+  $$CreditCardsTableAnnotationComposer get cardId {
+    final $$CreditCardsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> statementTransactionsRefs<T extends Object>(
+    Expression<T> Function($$StatementTransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$StatementTransactionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.statementTransactions,
+          getReferencedColumn: (t) => t.statementId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$StatementTransactionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.statementTransactions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+}
+
+class $$StatementsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StatementsTable,
+          StatementEntry,
+          $$StatementsTableFilterComposer,
+          $$StatementsTableOrderingComposer,
+          $$StatementsTableAnnotationComposer,
+          $$StatementsTableCreateCompanionBuilder,
+          $$StatementsTableUpdateCompanionBuilder,
+          (StatementEntry, $$StatementsTableReferences),
+          StatementEntry,
+          PrefetchHooks Function({bool cardId, bool statementTransactionsRefs})
+        > {
+  $$StatementsTableTableManager(_$AppDatabase db, $StatementsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StatementsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StatementsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StatementsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> cardId = const Value.absent(),
+                Value<String> billingMonth = const Value.absent(),
+                Value<DateTime> statementDate = const Value.absent(),
+                Value<DateTime> dueDate = const Value.absent(),
+                Value<double> totalDue = const Value.absent(),
+                Value<double> minDue = const Value.absent(),
+                Value<double> totalSpend = const Value.absent(),
+                Value<double> totalCredits = const Value.absent(),
+                Value<double> totalFees = const Value.absent(),
+                Value<DateTime> parsedAt = const Value.absent(),
+              }) => StatementsCompanion(
+                id: id,
+                cardId: cardId,
+                billingMonth: billingMonth,
+                statementDate: statementDate,
+                dueDate: dueDate,
+                totalDue: totalDue,
+                minDue: minDue,
+                totalSpend: totalSpend,
+                totalCredits: totalCredits,
+                totalFees: totalFees,
+                parsedAt: parsedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int cardId,
+                required String billingMonth,
+                required DateTime statementDate,
+                required DateTime dueDate,
+                Value<double> totalDue = const Value.absent(),
+                Value<double> minDue = const Value.absent(),
+                Value<double> totalSpend = const Value.absent(),
+                Value<double> totalCredits = const Value.absent(),
+                Value<double> totalFees = const Value.absent(),
+                Value<DateTime> parsedAt = const Value.absent(),
+              }) => StatementsCompanion.insert(
+                id: id,
+                cardId: cardId,
+                billingMonth: billingMonth,
+                statementDate: statementDate,
+                dueDate: dueDate,
+                totalDue: totalDue,
+                minDue: minDue,
+                totalSpend: totalSpend,
+                totalCredits: totalCredits,
+                totalFees: totalFees,
+                parsedAt: parsedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StatementsTable, StatementEntry>(table),
+                  $$StatementsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({cardId = false, statementTransactionsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (statementTransactionsRefs) db.statementTransactions,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (cardId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.cardId,
+                            referencedTable: $$StatementsTableReferences
+                                ._cardIdTable(db),
+                            referencedColumn: $$StatementsTableReferences
+                                ._cardIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (statementTransactionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          StatementEntry,
+                          $StatementsTable,
+                          StatementTransactionEntry,
+                          $StatementTransactionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StatementsTableReferences
+                              ._statementTransactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StatementsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).statementTransactionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'statement_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$StatementsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StatementsTable,
+      StatementEntry,
+      $$StatementsTableFilterComposer,
+      $$StatementsTableOrderingComposer,
+      $$StatementsTableAnnotationComposer,
+      $$StatementsTableCreateCompanionBuilder,
+      $$StatementsTableUpdateCompanionBuilder,
+      (StatementEntry, $$StatementsTableReferences),
+      StatementEntry,
+      PrefetchHooks Function({bool cardId, bool statementTransactionsRefs})
+    >;
+typedef $$StatementTransactionsTableCreateCompanionBuilder =
+    StatementTransactionsCompanion Function({
+      Value<int> id,
+      required int statementId,
+      required int cardId,
+      required DateTime txDate,
+      required String merchant,
+      required double amount,
+      Value<bool> isCredit,
+      Value<String> category,
+      Value<bool> isFlaggedFee,
+      Value<String> flagReason,
+    });
+typedef $$StatementTransactionsTableUpdateCompanionBuilder =
+    StatementTransactionsCompanion Function({
+      Value<int> id,
+      Value<int> statementId,
+      Value<int> cardId,
+      Value<DateTime> txDate,
+      Value<String> merchant,
+      Value<double> amount,
+      Value<bool> isCredit,
+      Value<String> category,
+      Value<bool> isFlaggedFee,
+      Value<String> flagReason,
+    });
+
+final class $$StatementTransactionsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $StatementTransactionsTable,
+          StatementTransactionEntry
+        > {
+  $$StatementTransactionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $StatementsTable _statementIdTable(_$AppDatabase db) => db.statements
+      .createAlias('statement_transactions__statement_id__statements__id');
+
+  $$StatementsTableProcessedTableManager get statementId {
+    final $_column = $_itemColumn<int>('statement_id')!;
+
+    final manager = $$StatementsTableTableManager(
+      $_db,
+      $_db.statements,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_statementIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $CreditCardsTable _cardIdTable(_$AppDatabase db) => db.creditCards
+      .createAlias('statement_transactions__card_id__credit_cards__id');
+
+  $$CreditCardsTableProcessedTableManager get cardId {
+    final $_column = $_itemColumn<int>('card_id')!;
+
+    final manager = $$CreditCardsTableTableManager(
+      $_db,
+      $_db.creditCards,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_cardIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$StatementTransactionsTableFilterComposer
+    extends Composer<_$AppDatabase, $StatementTransactionsTable> {
+  $$StatementTransactionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get txDate => $composableBuilder(
+    column: $table.txDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchant => $composableBuilder(
+    column: $table.merchant,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isCredit => $composableBuilder(
+    column: $table.isCredit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isFlaggedFee => $composableBuilder(
+    column: $table.isFlaggedFee,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get flagReason => $composableBuilder(
+    column: $table.flagReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$StatementsTableFilterComposer get statementId {
+    final $$StatementsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.statementId,
+      referencedTable: $db.statements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StatementsTableFilterComposer(
+            $db: $db,
+            $table: $db.statements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CreditCardsTableFilterComposer get cardId {
+    final $$CreditCardsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableFilterComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StatementTransactionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $StatementTransactionsTable> {
+  $$StatementTransactionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get txDate => $composableBuilder(
+    column: $table.txDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchant => $composableBuilder(
+    column: $table.merchant,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isCredit => $composableBuilder(
+    column: $table.isCredit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isFlaggedFee => $composableBuilder(
+    column: $table.isFlaggedFee,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get flagReason => $composableBuilder(
+    column: $table.flagReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$StatementsTableOrderingComposer get statementId {
+    final $$StatementsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.statementId,
+      referencedTable: $db.statements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StatementsTableOrderingComposer(
+            $db: $db,
+            $table: $db.statements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CreditCardsTableOrderingComposer get cardId {
+    final $$CreditCardsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableOrderingComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StatementTransactionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StatementTransactionsTable> {
+  $$StatementTransactionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get txDate =>
+      $composableBuilder(column: $table.txDate, builder: (column) => column);
+
+  GeneratedColumn<String> get merchant =>
+      $composableBuilder(column: $table.merchant, builder: (column) => column);
+
+  GeneratedColumn<double> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<bool> get isCredit =>
+      $composableBuilder(column: $table.isCredit, builder: (column) => column);
+
+  GeneratedColumn<String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+
+  GeneratedColumn<bool> get isFlaggedFee => $composableBuilder(
+    column: $table.isFlaggedFee,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get flagReason => $composableBuilder(
+    column: $table.flagReason,
+    builder: (column) => column,
+  );
+
+  $$StatementsTableAnnotationComposer get statementId {
+    final $$StatementsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.statementId,
+      referencedTable: $db.statements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StatementsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.statements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CreditCardsTableAnnotationComposer get cardId {
+    final $$CreditCardsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$StatementTransactionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StatementTransactionsTable,
+          StatementTransactionEntry,
+          $$StatementTransactionsTableFilterComposer,
+          $$StatementTransactionsTableOrderingComposer,
+          $$StatementTransactionsTableAnnotationComposer,
+          $$StatementTransactionsTableCreateCompanionBuilder,
+          $$StatementTransactionsTableUpdateCompanionBuilder,
+          (StatementTransactionEntry, $$StatementTransactionsTableReferences),
+          StatementTransactionEntry,
+          PrefetchHooks Function({bool statementId, bool cardId})
+        > {
+  $$StatementTransactionsTableTableManager(
+    _$AppDatabase db,
+    $StatementTransactionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StatementTransactionsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$StatementTransactionsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$StatementTransactionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> statementId = const Value.absent(),
+                Value<int> cardId = const Value.absent(),
+                Value<DateTime> txDate = const Value.absent(),
+                Value<String> merchant = const Value.absent(),
+                Value<double> amount = const Value.absent(),
+                Value<bool> isCredit = const Value.absent(),
+                Value<String> category = const Value.absent(),
+                Value<bool> isFlaggedFee = const Value.absent(),
+                Value<String> flagReason = const Value.absent(),
+              }) => StatementTransactionsCompanion(
+                id: id,
+                statementId: statementId,
+                cardId: cardId,
+                txDate: txDate,
+                merchant: merchant,
+                amount: amount,
+                isCredit: isCredit,
+                category: category,
+                isFlaggedFee: isFlaggedFee,
+                flagReason: flagReason,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int statementId,
+                required int cardId,
+                required DateTime txDate,
+                required String merchant,
+                required double amount,
+                Value<bool> isCredit = const Value.absent(),
+                Value<String> category = const Value.absent(),
+                Value<bool> isFlaggedFee = const Value.absent(),
+                Value<String> flagReason = const Value.absent(),
+              }) => StatementTransactionsCompanion.insert(
+                id: id,
+                statementId: statementId,
+                cardId: cardId,
+                txDate: txDate,
+                merchant: merchant,
+                amount: amount,
+                isCredit: isCredit,
+                category: category,
+                isFlaggedFee: isFlaggedFee,
+                flagReason: flagReason,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $StatementTransactionsTable,
+                    StatementTransactionEntry
+                  >(table),
+                  $$StatementTransactionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({statementId = false, cardId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (statementId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.statementId,
+                        referencedTable: $$StatementTransactionsTableReferences
+                            ._statementIdTable(db),
+                        referencedColumn: $$StatementTransactionsTableReferences
+                            ._statementIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (cardId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.cardId,
+                        referencedTable: $$StatementTransactionsTableReferences
+                            ._cardIdTable(db),
+                        referencedColumn: $$StatementTransactionsTableReferences
+                            ._cardIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$StatementTransactionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StatementTransactionsTable,
+      StatementTransactionEntry,
+      $$StatementTransactionsTableFilterComposer,
+      $$StatementTransactionsTableOrderingComposer,
+      $$StatementTransactionsTableAnnotationComposer,
+      $$StatementTransactionsTableCreateCompanionBuilder,
+      $$StatementTransactionsTableUpdateCompanionBuilder,
+      (StatementTransactionEntry, $$StatementTransactionsTableReferences),
+      StatementTransactionEntry,
+      PrefetchHooks Function({bool statementId, bool cardId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3946,4 +6566,8 @@ class $AppDatabaseManager {
       $$LoansTableTableManager(_db, _db.loans);
   $$PaymentHistoryTableTableManager get paymentHistory =>
       $$PaymentHistoryTableTableManager(_db, _db.paymentHistory);
+  $$StatementsTableTableManager get statements =>
+      $$StatementsTableTableManager(_db, _db.statements);
+  $$StatementTransactionsTableTableManager get statementTransactions =>
+      $$StatementTransactionsTableTableManager(_db, _db.statementTransactions);
 }
