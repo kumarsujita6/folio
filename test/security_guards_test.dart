@@ -68,6 +68,11 @@ void main() {
       expect(manifest.contains('android:allowBackup="false"'), isTrue);
       expect(manifest.contains('android:scheme="upi"'), isTrue);
       expect(manifest.contains('android.hardware.nfc'), isTrue);
+      expect(manifest.contains('android:name=".FolioFileProvider"'), isTrue);
+      expect(
+        manifest.contains('android:authorities="\${applicationId}.folio_updater_provider"'),
+        isTrue,
+      );
     });
 
     test('only network_policy_guard.dart may open HTTP or socket connections across lib/', () {

@@ -915,7 +915,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
             val uri = FileProvider.getUriForFile(
                 this,
-                "$packageName.fileprovider",
+                "$packageName.folio_updater_provider",
                 apkFile
             )
             val intent = Intent(Intent.ACTION_VIEW).apply {

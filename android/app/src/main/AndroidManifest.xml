@@ -69,10 +69,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Scoped FileProvider strictly for cacheDir/updates/ APK installs -->
+        <!-- Dedicated FileProvider subclass strictly for cacheDir/updates/ APK installs -->
         <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
+            android:name=".FolioFileProvider"
+            android:authorities="${applicationId}.folio_updater_provider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

@@ -104,7 +104,7 @@ class AppUpdateService {
 
   Future<InstalledAppVersion> getInstalledVersion() async {
     if (!Platform.isAndroid) {
-      return const InstalledAppVersion(versionName: '0.4.2', versionCode: 7);
+      return const InstalledAppVersion(versionName: '0.4.3', versionCode: 8);
     }
     final res = await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
     final versionName = (res?['versionName'] as String?) ?? '0.0.0';
