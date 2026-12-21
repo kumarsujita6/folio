@@ -16,14 +16,17 @@ import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 class MainActivity : FlutterFragmentActivity() {
     companion object {
         private const val CHANNEL = "com.folio.finance/platform"
+        private const val UPDATER_CHANNEL = "com.folio.finance/app_updater"
         private const val PREFS_NAME = "folio_security_prefs"
         private const val KEY_ALLOW_SCREENSHOTS = "allow_screenshots"
         private const val REQ_CREATE_BACKUP = 4101
@@ -72,6 +75,83 @@ class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         methodChannel = channel
+
+        val updaterChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            UPDATER_CHANNEL
+        )
+        updaterChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getAppVersion" -> {
+                    try {
+                        val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            packageManager.getPackageInfo(
+                                packageName,
+                                PackageManager.PackageInfoFlags.of(0)
+                            )
+                        } else {
+                            @Suppress("DEPRECATION")
+                            packageManager.getPackageInfo(packageName, 0)
+                        }
+                        val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            pkgInfo.longVersionCode
+                        } else {
+                            @Suppress("DEPRECATION")
+                            pkgInfo.versionCode.toLong()
+                        }
+                        result.success(
+                            mapOf(
+                                "versionName" to (pkgInfo.versionName ?: "0.0.0"),
+                                "versionCode" to versionCode
+                            )
+                        )
+                    } catch (e: Exception) {
+                        result.error("VERSION_ERROR", e.message, null)
+                    }
+                }
+                "getUpdatesCacheDir" -> {
+                    val dir = File(cacheDir, "updates")
+                    if (!dir.exists()) {
+                        dir.mkdirs()
+                    }
+                    result.success(dir.canonicalPath)
+                }
+                "canRequestPackageInstalls" -> {
+                    val canInstall = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        packageManager.canRequestPackageInstalls()
+                    } else {
+                        true
+                    }
+                    result.success(canInstall)
+                }
+                "openUnknownSourcesSettings" -> {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName")
+                            ).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(intent)
+                        }
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                "installApk" -> {
+                    val filePath = call.argument<String>("filePath")
+                    if (filePath.isNullOrBlank()) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    result.success(launchApkInstaller(filePath))
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getAllowScreenshots" -> {
@@ -822,6 +902,31 @@ class MainActivity : FlutterFragmentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    private fun launchApkInstaller(filePath: String): Boolean {
+        return try {
+            val updatesDir = File(cacheDir, "updates").canonicalFile
+            val apkFile = File(filePath).canonicalFile
+            val prefix = updatesDir.path + File.separator
+            if (!apkFile.path.startsWith(prefix) || !apkFile.exists() || !apkFile.isFile) {
+                return false
+            }
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                apkFile
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

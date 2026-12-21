@@ -169,5 +169,74 @@ void main() {
       expect(code.contains('final String? fullPan'), isFalse);
       expect(code.contains('final String? expiryDate'), isFalse);
     });
+
+    test('GitHub updater strictly allowlists kumarsujita6/folio & never runs on app startup', () {
+      expect(
+        () => NetworkPolicyGuard.validateGithubReleaseApiEndpoint(
+          Uri.parse(
+            'https://api.github.com/repos/kumarsujita6/folio/releases/latest',
+          ),
+        ),
+        returnsNormally,
+      );
+      expect(
+        () => NetworkPolicyGuard.validateGithubReleaseApiEndpoint(
+          Uri.parse('https://api.github.com/repos/other/repo/releases/latest'),
+        ),
+        throwsA(isA<NetworkPolicyException>()),
+      );
+      expect(
+        () => NetworkPolicyGuard.validateGithubReleaseApiEndpoint(
+          Uri.parse(
+            'http://api.github.com/repos/kumarsujita6/folio/releases/latest',
+          ),
+        ),
+        throwsA(isA<NetworkPolicyException>()),
+      );
+
+      expect(
+        () => NetworkPolicyGuard.validateGithubAssetEndpoint(
+          Uri.parse(
+            'https://github.com/kumarsujita6/folio/releases/download/v0.4.2/Folio-v0.4.2.apk',
+          ),
+        ),
+        returnsNormally,
+      );
+      expect(
+        () => NetworkPolicyGuard.validateGithubAssetEndpoint(
+          Uri.parse(
+            'https://release-assets.githubusercontent.com/some/signed/asset',
+          ),
+        ),
+        returnsNormally,
+      );
+      expect(
+        () => NetworkPolicyGuard.validateGithubAssetEndpoint(
+          Uri.parse(
+            'https://github.com/other/repo/releases/download/v1.0.0/evil.apk',
+          ),
+        ),
+        throwsA(isA<NetworkPolicyException>()),
+      );
+      expect(
+        () => NetworkPolicyGuard.validateGithubAssetEndpoint(
+          Uri.parse('https://evil.example.com/Folio-v0.4.2.apk'),
+        ),
+        throwsA(isA<NetworkPolicyException>()),
+      );
+
+      // Ensure app startup (lib/app.dart and lib/main.dart) never invokes checkForUpdates.
+      final appDart = File('lib/app.dart').readAsStringSync();
+      final mainDart = File('lib/main.dart').readAsStringSync();
+      expect(appDart.contains('checkForUpdates'), isFalse);
+      expect(mainDart.contains('checkForUpdates'), isFalse);
+
+      // Ensure file_paths.xml exposes strictly cacheDir/updates/.
+      final filePaths =
+          File('android/app/src/main/res/xml/file_paths.xml').readAsStringSync();
+      expect(filePaths.contains('path="updates/"'), isTrue);
+      expect(filePaths.contains('external-path'), isFalse);
+      expect(filePaths.contains('root-path'), isFalse);
+    });
   });
 }

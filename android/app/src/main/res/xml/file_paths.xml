@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Strictly expose only Folio's private in-app update cache directory. -->
+    <cache-path
+        name="apk_updates"
+        path="updates/" />
+</paths>

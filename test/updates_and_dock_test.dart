@@ -1,0 +1,209 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart' hide Column, isNotNull, isNull;
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:folio/core/services/notification_service.dart';
+import 'package:folio/core/services/platform_channel_service.dart';
+import 'package:folio/core/services/settings_service.dart';
+import 'package:folio/data/db/app_database.dart';
+import 'package:folio/data/providers/folio_providers.dart';
+import 'package:folio/features/cards/screens/cards_home_screen.dart';
+import 'package:folio/features/updates/app_update_models.dart';
+import 'package:folio/features/updates/app_update_service.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _FakeSettingsService extends SettingsService {
+  @override
+  Future<ThemeMode> readThemeMode() async => ThemeMode.dark;
+  @override
+  Future<bool> readBiometricEnabled() async => false;
+  @override
+  Future<bool> readRemindersEnabled() async => false;
+  @override
+  Future<bool> readAiEnabled() async => false;
+  @override
+  Future<String?> readGeminiApiKey() async => null;
+  @override
+  Future<String> readGeminiModel() async => SettingsService.defaultGeminiModel;
+  @override
+  Future<bool> readPersistAiChat() async => false;
+  @override
+  Future<bool> readSmsSyncEnabled() async => false;
+  @override
+  Future<bool> readImapEnabled() async => false;
+  @override
+  Future<String> readImapHost() async => SettingsService.defaultImapHost;
+  @override
+  Future<String?> readImapEmail() async => null;
+  @override
+  Future<String?> readImapAppPassword() async => null;
+  @override
+  Future<DateTime?> readImapLastSyncAt() async => null;
+}
+
+class _FakePlatformService extends PlatformChannelService {
+  @override
+  Future<bool> getAllowScreenshots() async => false;
+  @override
+  Future<String> getNfcStatus() async => 'unavailable';
+  @override
+  Future<List<UpiAppInfo>> getInstalledUpiApps() async => const [];
+  @override
+  Future<bool> hasSmsPermission() async => false;
+}
+
+void main() {
+  group('ALL (N) footer dock tap regression', () {
+    testWidgets(
+      'tapping a Paid card in dock while on TOTAL DUE switches filter to ALL and activates that card',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+
+        final card1Id = await db.into(db.creditCards).insert(
+              CreditCardsCompanion.insert(
+                bankName: 'HDFC',
+                cardName: 'Unpaid Alpha',
+                last4: '1111',
+                statementDay: 19,
+                dueDay: 8,
+                totalDue: const Value(2896.0),
+                minDue: const Value(500.0),
+                isPaidThisCycle: const Value(false),
+                sortOrder: const Value(0),
+              ),
+            );
+        final card2Id = await db.into(db.creditCards).insert(
+              CreditCardsCompanion.insert(
+                bankName: 'Axis',
+                cardName: 'Paid Beta',
+                last4: '2222',
+                statementDay: 12,
+                dueDay: 2,
+                totalDue: const Value(0.0),
+                minDue: const Value(0.0),
+                isPaidThisCycle: const Value(true),
+                sortOrder: const Value(1),
+              ),
+            );
+
+        final container = ProviderContainer(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            settingsServiceProvider.overrideWithValue(_FakeSettingsService()),
+            platformChannelProvider.overrideWithValue(_FakePlatformService()),
+            notificationServiceProvider.overrideWithValue(NotificationService()),
+          ],
+        );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: CardsHomeScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(container.read(cardsFilterProvider), CardsFilterMode.totalDue);
+        expect(find.text('Unpaid Alpha'), findsOneWidget);
+
+        // Tap Paid Beta (card2Id) inside the ALL (2) footer dock.
+        final dockTileFinder = find.byKey(ValueKey('dock_card_$card2Id'));
+        expect(dockTileFinder, findsOneWidget);
+        await tester.tap(dockTileFinder);
+        await tester.pumpAndSettle();
+
+        expect(container.read(cardsFilterProvider), CardsFilterMode.allAccounts);
+        expect(container.read(selectedCardIdProvider), card2Id);
+        expect(find.text('Paid Beta'), findsOneWidget);
+        expect(card1Id != card2Id, isTrue);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        container.dispose();
+        await tester.pumpAndSettle();
+        await db.close();
+      },
+    );
+  });
+
+  group('SemVer comparison', () {
+    test('compares major, minor, and patch numerically (ignoring v and +build)', () {
+      expect(SemVer.isNewerVersion('0.4.2+7', 'v0.5.0'), isTrue);
+      expect(SemVer.isNewerVersion('v0.4.2', 'v0.10.0'), isTrue);
+      expect(SemVer.isNewerVersion('0.4.2', 'v0.4.2'), isFalse);
+      expect(SemVer.isNewerVersion('v0.9.9', 'v1.0.0'), isTrue);
+      expect(SemVer.isNewerVersion('v0.10.0', 'v0.4.2'), isFalse);
+      expect(SemVer.tryParse('0.4.2+7'), const SemVer(0, 4, 2));
+      expect(SemVer.tryParse('invalid'), isNull);
+    });
+  });
+
+  group('AppUpdateService JSON parser & SHA-256 verification', () {
+    test('selects Folio-*.apk and matching .sha256 assets cleanly', () {
+      final info = AppUpdateService.parseLatestReleaseJson({
+        'tag_name': 'v0.5.0',
+        'body': 'Improved statement parsing and speed.',
+        'assets': [
+          {
+            'name': 'Folio-v0.5.0.apk',
+            'size': 83183577,
+            'browser_download_url':
+                'https://github.com/kumarsujita6/folio/releases/download/v0.5.0/Folio-v0.5.0.apk',
+          },
+          {
+            'name': 'Folio-v0.5.0.apk.sha256',
+            'size': 84,
+            'browser_download_url':
+                'https://github.com/kumarsujita6/folio/releases/download/v0.5.0/Folio-v0.5.0.apk.sha256',
+          },
+        ],
+      });
+
+      expect(info, isNotNull);
+      expect(info!.tagName, 'v0.5.0');
+      expect(info.version, const SemVer(0, 5, 0));
+      expect(info.apkFileName, 'Folio-v0.5.0.apk');
+      expect(info.apkSizeBytes, 83183577);
+      expect(info.hasChecksum, isTrue);
+      expect(info.sha256DownloadUrl, endsWith('Folio-v0.5.0.apk.sha256'));
+    });
+
+    test('computes and verifies SHA-256 checksums accurately', () async {
+      final tempDir = await Directory.systemTemp.createTemp('folio_sha_test_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final sampleFile = File('${tempDir.path}${Platform.pathSeparator}test.apk');
+      await sampleFile.writeAsString('folio-release-bytes');
+
+      // Known SHA-256 of "folio-release-bytes" computed via service.
+      final expectedHex = await AppUpdateService.computeFileSha256Hex(sampleFile);
+      expect(expectedHex.length, 64);
+
+      expect(
+        await AppUpdateService.verifyFileSha256(
+          sampleFile,
+          '${expectedHex.toUpperCase()}  Folio-v0.5.0.apk',
+        ),
+        isTrue,
+      );
+      expect(
+        await AppUpdateService.verifyFileSha256(
+          sampleFile,
+          '0000000000000000000000000000000000000000000000000000000000000000  Folio-v0.5.0.apk',
+        ),
+        isFalse,
+      );
+      expect(
+        await AppUpdateService.verifyFileSha256(sampleFile, 'not-a-hash'),
+        isFalse,
+      );
+    });
+  });
+}

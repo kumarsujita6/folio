@@ -14,6 +14,7 @@ import '../../features/cards/upi/upi_quick_pay_service.dart';
 import '../../features/imap/imap_sync_service.dart';
 import '../../features/sms/parser/sms_models.dart';
 import '../../features/sms/parser/sms_parser.dart';
+import '../../features/updates/app_update_service.dart';
 import '../db/app_database.dart';
 import '../repositories/folio_repository.dart';
 
@@ -60,6 +61,10 @@ final aiHttpGuardProvider = Provider<AiHttpGuard>(
 
 final imapSyncServiceProvider = Provider<ImapSyncService>(
   (ref) => ImapSyncService(policyGuard: ref.watch(networkPolicyGuardProvider)),
+);
+
+final appUpdateServiceProvider = Provider<AppUpdateService>(
+  (ref) => AppUpdateService(policyGuard: ref.watch(networkPolicyGuardProvider)),
 );
 
 final folioRepositoryProvider = Provider<FolioRepository>((ref) {

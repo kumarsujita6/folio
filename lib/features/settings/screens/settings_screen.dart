@@ -12,6 +12,8 @@ import '../../../core/utils/validators.dart';
 import '../../../data/providers/folio_providers.dart';
 import '../../sms/widgets/sms_review_sheet.dart';
 import '../../statements/statement_import_coordinator.dart';
+import '../../updates/app_update_models.dart';
+import '../../updates/widgets/app_update_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -22,6 +24,25 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busy = false;
+  bool _checkingUpdates = false;
+  String _currentVersionLabel = 'v0.4.2';
+  String? _upToDateMessage;
+  String? _updateError;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_loadInstalledVersion);
+  }
+
+  Future<void> _loadInstalledVersion() async {
+    final service = ref.read(appUpdateServiceProvider);
+    await service.cleanupStaleCache();
+    final version = await service.getInstalledVersion();
+    if (mounted) {
+      setState(() => _currentVersionLabel = version.displayTag);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +99,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'No ads \u00B7 No analytics \u00B7 No background traffic \u00B7 AES-256 SQLCipher + Android Keystore \u00B7 Last 4 digits only. Network access is strictly gated behind opt-in BYOK Gemini AI (generativelanguage.googleapis.com) and opt-in IMAP TLS Sync (port 993).',
+                    'No ads \u00B7 No analytics \u00B7 No background traffic \u00B7 AES-256 SQLCipher + Android Keystore \u00B7 Last 4 digits only. Network access is strictly gated behind opt-in BYOK Gemini AI (generativelanguage.googleapis.com), opt-in IMAP TLS Sync (port 993), and manual GitHub Releases update checks.',
                     style: TextStyle(
                       color: FolioColors.emerald,
                       fontSize: 12,
@@ -409,9 +430,93 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: 22),
 
+            const _SectionHeader('APP UPDATES'),
+            _SettingsCard(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.system_update_outlined),
+                  title: const Text('Check for Updates'),
+                  subtitle: Text(
+                    'Current version: Folio $_currentVersionLabel \u00B7 GitHub Releases',
+                  ),
+                  trailing: _checkingUpdates
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: _checkingUpdates ? null : () => _checkForUpdates(context),
+                ),
+                if (_upToDateMessage != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: FolioColors.emerald.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: FolioColors.emerald.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.check_circle_rounded,
+                            size: 16,
+                            color: FolioColors.emerald,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _upToDateMessage!,
+                              style: const TextStyle(
+                                color: FolioColors.emerald,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (_updateError != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.wifi_off_rounded,
+                          size: 16,
+                          color: FolioColors.amber,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _updateError!,
+                            style: const TextStyle(
+                              color: FolioColors.amber,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 18),
+
             Center(
               child: Text(
-                'Folio v0.4.1 \u00B7 MIT Open Source',
+                'Folio $_currentVersionLabel \u00B7 MIT Open Source',
                 style: TextStyle(
                   color: context.folioTextMuted,
                   fontSize: 12,
@@ -699,6 +804,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (context.mounted) _showSnack('IMAP sync failed: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _checkForUpdates(BuildContext context) async {
+    HapticFeedback.lightImpact();
+    setState(() {
+      _checkingUpdates = true;
+      _upToDateMessage = null;
+      _updateError = null;
+    });
+    try {
+      final result =
+          await ref.read(appUpdateServiceProvider).checkForUpdates();
+      if (!mounted) return;
+      setState(() {
+        _currentVersionLabel = result.installedVersion.displayTag;
+        if (result.status == CheckUpdateStatus.upToDate) {
+          _upToDateMessage =
+              'You are on the latest version (${result.installedVersion.displayTag})';
+        }
+      });
+      if (result.status == CheckUpdateStatus.updateAvailable &&
+          result.update != null &&
+          context.mounted) {
+        await AppUpdateSheet.show(
+          context,
+          installedVersion: result.installedVersion,
+          update: result.update!,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _updateError = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdates = false);
     }
   }
 

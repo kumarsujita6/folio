@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
@@ -8,6 +8,9 @@ import '../../../data/db/app_database.dart';
 import '../skins/procedural_card_widget.dart';
 
 /// Sticky bottom `ALL (N)` mini-card thumbnail dock + `+ Add` button.
+///
+/// Thumbnails outside the currently active filter are visually softened
+/// (`0.78` opacity) while staying fully tappable so every card is 1 tap away.
 class CardDock extends StatelessWidget {
   const CardDock({
     super.key,
@@ -15,10 +18,12 @@ class CardDock extends StatelessWidget {
     required this.activeCardId,
     required this.onSelectCard,
     required this.onAddCard,
+    this.filteredCardIds,
   });
 
   final List<CreditCardEntry> cards;
   final int? activeCardId;
+  final Set<int>? filteredCardIds;
   final ValueChanged<int> onSelectCard;
   final VoidCallback onAddCard;
 
@@ -47,7 +52,7 @@ class CardDock extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Tap to bring forward',
+                  'Tap to select \u00B7 tap active for details',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
@@ -74,6 +79,8 @@ class CardDock extends StatelessWidget {
                 }
                 final card = cards[index];
                 final isActive = card.id == activeCardId;
+                final isInFilter = filteredCardIds == null ||
+                    filteredCardIds!.contains(card.id);
                 final rem = card.isPaidThisCycle
                     ? 0.0
                     : (card.totalDue - card.paidAmount)
@@ -89,54 +96,67 @@ class CardDock extends StatelessWidget {
                   DueUrgency.normal => null,
                 };
 
-                return GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    onSelectCard(card.id);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
-                    padding: const EdgeInsets.all(2.5),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(11),
-                      border: Border.all(
-                        color: isActive
-                            ? context.folioAccent
-                            : Colors.transparent,
-                        width: 1.6,
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Stack(
-                        children: [
-                          ProceduralCardWidget(
-                            skinId: card.skinId,
-                            headerTitle: card.bankName,
-                            subtitle: card.cardName,
-                            last4: card.last4,
-                            compact: true,
-                            cornerRadius: 8,
+                return Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: ValueKey('dock_card_${card.id}'),
+                    borderRadius: BorderRadius.circular(11),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onSelectCard(card.id);
+                    },
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 180),
+                      opacity: isActive || isInFilter ? 1.0 : 0.78,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutCubic,
+                        padding: const EdgeInsets.all(2.5),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: isActive
+                                ? context.folioAccent
+                                : Colors.transparent,
+                            width: 1.6,
                           ),
-                          if (dotColor != null)
-                            Positioned(
-                              top: 5,
-                              right: 5,
-                              child: Container(
-                                width: 7,
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: dotColor,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.black.withValues(alpha: 0.6),
-                                    width: 1,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Stack(
+                            children: [
+                              ProceduralCardWidget(
+                                skinId: card.skinId,
+                                headerTitle: card.bankName,
+                                subtitle: card.cardName,
+                                last4: card.last4,
+                                network: card.network,
+                                compact: true,
+                                cornerRadius: 8,
+                              ),
+                              if (dotColor != null)
+                                Positioned(
+                                  top: 5,
+                                  right: 5,
+                                  child: IgnorePointer(
+                                    child: Container(
+                                      width: 7,
+                                      height: 7,
+                                      decoration: BoxDecoration(
+                                        color: dotColor,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.6),
+                                          width: 1,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                        ],
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -157,32 +177,36 @@ class _AddCardTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onTap();
-      },
-      child: Container(
-        width: 78,
-        decoration: BoxDecoration(
-          color: context.folioElevated,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: context.folioBorder),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.add_rounded, size: 18, color: context.folioAccent),
-            const SizedBox(height: 1),
-            Text(
-              'Add',
-              style: TextStyle(
-                color: context.folioTextPrimary,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
+    return Material(
+      color: context.folioElevated,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: Container(
+          width: 78,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: context.folioBorder),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.add_rounded, size: 18, color: context.folioAccent),
+              const SizedBox(height: 1),
+              Text(
+                'Add',
+                style: TextStyle(
+                  color: context.folioTextPrimary,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

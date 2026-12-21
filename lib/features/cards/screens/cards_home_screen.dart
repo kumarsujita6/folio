@@ -455,9 +455,56 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                 if (allCards.isNotEmpty)
                   CardDock(
                     cards: allCards,
-                    activeCardId: activeCard?.id,
-                    onSelectCard: (id) {
-                      ref.read(selectedCardIdProvider.notifier).select(id);
+                    activeCardId: filter == CardsFilterMode.unbilledSpends
+                        ? null
+                        : activeCard?.id,
+                    filteredCardIds: switch (filter) {
+                      CardsFilterMode.totalDue => {
+                          for (final c in effectiveCards) c.id,
+                        },
+                      CardsFilterMode.unbilledSpends => {
+                          for (final c in allCards)
+                            if ((unbilledByCard[c.id] ?? 0.0) > 0) c.id,
+                        },
+                      CardsFilterMode.allAccounts => {
+                          for (final c in allCards) c.id,
+                        },
+                    },
+                    onSelectCard: (tappedId) {
+                      final inDeckFilter = filter !=
+                              CardsFilterMode.unbilledSpends &&
+                          effectiveCards.any((c) => c.id == tappedId);
+                      final isAlreadyActiveHero =
+                          filter != CardsFilterMode.unbilledSpends &&
+                          activeCard?.id == tappedId;
+
+                      if (isAlreadyActiveHero) {
+                        _openDetail(context, activeCard!);
+                        return;
+                      }
+
+                      if (!inDeckFilter) {
+                        ref
+                            .read(cardsFilterProvider.notifier)
+                            .setMode(CardsFilterMode.allAccounts);
+                      }
+                      ref
+                          .read(selectedCardIdProvider.notifier)
+                          .select(tappedId);
+
+                      if (_scrollCtrl.hasClients && _scrollCtrl.offset > 100) {
+                        _scrollCtrl.animateTo(
+                          0,
+                          duration: FolioMotion.durationOf(
+                            context,
+                            FolioMotion.standard,
+                          ),
+                          curve: FolioMotion.curveOf(
+                            context,
+                            Curves.easeOutCubic,
+                          ),
+                        );
+                      }
                     },
                     onAddCard: () => CardFormSheet.show(context),
                   ),
