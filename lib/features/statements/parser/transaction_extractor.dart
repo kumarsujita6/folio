@@ -19,17 +19,18 @@ abstract final class StatementTransactionExtractor {
   );
 
   // Supports:
-  // - `19/11/2026 | 00:00  MERCHANT  + \u20B9 5,117.00  PI`
+  // - `19/11/2026 | 00:00  IGST-VPS... (Ref# ...)  \u20B9 91.26 l`
+  // - `02/12/2026 | 07:39  BPPY PYMT ...  + \u20B9 5,117.00 l`
   // - `01/12/2026  SWIGGY BANGALORE  645.00`
   // - `09 Dec 2026  AMAZON REFUND  1,200.00 CR`
   // - `07/12/2026  CASHBACK CREDIT  -250.00`
   static final RegExp _lineStartDate = RegExp(
-    r'^\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[\s-]+[A-Za-z]{3,9}(?:[\s-]+\d{2,4})?|[A-Za-z]{3,9}\s+\d{1,2}(?:,?\s+\d{2,4})?)(?:\s*\|?\s*\d{2}:\d{2}(?::\d{2})?)?\s+(.+?)\s+([+-])?\s*(?:\u20B9|INR|Rs\.?)?\s*(-?[0-9][0-9,]*\.\d{2})\s*(CR|Cr|cr|DR|Dr|dr)?(?:\s+(?:PI|[A-Z]|\.){1,2})?\s*$',
+    r'^\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[\s-]+[A-Za-z]{3,9}(?:[\s-]+\d{2,4})?|[A-Za-z]{3,9}\s+\d{1,2}(?:,?\s+\d{2,4})?)(?:\s*\|\s*\d{2}:\d{2}(?::\d{2})?|\s+\d{2}:\d{2}(?::\d{2})?)?\s+(.+?)\s+(\+\s*)?(?:\u20B9|INR|Rs\.?)?\s*(-?[0-9][0-9,]*\.\d{2})(?:\s+(CR|Cr|cr|DR|Dr|dr))?(?:\s+[l\u2022\u25CFo])?\s*$',
   );
 
-  // Fallback for whole-rupee statements without decimals.
+  // Fallback for whole-rupee statements with explicit currency prefix.
   static final RegExp _lineWholeAmount = RegExp(
-    r'^\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[\s-]+[A-Za-z]{3,9}[\s-]+\d{2,4})(?:\s*\|?\s*\d{2}:\d{2}(?::\d{2})?)?\s+(.+?)\s+([+-])?\s*(?:\u20B9|INR|Rs\.?)\s*([0-9][0-9,]+)\s*(CR|Cr|cr|DR|Dr|dr)?(?:\s+(?:PI|[A-Z]|\.){1,2})?\s*$',
+    r'^\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[\s-]+[A-Za-z]{3,9}[\s-]+\d{2,4})(?:\s*\|\s*\d{2}:\d{2}(?::\d{2})?|\s+\d{2}:\d{2}(?::\d{2})?)?\s+(.+?)\s+(\+\s*)?(?:\u20B9|INR|Rs\.?)\s*([0-9][0-9,]+)(?:\s+(CR|Cr|cr|DR|Dr|dr))?(?:\s+[l\u2022\u25CFo])?\s*$',
   );
 
   static final List<RegExp> _skipPatterns = [
@@ -78,16 +79,15 @@ abstract final class StatementTransactionExtractor {
         continue;
       }
 
-      final leadingSign = match.group(3) ?? '';
+      final leadingPlus = (match.group(3) ?? '').trim();
       final rawAmount = match.group(4) ?? '';
       final parsedAmount = StatementTextUtils.parseAmount(rawAmount);
       if (parsedAmount == null || parsedAmount <= 0) continue;
 
       final suffix = (match.group(5) ?? '').toUpperCase();
       final merchantLower = merchant.toLowerCase();
-      final isCredit = leadingSign == '+' ||
+      final isCredit = leadingPlus.startsWith('+') ||
           suffix == 'CR' ||
-          leadingSign == '-' ||
           rawAmount.startsWith('-') ||
           StatementTextUtils.isBillPaymentMerchant(merchant) ||
           merchantLower.contains('refund') ||
@@ -145,6 +145,8 @@ abstract final class StatementTransactionExtractor {
 
   static String _cleanMerchant(String input) {
     var s = input
+        .replaceAll(r'\(', '(')
+        .replaceAll(r'\)', ')')
         .replaceAll(RegExp(r'\s{2,}(?:Ref#?|Txn|Serial)?\s*\d{6,}\s*$', caseSensitive: false), '')
         .replaceAll(RegExp(r'\s{2,}\+?\d{1,5}\s*$'), '')
         .replaceAll(RegExp(r'\s+(?:INR|Rs\.?)\s*$', caseSensitive: false), '')

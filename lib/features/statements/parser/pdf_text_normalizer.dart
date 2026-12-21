@@ -1,15 +1,13 @@
 /// Normalizes extracted Indian credit card PDF text before header and
 /// transaction regex matching.
 ///
-/// Key fix for modern HDFC (and similar Indian issuer) statements:
-/// Embedded legacy Rupee fonts decode the Rupee symbol as `C`, `c`, or `` ` ``
-/// right before currency amounts (e.g., `C5,117.00`, `C 91.26`, `+ C 5,117.00`,
-/// `C89,000`). Strict non-alphanumeric lookbehind ensures codes like
-/// `HDFC1234.00` or `REF100.00` are never mutated.
+/// Handles two common quirks discovered in live Indian bank PDFs (notably HDFC):
+/// 1. Escaped PDF literal parentheses `\(` and `\)` are unescaped to `(` / `)`.
+/// 2. Legacy embedded Rupee fonts decode the Rupee symbol as `C`, `c`, or `` ` ``
+///    immediately before currency amounts (e.g., `C5,117.00`, `C 91.26`,
+///    `+ C 5,117.00`, `C89,000`). Strict non-alphanumeric lookbehind ensures
+///    codes like `HDFC1234.00` or `REF100.00` are never mutated.
 abstract final class PdfTextNormalizer {
-  // Matches standalone C / c / backtick immediately preceding a currency number:
-  // - Formatted with commas: e.g., `C5,117.00`, `C89,000`, `C 1,24,500`
-  // - Decimal amount: e.g., `C 91.26`, `C0.00`
   static final RegExp _legacyRupeeGlyph = RegExp(
     r'(?<![A-Za-z0-9])[Cc`](?=\s*(?:\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{2}))\b)',
   );
@@ -26,6 +24,8 @@ abstract final class PdfTextNormalizer {
     var s = input
         .replaceAll('\r\n', '\n')
         .replaceAll('\r', '\n')
+        .replaceAll(r'\(', '(')
+        .replaceAll(r'\)', ')')
         .replaceAll('\u00A0', ' ')
         .replaceAll('\u202F', ' ')
         .replaceAll('\u200B', '')

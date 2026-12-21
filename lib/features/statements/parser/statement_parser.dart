@@ -49,17 +49,25 @@ abstract final class StatementParser {
       }
     }
 
-    final matchedCard = preferredCardId != null
-        ? CardMatchResult(
-            cardId: preferredCardId,
-            score: 999,
-            reason: 'Selected card',
-          )
-        : CardAutoMatcher.match(
-            text: normalized,
-            header: header,
-            candidates: candidates,
-          );
+    CardMatchResult? matchedCard;
+    if (preferredCardId != null) {
+      final last4Owner = header.last4 != null
+          ? candidates.where((c) => c.last4 == header.last4).firstOrNull
+          : null;
+      matchedCard = CardMatchResult(
+        cardId: last4Owner?.id ?? preferredCardId,
+        score: 999,
+        reason: last4Owner != null
+            ? 'Card \u2022\u2022 ${header.last4}'
+            : 'Selected card',
+      );
+    } else {
+      matchedCard = CardAutoMatcher.match(
+        text: normalized,
+        header: header,
+        candidates: candidates,
+      );
+    }
 
     final preview = includeDiagnosticPreview
         ? (normalized.length > 3000

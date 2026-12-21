@@ -122,6 +122,84 @@ Page 1 of 2
       // Diagnostic preview preserves HDFC1234.00 untouched
       expect(result.diagnosticPreview, contains('HDFC1234.00'));
     });
+
+    test('parses exact multi-line HDFC Millennia layout with escaped parens and trailing l PI bullets', () {
+      const millenniaFixture = r'''
+Millennia Credit Card Statement
+TEST USER NAME  Credit Card No.  00001111XXXX9999
+Statement Date  19 Dec, 2026
+Billing Period  20 Nov, 2026 - 19 Dec, 2026
+PREVIOUS STATEMENT DUES  PAYMENTS/CREDITS  PURCHASES/DEBIT  FINANCE CHARGES  TOTAL AMOUNT DUE
+RECEIVED  \(Current Billing Cycle\)
+_  + +  =  ''' '\u20B9' r'''2,896.00
+''' '\u20B9' r'''5,116.76 ''' '\u20B9' r'''5,117.00 ''' '\u20B9' r'''2,896.26 ''' '\u20B9' r'''0.00
+TOTAL CREDIT LIMIT  AVAILABLE CREDIT LIMIT AVAILABLE CASH LIMIT
+\(Including Cash\)  MINIMUM DUE  DUE DATE
+''' '\u20B9' r'''89,000 ''' '\u20B9' r'''52,997 ''' '\u20B9' r'''35,600  ''' '\u20B9' r'''2,034.00  08 Jan, 2027
+Past Dues  OVER LIMIT  1 MONTH  2 MONTHS  3 MONTHS +  CURRENT DUES  MINIMUM DUES
+\(if any\)  ''' '\u20B9' r'''0.00  ''' '\u20B9' r'''0.00  ''' '\u20B9' r'''0.00  ''' '\u20B9' r'''0.00  ''' '\u20B9' r'''2,034.00  ''' '\u20B9' r'''2,034.00
+Domestic Transactions
+DATE & TIME TRANSACTION DESCRIPTION AMOUNT PI
+TEST USER [CKYC ID : 00000000000000 ]
+19/11/2026 | 00:00 IGST-VPS0000000000000-RATE 18.0 -21 \(Ref# 00000000000000000000000\)  ''' '\u20B9' r''' 91.26 l
+02/12/2026 | 07:39 BPPY PYMT TEST00000000000000 \(Ref# 000000000000000\) + ''' '\u20B9' r''' 5,117.00 l
+17/12/2026 | 07:13 POLICY BAZAAR TESTCITY  ''' '\u20B9' r''' 971.00  l
+19/12/2026 | 00:00 M-AMAZON SELLER SERVIC,P:03,0000001  ''' '\u20B9' r''' 1,346.00  l
+19/12/2026 | 00:00 MER EMI ,INT NBR:03,00000000000000 \(Ref# 00000000000000000000000\)  ''' '\u20B9' r''' 488.00  l
+Page 1 of 3
+''';
+
+      final result = StatementParser.parse(
+        extractedText: millenniaFixture,
+        candidates: const [
+          CardMatchCandidate(
+            id: 9,
+            bankName: 'HDFC',
+            cardName: 'Millennia',
+            last4: '9999',
+          ),
+        ],
+        preferredCardId: 9,
+      );
+
+      expect(result.header.last4, '9999');
+      expect(result.matchedCard?.cardId, 9);
+      expect(result.matchedCard?.reason, 'Card \u2022\u2022 9999');
+      expect(result.header.statementDate, DateTime(2026, 12, 19));
+      expect(result.header.dueDate, DateTime(2027, 1, 8));
+      expect(result.header.totalDue, 2896.0);
+      expect(result.header.minDue, 2034.0);
+      expect(result.header.creditLimit, 89000.0);
+      expect(result.header.availableCreditLimit, 52997.0);
+      expect(result.header.availableCashLimit, 35600.0);
+      expect(result.header.previousDues, 5116.76);
+      expect(result.header.paymentsCredits, 5117.0);
+      expect(result.header.purchasesDebit, 2896.26);
+      expect(result.header.financeCharges, 0.0);
+
+      expect(result.transactions.length, 5);
+      expect(result.totalSpend, closeTo(2896.26, 0.01));
+      expect(result.totalCredits, closeTo(5117.0, 0.01));
+      expect(result.isReconciled, isTrue);
+      expect(result.hasHiddenEmiOrGstCharges, isTrue);
+
+      expect(result.transactions[0].isFlaggedFee, isTrue);
+      expect(result.transactions[0].category, StatementCategories.feesInterest);
+      expect(result.transactions[1].isCredit, isTrue);
+      expect(
+        result.transactions[1].category,
+        StatementCategories.paymentsCredits,
+      );
+      expect(result.transactions[2].category, StatementCategories.insurance);
+      expect(result.transactions[3].isEmiInstallment, isTrue);
+      expect(result.transactions[4].isFlaggedFee, isTrue);
+      expect(result.transactions[4].category, StatementCategories.feesInterest);
+
+      for (final tx in result.transactions) {
+        expect(tx.merchant.contains(r'\('), isFalse);
+        expect(tx.merchant.contains(r'\)'), isFalse);
+      }
+    });
   });
 
   group('BillingCycleUtils', () {

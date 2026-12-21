@@ -22,11 +22,11 @@ abstract final class CardAutoMatcher {
       // Strongest signal: exact masked last-4 match in header or body.
       if (header.last4 != null && header.last4 == card.last4) {
         score += 100;
-        reasons.add('last 4 \u2022\u2022 ${card.last4}');
+        reasons.add('Card \u2022\u2022 ${card.last4}');
       } else if (RegExp('[xX*\u2022\\s-]${RegExp.escape(card.last4)}\\b')
           .hasMatch(text)) {
         score += 75;
-        reasons.add('card digits \u2022\u2022 ${card.last4}');
+        reasons.add('Card \u2022\u2022 ${card.last4}');
       }
 
       // Bank keyword match.

@@ -411,7 +411,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
             Center(
               child: Text(
-                'Folio v0.4.0 \u00B7 MIT Open Source',
+                'Folio v0.4.1 \u00B7 MIT Open Source',
                 style: TextStyle(
                   color: context.folioTextMuted,
                   fontSize: 12,

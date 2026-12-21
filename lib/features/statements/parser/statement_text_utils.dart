@@ -188,6 +188,10 @@ abstract final class StatementTextUtils {
   static String? extractLast4(String text) {
     final patterns = <RegExp>[
       RegExp(
+        r'Credit\s+Card\s+No\.?\s*(?:[:\-]\s*)?[0-9Xx*\u2022 ]*?(\d{4})\b',
+        caseSensitive: false,
+      ),
+      RegExp(
         r'card\s*(?:no\.?|number|ending(?:\s+in)?)[^\n]{0,20}?[xX*\u2022]{2,12}[\s-]?(\d{4})\b',
         caseSensitive: false,
       ),

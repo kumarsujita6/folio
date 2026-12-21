@@ -3,7 +3,8 @@ import 'statement_models.dart';
 import 'statement_text_utils.dart';
 
 /// Resilient regex-based header extractor tailored for Indian credit card
-/// statements (modern & legacy HDFC, Axis, SBI, ICICI, Kotak, IDFC, Amex).
+/// statements (modern multi-line HDFC Millennia/Regalia/Infinia, legacy HDFC,
+/// Axis, SBI, ICICI, Kotak, IDFC, Amex).
 ///
 /// Explicitly ignores Past Dues aging strip rows (`OVER LIMIT`, `1 MONTH`,
 /// `2 MONTHS`, `3 MONTHS+`, `CURRENT DUES`, `MINIMUM DUES`) when resolving
@@ -15,7 +16,7 @@ abstract final class StatementHeaderExtractor {
       r'(?:\u20B9|INR|Rs\.?)?[ \t]*([0-9][0-9,]*(?:\.\d{1,2})?)';
 
   static final RegExp _pastDuesLine = RegExp(
-    r'\b(?:OVER\s*LIMIT|1\s*MONTH|2\s*MONTHS?|3\s*MONTHS?\+?|CURRENT\s+DUES|MINIMUM\s+DUES)\b',
+    r'\b(?:OVER\s*LIMIT|1\s*MONTH|2\s*MONTHS?|3\s*MONTHS?\+?|CURRENT\s+DUES|MINIMUM\s+DUES|PAST\s+DUES)\b',
     caseSensitive: false,
   );
 
@@ -221,23 +222,28 @@ abstract final class StatementHeaderExtractor {
         ? int.tryParse(rewardMatch.group(1)!.replaceAll(',', ''))
         : null;
 
-    // Tabular header fallbacks (stacked label row directly above value row).
+    // Multi-line grouped HDFC blocks + legacy tabular header fallbacks.
+    final summaryBox = _extractHdfcSummaryEquationBlock(normalized);
+    final limitsBox = _extractHdfcLimitsAndDueBlock(filteredForDues);
     final tableFallback = _extractFromTabularHeader(filteredForDues);
-    final summaryBoxFallback = _extractHdfcSummaryColumns(normalized);
 
     final resolvedStmtDate =
         statementDate ?? periodEnd ?? tableFallback.statementDate;
-    final resolvedDueDate = dueDate ?? tableFallback.dueDate;
+    final resolvedDueDate =
+        dueDate ?? limitsBox.dueDate ?? tableFallback.dueDate;
     final resolvedTotalDue =
-        totalDue ?? tableFallback.totalDue ?? summaryBoxFallback.totalDue;
-    final resolvedMinDue = minDue ?? tableFallback.minDue;
-    final resolvedPrev = previousDues ?? summaryBoxFallback.previousDues;
-    final resolvedPayments =
-        paymentsCredits ?? summaryBoxFallback.paymentsCredits;
-    final resolvedPurchases =
-        purchasesDebit ?? summaryBoxFallback.purchasesDebit;
-    final resolvedFinance =
-        financeCharges ?? summaryBoxFallback.financeCharges;
+        summaryBox.totalDue ?? totalDue ?? tableFallback.totalDue;
+    final resolvedMinDue =
+        minDue ?? limitsBox.minDue ?? tableFallback.minDue;
+    final resolvedCreditLimit = creditLimit ?? limitsBox.creditLimit;
+    final resolvedAvlCredit =
+        availableCreditLimit ?? limitsBox.availableCreditLimit;
+    final resolvedAvlCash =
+        availableCashLimit ?? limitsBox.availableCashLimit;
+    final resolvedPrev = previousDues ?? summaryBox.previousDues;
+    final resolvedPayments = paymentsCredits ?? summaryBox.paymentsCredits;
+    final resolvedPurchases = purchasesDebit ?? summaryBox.purchasesDebit;
+    final resolvedFinance = financeCharges ?? summaryBox.financeCharges;
 
     final billingMonth = resolvedStmtDate != null
         ? StatementTextUtils.billingMonthOf(resolvedStmtDate)
@@ -256,13 +262,13 @@ abstract final class StatementHeaderExtractor {
       billingPeriodEnd: periodEnd,
       totalDue: resolvedTotalDue,
       minDue: resolvedMinDue,
-      creditLimit: creditLimit,
+      creditLimit: resolvedCreditLimit,
       previousDues: resolvedPrev,
       paymentsCredits: resolvedPayments,
       purchasesDebit: resolvedPurchases,
       financeCharges: resolvedFinance,
-      availableCreditLimit: availableCreditLimit,
-      availableCashLimit: availableCashLimit,
+      availableCreditLimit: resolvedAvlCredit,
+      availableCashLimit: resolvedAvlCash,
       rewardPoints: rewardPoints,
       billingMonth: billingMonth,
     );
@@ -332,48 +338,165 @@ abstract final class StatementHeaderExtractor {
     return (statementDate: null, dueDate: null, totalDue: null, minDue: null);
   }
 
-  /// Handles columnar HDFC summary boxes where labels sit on one line and
-  /// currency values sit 1-2 lines underneath (e.g., Previous, Payments,
-  /// Purchases/Debit, Finance Charges, Total Amount Due).
+  /// Matches the modern 3-to-4-line HDFC equation summary block:
+  /// ```text
+  /// PREVIOUS STATEMENT DUES  PAYMENTS/CREDITS  PURCHASES/DEBIT  FINANCE CHARGES  TOTAL AMOUNT DUE
+  /// RECEIVED  (Current Billing Cycle)
+  /// _  + +  =  ₹2,896.00
+  /// ₹5,116.76 ₹5,117.00 ₹2,896.26 ₹0.00
+  /// ```
   static ({
     double? previousDues,
     double? paymentsCredits,
     double? purchasesDebit,
     double? financeCharges,
     double? totalDue,
-  }) _extractHdfcSummaryColumns(String text) {
+  }) _extractHdfcSummaryEquationBlock(String text) {
     final lines = text.split('\n');
-    for (var i = 0; i < lines.length - 1; i++) {
+    final eqPattern = RegExp(r'=\s*(?:\u20B9|Rs\.?|INR)?\s*([\d,]+\.\d{2})');
+    final fourAmtPattern = RegExp(r'(?:\u20B9|Rs\.?|INR)?\s*([\d,]+\.\d{2})');
+
+    for (var i = 0; i < lines.length; i++) {
       final upper = lines[i].toUpperCase();
-      if (!(upper.contains('PREVIOUS') &&
-          upper.contains('PAYMENTS') &&
-          upper.contains('PURCHASES'))) {
-        continue;
-      }
-      // Look up to 2 lines below for the numeric row (skip optional "(Current Billing Cycle)").
-      for (var j = i + 1; j <= i + 2 && j < lines.length; j++) {
-        final amounts = RegExp(r'\u20B9?\s*([0-9][0-9,]*\.\d{2})')
-            .allMatches(lines[j])
+      final isEquationHeader =
+          upper.contains('PREVIOUS STATEMENT DUES') &&
+          (upper.contains('TOTAL AMOUNT DUE') ||
+              upper.contains('PURCHASES'));
+      if (!isEquationHeader) continue;
+
+      double? totalDue;
+      double? prevDues;
+      double? payments;
+      double? purchases;
+      double? finance;
+
+      for (var j = i + 1; j <= i + 4 && j < lines.length; j++) {
+        final candidate = lines[j];
+        if (totalDue == null) {
+          final eqMatch = eqPattern.firstMatch(candidate);
+          if (eqMatch != null) {
+            totalDue = StatementTextUtils.parseAmount(eqMatch.group(1));
+            continue;
+          }
+        }
+        final amounts = fourAmtPattern
+            .allMatches(candidate)
             .map((m) => StatementTextUtils.parseAmount(m.group(1)))
             .whereType<double>()
             .toList();
-        if (amounts.length >= 4) {
-          return (
-            previousDues: amounts[0],
-            paymentsCredits: amounts[1],
-            purchasesDebit: amounts[2],
-            financeCharges: amounts[3],
-            totalDue: amounts.length >= 5 ? amounts[4] : null,
-          );
+        if (amounts.length >= 4 && prevDues == null) {
+          prevDues = amounts[0];
+          payments = amounts[1];
+          purchases = amounts[2];
+          finance = amounts[3];
+          if (totalDue == null && amounts.length >= 5) {
+            totalDue = amounts[4];
+          }
         }
       }
+
+      if (totalDue != null || prevDues != null) {
+        return (
+          previousDues: prevDues,
+          paymentsCredits: payments,
+          purchasesDebit: purchases,
+          financeCharges: finance,
+          totalDue: totalDue,
+        );
+      }
     }
+
     return (
       previousDues: null,
       paymentsCredits: null,
       purchasesDebit: null,
       financeCharges: null,
       totalDue: null,
+    );
+  }
+
+  /// Matches the modern multi-line HDFC limits + minimum due + due date block:
+  /// ```text
+  /// TOTAL CREDIT LIMIT  AVAILABLE CREDIT LIMIT AVAILABLE CASH LIMIT
+  /// (Including Cash)  MINIMUM DUE  DUE DATE
+  /// ₹89,000 ₹52,997 ₹35,600  ₹2,034.00  08 Jan, 2027
+  /// ```
+  static ({
+    double? creditLimit,
+    double? availableCreditLimit,
+    double? availableCashLimit,
+    double? minDue,
+    DateTime? dueDate,
+  }) _extractHdfcLimitsAndDueBlock(String text) {
+    final lines = text.split('\n');
+    final currencyValPattern =
+        RegExp(r'(?:\u20B9|Rs\.?|INR)\s*([\d,]+(?:\.\d{2})?)');
+    final dateRegex = RegExp(_dateGroup);
+
+    for (var i = 0; i < lines.length - 1; i++) {
+      final upper = lines[i].toUpperCase();
+      final hasMinAndDue =
+          upper.contains('MINIMUM DUE') && upper.contains('DUE DATE');
+      final prevHasLimits = i > 0 &&
+          lines[i - 1].toUpperCase().contains('TOTAL CREDIT LIMIT') &&
+          lines[i - 1].toUpperCase().contains('AVAILABLE CREDIT LIMIT');
+      final hasLimitsHere = upper.contains('TOTAL CREDIT LIMIT') &&
+          upper.contains('AVAILABLE CREDIT LIMIT');
+
+      if (!hasMinAndDue && !hasLimitsHere) continue;
+      // When the current line is the limits header and the next line is `(Including Cash) MINIMUM DUE DUE DATE`,
+      // let the next iteration consume the value row right beneath it.
+      if (hasLimitsHere &&
+          !hasMinAndDue &&
+          i + 1 < lines.length &&
+          lines[i + 1].toUpperCase().contains('MINIMUM DUE')) {
+        continue;
+      }
+
+      final valueLine = lines[i + 1].trim();
+      final dateMatch = dateRegex.firstMatch(valueLine);
+      final beforeDate = dateMatch != null
+          ? valueLine.substring(0, dateMatch.start)
+          : valueLine;
+      final dueDate = dateMatch != null
+          ? StatementTextUtils.parseDate(dateMatch.group(1))
+          : null;
+
+      final values = currencyValPattern
+          .allMatches(beforeDate)
+          .map((m) => StatementTextUtils.parseAmount(m.group(1)))
+          .whereType<double>()
+          .toList();
+
+      if (values.isEmpty && dueDate == null) continue;
+
+      if (values.length >= 4 && (hasLimitsHere || prevHasLimits || hasMinAndDue)) {
+        return (
+          creditLimit: values[0],
+          availableCreditLimit: values[1],
+          availableCashLimit: values[2],
+          minDue: values[3],
+          dueDate: dueDate,
+        );
+      }
+
+      if (hasMinAndDue && values.isNotEmpty) {
+        return (
+          creditLimit: null,
+          availableCreditLimit: null,
+          availableCashLimit: null,
+          minDue: values.last,
+          dueDate: dueDate,
+        );
+      }
+    }
+
+    return (
+      creditLimit: null,
+      availableCreditLimit: null,
+      availableCashLimit: null,
+      minDue: null,
+      dueDate: null,
     );
   }
 }
