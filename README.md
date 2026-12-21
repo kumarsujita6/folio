@@ -1,57 +1,54 @@
+<div align="center">
+
+<img src="assets/icon/folio_icon.png" alt="Folio" width="96" />
+
 # Folio
 
-**Open-source, offline-first, ad-free, zero-tracking Flutter Android app for managing unlimited Credit Cards, Loans/EMIs, and Bank Accounts.**
+Offline-first Android wallet for tracking credit cards, loan EMIs, and bank balances — with zero ads and zero cloud sync.
 
-## Privacy & Security Guarantees
+[![Latest Release](https://img.shields.io/github/v/release/kumarsujita6/folio?style=flat-square&label=release&color=D9B878)](https://github.com/kumarsujita6/folio/releases)
+[![Build Status](https://img.shields.io/github/actions/workflow/status/kumarsujita6/folio/build.yml?branch=main&style=flat-square&label=build)](https://github.com/kumarsujita6/folio/actions)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
+[![Platform: Android](https://img.shields.io/badge/platform-Android%207.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/kumarsujita6/folio/releases)
 
-- **100% Offline (Zero Cloud)**: `android.permission.INTERNET` and `android.permission.READ_MEDIA_IMAGES` are intentionally excluded from `AndroidManifest.xml`, and `android:allowBackup="false"` prevents automatic cloud backups. CI automatically verifies the merged release manifest stays clean.
-- **Last 4 Digits Only**: Folio never requests, accepts, or stores full 16-digit card numbers, CVVs, PINs, or expiry dates anywhere in the UI or database.
-- **AES-256 Encrypted Local Vault**: Powered by `drift` + SQLCipher (bundled via `sqlite3` v3 Dart build hooks with `source: sqlcipher`), keyed by a random 256-bit key generated via `Random.secure()` and protected inside Android Keystore via `flutter_secure_storage`.
-- **Biometric Gate & 30s Auto-Lock**: Unlocks via fingerprint, face, or device credentials (`local_auth`), automatically re-locking after 30 seconds in the background.
-- **Screen Protection (`FLAG_SECURE`)**: Blocks screenshots and hides balances in Android Recent Apps by default, with a Settings toggle to allow screenshots if desired.
-- **Encrypted Local Backup & Restore**: Export/restore JSON snapshots encrypted with **AES-256-GCM + PBKDF2-HMAC-SHA256** using Android's Storage Access Framework (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`).
+</div>
 
-## Features (Phase 1 MVP)
+## Why Folio?
 
-- **Month-End Command Center**: `TOTAL DUE` (with unpaid count badge) and `ALL ACCOUNTS` pill switcher, rolling odometer total, paid progress bar, and Cash-Flow Check pill comparing total bank balances against remaining monthly dues.
-- **Procedural Card Skin Engine (Zero Copyrighted Logos)**: 10 bespoke `CustomPainter` luxury skins (`midnight_cyber`, `royal_sapphire`, `crimson_silk`, `brushed_obsidian`, `oceanic_slate`, `terracotta_glow`, `emerald_carbon`, `matte_gold`, `arctic_silver`, `velvet_violet`) with metallic EMV chips, NFC waves, surface grain, inner edge rim, and Smart Auto-Match keyword suggestions.
-- **Tactile Wallet UX**: Stacked card deck with subtle 3D gyroscope tilt and diagonal metallic sheen (`sensors_plus`), sticky `ALL (N)` mini-card thumbnail dock, color-coded urgency badges, `Copy ₹` button, morphing emerald checkmark `Mark Paid` button, crisp haptics, and `Hero` transitions into detail & payment-history screens.
-- **Loans / EMIs & Bank Accounts**: Unlimited accounts with horizontal vault-card layouts, EMI payoff progress bars, next debit dates, and linked bank account balance warnings.
-- **Local Due-Date Reminders**: Offline scheduled notifications at **5 days before**, **2 days before**, and **9:00 AM on the due date** (`flutter_local_notifications` + `timezone`), automatically cancelled when marked paid.
-- **Dual Theme**: Pitch-Black AMOLED Dark Mode (`#000000` / `#0E0E12`) by default, plus a Crisp Minimalist Light Mode toggle in Settings.
-- **Instant Testing**: Built-in **Load Sample Data** and **Clear All Data** controls in Settings.
+Keeping track of credit card statement dates, loan EMIs, and liquid bank balances across multiple accounts shouldn't require linking SMS access or handing financial data to ad-driven fintech apps. Folio keeps everything in one fast, encrypted place on your phone — no accounts, no servers, and no network permissions.
 
-## Project Structure
+## Features
 
-```text
-lib/
-  core/        # Theme tokens, currency/due-date/cash-flow utils, validators, security/backup/notification services
-  data/        # Drift + SQLCipher database, Keystore key manager, sample data, repository, Riverpod providers
-  features/    # cards/, loans/, banks/, settings/, lock/, shell/
-test/          # Unit tests (due dates, cash-flow math, skin auto-match, encrypted backup round-trip, security guards)
-```
+- **Monthly Due Dashboard & Cash-Flow Check:** See total remaining dues for the month, payment progress, urgency badges, and whether your bank balances comfortably cover upcoming bills and EMIs.
+- **Unlimited Cards, Loans & Banks:** Track as many credit cards, home/auto/personal loans, and bank accounts as you need, complete with EMI payoff progress, low-balance warnings, and payment history.
+- **Built-in Procedural Card Themes:** Choose from 10 original card finishes generated on-device with metallic chip and tilt accents — no copyrighted bank logos or external assets.
+- **Biometric Lock & Encrypted Vault:** Protect balances behind fingerprint, face, or device PIN authentication with automatic background re-lock and screenshot blocking enabled by default.
+- **Smart Local Due Reminders:** Receive offline notifications 5 days before, 2 days before, and at 9:00 AM on the due date; reminders clear automatically once an item is marked paid.
+- **Encrypted Offline Backups:** Export and restore your entire vault as a passphrase-protected encrypted file via Android's system file picker — no cloud drive required.
 
-## Development
+## Privacy & Security
+
+| Guarantee | Implementation |
+| --- | --- |
+| Offline-only | No `INTERNET` or `READ_MEDIA_IMAGES` permissions; release manifests are verified in CI and `allowBackup="false"` disables automatic cloud backups. |
+| Last-4 digits only | UI forms and database constraints accept only the last 4 digits — never full card numbers, CVVs, PINs, or expiry dates. |
+| Encrypted local vault | Local SQLite database encrypted with AES-256 via SQLCipher, keyed by a random 256-bit secret stored in Android Keystore. |
+| Biometric & `FLAG_SECURE` | Locks on launch and after 30 seconds in the background; blocks screenshots and hides balances in Recent Apps unless toggled off in Settings. |
+| Encrypted backups | Backups are encrypted client-side with AES-256-GCM and PBKDF2-HMAC-SHA256 using your chosen passphrase and Android's Storage Access Framework. |
+
+## Download
+
+Grab the latest APK from [GitHub Releases](https://github.com/kumarsujita6/folio/releases). For automated builds from `main`, download the `folio-android-release-apk` artifact from the [Actions](https://github.com/kumarsujita6/folio/actions) tab.
+
+## Building from Source
 
 ```bash
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs
-flutter analyze
 flutter test
 flutter build apk --release
 ```
 
-### Optional Release Signing in GitHub Actions
-
-By default, `.github/workflows/build.yml` falls back gracefully to debug signing if signing secrets are not set. To sign release APKs with your keystore, add these repository secrets:
-
-- `ANDROID_KEYSTORE_BASE64`
-- `ANDROID_KEYSTORE_PASSWORD`
-- `ANDROID_KEY_ALIAS`
-- `ANDROID_KEY_PASSWORD`
-
-Tagging a commit with `v*` (e.g., `v0.1.0`) automatically attaches `app-release.apk` to a GitHub Release.
-
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+Licensed under the [MIT License](LICENSE).
