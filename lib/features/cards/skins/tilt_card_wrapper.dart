@@ -4,28 +4,32 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
-/// Adds subtle 3D gyroscope perspective tilt and passes normalized tilt values
-/// to [builder] for driving the dynamic metallic sheen. Gracefully disables
-/// itself when gyroscope sensors are unavailable (e.g., emulators or tests).
+/// Adds subtle 3D gyroscope perspective tilt and a one-shot metallic shimmer
+/// sweep on selection. Strictly passive (no gesture detectors) so vertical
+/// scrolling inside parent scroll views always works smoothly.
 class TiltCardWrapper extends StatefulWidget {
   const TiltCardWrapper({
     super.key,
     required this.builder,
     this.enabled = true,
-    this.maxAngleRad = 0.085,
+    this.maxAngleRad = 0.08,
+    this.triggerShimmer = false,
   });
 
   final Widget Function(BuildContext context, double tiltX, double tiltY)
       builder;
   final bool enabled;
   final double maxAngleRad;
+  final bool triggerShimmer;
 
   @override
   State<TiltCardWrapper> createState() => _TiltCardWrapperState();
 }
 
-class _TiltCardWrapperState extends State<TiltCardWrapper> {
+class _TiltCardWrapperState extends State<TiltCardWrapper>
+    with SingleTickerProviderStateMixin {
   StreamSubscription<GyroscopeEvent>? _subscription;
+  AnimationController? _shimmerCtrl;
   double _targetX = 0.0;
   double _targetY = 0.0;
   double _tiltX = 0.0;
@@ -34,7 +38,18 @@ class _TiltCardWrapperState extends State<TiltCardWrapper> {
   @override
   void initState() {
     super.initState();
+    _shimmerCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
     _attachSensor();
+    if (widget.triggerShimmer) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !MediaQuery.disableAnimationsOf(context)) {
+          _shimmerCtrl?.forward(from: 0);
+        }
+      });
+    }
   }
 
   @override
@@ -49,6 +64,11 @@ class _TiltCardWrapperState extends State<TiltCardWrapper> {
           _tiltX = 0;
           _tiltY = 0;
         });
+      }
+    }
+    if (widget.triggerShimmer && !oldWidget.triggerShimmer) {
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        _shimmerCtrl?.forward(from: 0);
       }
     }
   }
@@ -66,7 +86,6 @@ class _TiltCardWrapperState extends State<TiltCardWrapper> {
       ).listen(
         (event) {
           if (!mounted) return;
-          // Smooth leaky integrator for tactile, springy return-to-center feel.
           _targetX = (_targetX * 0.86 + event.y * 0.14).clamp(-1.0, 1.0);
           _targetY = (_targetY * 0.86 + event.x * 0.14).clamp(-1.0, 1.0);
           final nextX = _tiltX + (_targetX - _tiltX) * 0.35;
@@ -79,14 +98,11 @@ class _TiltCardWrapperState extends State<TiltCardWrapper> {
             });
           }
         },
-        onError: (_) {
-          // Device has no gyroscope -- silently stay flat.
-          _detachSensor();
-        },
+        onError: (_) => _detachSensor(),
         cancelOnError: true,
       );
     } catch (_) {
-      // Gracefully disable if platform channel is missing.
+      // Gracefully stay flat when platform sensors are absent.
     }
   }
 
@@ -98,20 +114,34 @@ class _TiltCardWrapperState extends State<TiltCardWrapper> {
   @override
   void dispose() {
     _detachSensor();
+    _shimmerCtrl?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final matrix = Matrix4.identity()
-      ..setEntry(3, 2, 0.0012)
-      ..rotateX(-_tiltY * widget.maxAngleRad)
-      ..rotateY(_tiltX * widget.maxAngleRad);
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final anim = _shimmerCtrl;
+    return AnimatedBuilder(
+      animation: anim ?? const AlwaysStoppedAnimation(0.0),
+      builder: (context, _) {
+        final shimmerVal = (anim != null && anim.isAnimating && !disableAnim)
+            ? (Curves.easeInOut.transform(anim.value) * 2.0 - 1.0)
+            : 0.0;
+        final tx = disableAnim ? 0.0 : (_tiltX + shimmerVal * 0.35).clamp(-1.0, 1.0);
+        final ty = disableAnim ? 0.0 : _tiltY;
 
-    return Transform(
-      alignment: Alignment.center,
-      transform: matrix,
-      child: widget.builder(context, _tiltX, _tiltY),
+        final matrix = Matrix4.identity()
+          ..setEntry(3, 2, 0.0012)
+          ..rotateX(-ty * widget.maxAngleRad)
+          ..rotateY(tx * widget.maxAngleRad);
+
+        return Transform(
+          alignment: Alignment.center,
+          transform: matrix,
+          child: widget.builder(context, tx, ty),
+        );
+      },
     );
   }
 }

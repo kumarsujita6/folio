@@ -175,6 +175,9 @@ abstract final class StatementTextUtils {
     if (lower.contains('american express') || lower.contains('amex')) {
       return 'Amex';
     }
+    if (lower.contains('diners club') || lower.contains('diners black')) {
+      return 'HDFC';
+    }
     return null;
   }
 

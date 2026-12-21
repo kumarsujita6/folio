@@ -1,12 +1,14 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/services/backup_crypto_service.dart';
+import '../../../core/services/settings_service.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../../sms/widgets/sms_review_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -40,7 +42,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: 16),
 
-            // Privacy Guarantee Card
+            // Honest Local-First Privacy Guarantee Card
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -62,7 +64,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                       SizedBox(width: 8),
                       Text(
-                        'Zero Cloud \u00B7 100% Offline Vault',
+                        'Local-First \u00B7 Encrypted Vault',
                         style: TextStyle(
                           color: FolioColors.emerald,
                           fontSize: 14.5,
@@ -73,7 +75,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'No INTERNET permission \u00B7 No ads \u00B7 No analytics \u00B7 AES-256 SQLCipher database keyed by Android Keystore \u00B7 Last 4 digits only.',
+                    'No ads \u00B7 No analytics \u00B7 No background traffic \u00B7 AES-256 SQLCipher + Android Keystore \u00B7 Last 4 digits only. INTERNET is used strictly for opt-in BYOK Gemini AI requests.',
                     style: TextStyle(
                       color: FolioColors.emerald,
                       fontSize: 12,
@@ -149,6 +151,111 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: 18),
 
+            const _SectionHeader('AI ASSISTANT (BYOK GEMINI)'),
+            _SettingsCard(
+              children: [
+                SwitchListTile.adaptive(
+                  secondary: const Icon(Icons.auto_awesome_outlined),
+                  title: const Text('Enable AI Assistant (Opt-In)'),
+                  subtitle: const Text(
+                    'OFF by default. Sends only anonymized JSON to Google Gemini.',
+                  ),
+                  value: settings.aiEnabled,
+                  onChanged: (v) {
+                    HapticFeedback.lightImpact();
+                    ref.read(appSettingsProvider.notifier).setAiEnabled(v);
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.key_rounded),
+                  title: Text(
+                    settings.hasGeminiApiKey
+                        ? 'Gemini API Key (Saved in Keystore)'
+                        : 'Add Gemini API Key',
+                  ),
+                  subtitle: Text(
+                    settings.hasGeminiApiKey
+                        ? '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (Google AI Studio BYOK)'
+                        : 'Get a free key at aistudio.google.com',
+                  ),
+                  trailing: settings.hasGeminiApiKey
+                      ? IconButton(
+                          tooltip: 'Delete Key',
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: FolioColors.crimson,
+                          ),
+                          onPressed: () async {
+                            HapticFeedback.heavyImpact();
+                            await ref
+                                .read(appSettingsProvider.notifier)
+                                .deleteGeminiApiKey();
+                            if (context.mounted) {
+                              _showSnack('Gemini API key deleted from Keystore.');
+                            }
+                          },
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _editGeminiApiKey(context),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.tune_rounded),
+                  title: const Text('Gemini Model'),
+                  subtitle: Text(settings.geminiModel),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _editGeminiModel(context, settings.geminiModel),
+                ),
+                const Divider(height: 1),
+                SwitchListTile.adaptive(
+                  secondary: const Icon(Icons.forum_outlined),
+                  title: const Text('Persist AI Chat in Vault'),
+                  subtitle: Text(
+                    settings.persistAiChat
+                        ? 'Stored inside encrypted SQLCipher database'
+                        : 'Ephemeral \u2014 cleared when you leave',
+                  ),
+                  value: settings.persistAiChat,
+                  onChanged: (v) {
+                    HapticFeedback.lightImpact();
+                    ref
+                        .read(appSettingsProvider.notifier)
+                        .setPersistAiChat(v);
+                  },
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+
+            const _SectionHeader('ON-DEVICE SMS AUTO-SYNC (OPTIONAL)'),
+            _SettingsCard(
+              children: [
+                SwitchListTile.adaptive(
+                  secondary: const Icon(Icons.sms_outlined),
+                  title: const Text('Enable On-Device SMS Sync'),
+                  subtitle: const Text(
+                    'Parses bank bill/EMI/balance alerts locally. Zero raw SMS stored.',
+                  ),
+                  value: settings.smsSyncEnabled,
+                  onChanged: (enable) => _toggleSmsSync(context, enable),
+                ),
+                if (settings.smsSyncEnabled) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.refresh_rounded),
+                    title: const Text('Scan Inbox Now'),
+                    subtitle: const Text(
+                      'Checks new messages since last checkpoint',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _scanSmsNow(context),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 18),
+
             const _SectionHeader('REMINDERS'),
             _SettingsCard(
               children: [
@@ -206,7 +313,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   leading: const Icon(Icons.auto_awesome_rounded),
                   title: const Text('Load Sample Data'),
                   subtitle: const Text(
-                    'Populate sample cards, loans, banks & payment history',
+                    'Populate sample cards (incl. Diners Club), loans & banks',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _loadSampleData(context),
@@ -236,7 +343,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
             Center(
               child: Text(
-                'Folio v0.2.1 \u00B7 MIT Open Source',
+                'Folio v0.3.0 \u00B7 MIT Open Source',
                 style: TextStyle(
                   color: context.folioTextMuted,
                   fontSize: 12,
@@ -248,6 +355,143 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _editGeminiApiKey(BuildContext context) async {
+    final ctrl = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Gemini API Key (BYOK)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Stored exclusively inside Android Keystore. Generate a key at aistudio.google.com.',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              obscureText: true,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'API Key',
+                hintText: 'AIza\u2026',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save to Keystore'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true && ctrl.text.trim().isNotEmpty) {
+      await ref
+          .read(appSettingsProvider.notifier)
+          .setGeminiApiKey(ctrl.text.trim());
+      HapticFeedback.mediumImpact();
+      if (mounted) _showSnack('Gemini API key saved inside Android Keystore.');
+    }
+    ctrl.dispose();
+  }
+
+  Future<void> _editGeminiModel(BuildContext context, String current) async {
+    final ctrl = TextEditingController(text: current);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Gemini Model Name'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Model ID',
+            hintText: SettingsService.defaultGeminiModel,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved == true) {
+      await ref.read(appSettingsProvider.notifier).setGeminiModel(ctrl.text);
+      HapticFeedback.selectionClick();
+    }
+    ctrl.dispose();
+  }
+
+  Future<void> _toggleSmsSync(BuildContext context, bool enable) async {
+    if (!enable) {
+      HapticFeedback.lightImpact();
+      await ref.read(appSettingsProvider.notifier).setSmsSyncEnabled(false);
+      return;
+    }
+
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('On-Device SMS Sync'),
+        content: const Text(
+          'Folio reads bank bill, EMI, payment, and balance alerts strictly on this phone.\n\n'
+          '\u2022 Raw SMS text never leaves your device.\n'
+          '\u2022 Raw SMS bodies are never stored in the database.\n'
+          '\u2022 Raw SMS is never sent to the AI Assistant.\n'
+          '\u2022 Every update requires your review before applying.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Allow & Enable'),
+          ),
+        ],
+      ),
+    );
+    if (agreed != true) return;
+
+    final granted =
+        await ref.read(platformChannelProvider).requestSmsPermission();
+    if (!granted) {
+      if (mounted) _showSnack('SMS permission denied. Sync remains disabled.');
+      return;
+    }
+    await ref.read(appSettingsProvider.notifier).setSmsSyncEnabled(true);
+    HapticFeedback.mediumImpact();
+    if (context.mounted) await _scanSmsNow(context);
+  }
+
+  Future<void> _scanSmsNow(BuildContext context) async {
+    HapticFeedback.lightImpact();
+    final found =
+        await ref.read(pendingSmsUpdatesProvider.notifier).scanInbox();
+    if (!context.mounted) return;
+    if (found == 0) {
+      _showSnack('No new bank bill or balance SMS alerts found.');
+    } else {
+      final updates = ref.read(pendingSmsUpdatesProvider).updates;
+      await SmsReviewSheet.show(context, updates: updates);
+    }
   }
 
   Future<void> _exportBackup(BuildContext context) async {
@@ -366,7 +610,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Clear All Vault Data?'),
         content: const Text(
-          'This permanently deletes all credit cards, loans, bank accounts, payment history, and local reminders on this device.',
+          'This permanently deletes all credit cards, loans, bank accounts, statements, chat history, and local reminders on this device.',
         ),
         actions: [
           TextButton(
@@ -382,7 +626,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       ),
     );
     if (confirmed != true) return;
-    HapticFeedback.mediumImpact();
+    HapticFeedback.heavyImpact();
     setState(() => _busy = true);
     try {
       await ref.read(folioRepositoryProvider).clearAllData();

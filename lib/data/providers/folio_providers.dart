@@ -1,12 +1,17 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../core/network/ai_http_guard.dart';
 import '../../core/services/backup_crypto_service.dart';
 import '../../core/services/biometric_lock_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/services/platform_channel_service.dart';
 import '../../core/services/settings_service.dart';
 import '../../core/utils/cash_flow_utils.dart';
+import '../../features/cards/nfc/nfc_card_reader_service.dart';
+import '../../features/cards/upi/upi_quick_pay_service.dart';
+import '../../features/sms/parser/sms_models.dart';
+import '../../features/sms/parser/sms_parser.dart';
 import '../db/app_database.dart';
 import '../repositories/folio_repository.dart';
 
@@ -33,6 +38,18 @@ final notificationServiceProvider = Provider<NotificationService>(
 
 final backupCryptoServiceProvider = Provider<BackupCryptoService>(
   (ref) => BackupCryptoService(),
+);
+
+final nfcCardReaderServiceProvider = Provider<NfcCardReaderService>(
+  (ref) => NfcCardReaderService(platform: ref.watch(platformChannelProvider)),
+);
+
+final upiQuickPayServiceProvider = Provider<UpiQuickPayService>(
+  (ref) => UpiQuickPayService(platform: ref.watch(platformChannelProvider)),
+);
+
+final aiHttpGuardProvider = Provider<AiHttpGuard>(
+  (ref) => AiHttpGuard(),
 );
 
 final folioRepositoryProvider = Provider<FolioRepository>((ref) {
@@ -91,6 +108,12 @@ final statementTransactionsProvider =
   },
 );
 
+// --- AI Messages (Schema v3) ---
+
+final aiMessagesProvider = StreamProvider<List<AiMessageEntry>>((ref) {
+  return ref.watch(folioRepositoryProvider).watchAiMessages();
+});
+
 // --- Derived Cash-Flow Summary ---
 
 final cashFlowSummaryProvider = Provider<CashFlowSummary>((ref) {
@@ -126,6 +149,11 @@ class AppSettingsState {
     this.biometricEnabled = true,
     this.allowScreenshots = false,
     this.remindersEnabled = true,
+    this.aiEnabled = false,
+    this.hasGeminiApiKey = false,
+    this.geminiModel = SettingsService.defaultGeminiModel,
+    this.persistAiChat = false,
+    this.smsSyncEnabled = false,
     this.loaded = false,
   });
 
@@ -133,6 +161,11 @@ class AppSettingsState {
   final bool biometricEnabled;
   final bool allowScreenshots;
   final bool remindersEnabled;
+  final bool aiEnabled;
+  final bool hasGeminiApiKey;
+  final String geminiModel;
+  final bool persistAiChat;
+  final bool smsSyncEnabled;
   final bool loaded;
 
   AppSettingsState copyWith({
@@ -140,6 +173,11 @@ class AppSettingsState {
     bool? biometricEnabled,
     bool? allowScreenshots,
     bool? remindersEnabled,
+    bool? aiEnabled,
+    bool? hasGeminiApiKey,
+    String? geminiModel,
+    bool? persistAiChat,
+    bool? smsSyncEnabled,
     bool? loaded,
   }) {
     return AppSettingsState(
@@ -147,6 +185,11 @@ class AppSettingsState {
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,
       allowScreenshots: allowScreenshots ?? this.allowScreenshots,
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+      aiEnabled: aiEnabled ?? this.aiEnabled,
+      hasGeminiApiKey: hasGeminiApiKey ?? this.hasGeminiApiKey,
+      geminiModel: geminiModel ?? this.geminiModel,
+      persistAiChat: persistAiChat ?? this.persistAiChat,
+      smsSyncEnabled: smsSyncEnabled ?? this.smsSyncEnabled,
       loaded: loaded ?? this.loaded,
     );
   }
@@ -166,11 +209,21 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
     final biometricEnabled = await settings.readBiometricEnabled();
     final remindersEnabled = await settings.readRemindersEnabled();
     final allowScreenshots = await platform.getAllowScreenshots();
+    final aiEnabled = await settings.readAiEnabled();
+    final apiKey = await settings.readGeminiApiKey();
+    final geminiModel = await settings.readGeminiModel();
+    final persistAiChat = await settings.readPersistAiChat();
+    final smsSyncEnabled = await settings.readSmsSyncEnabled();
     state = AppSettingsState(
       themeMode: themeMode,
       biometricEnabled: biometricEnabled,
       allowScreenshots: allowScreenshots,
       remindersEnabled: remindersEnabled,
+      aiEnabled: aiEnabled,
+      hasGeminiApiKey: apiKey != null,
+      geminiModel: geminiModel,
+      persistAiChat: persistAiChat,
+      smsSyncEnabled: smsSyncEnabled,
       loaded: true,
     );
   }
@@ -199,11 +252,154 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
     await ref.read(settingsServiceProvider).writeRemindersEnabled(enabled);
     await ref.read(folioRepositoryProvider).syncReminders(enabled: enabled);
   }
+
+  Future<void> setAiEnabled(bool enabled) async {
+    state = state.copyWith(aiEnabled: enabled);
+    await ref.read(settingsServiceProvider).writeAiEnabled(enabled);
+  }
+
+  Future<void> setGeminiApiKey(String key) async {
+    await ref.read(settingsServiceProvider).writeGeminiApiKey(key);
+    state = state.copyWith(hasGeminiApiKey: key.trim().isNotEmpty);
+  }
+
+  Future<void> deleteGeminiApiKey() async {
+    await ref.read(settingsServiceProvider).deleteGeminiApiKey();
+    state = state.copyWith(hasGeminiApiKey: false);
+  }
+
+  Future<void> setGeminiModel(String model) async {
+    final clean = model.trim().isEmpty
+        ? SettingsService.defaultGeminiModel
+        : model.trim();
+    state = state.copyWith(geminiModel: clean);
+    await ref.read(settingsServiceProvider).writeGeminiModel(clean);
+  }
+
+  Future<void> setPersistAiChat(bool persist) async {
+    state = state.copyWith(persistAiChat: persist);
+    await ref.read(settingsServiceProvider).writePersistAiChat(persist);
+  }
+
+  Future<void> setSmsSyncEnabled(bool enabled) async {
+    state = state.copyWith(smsSyncEnabled: enabled);
+    await ref.read(settingsServiceProvider).writeSmsSyncEnabled(enabled);
+  }
 }
 
 final appSettingsProvider =
     NotifierProvider<AppSettingsNotifier, AppSettingsState>(
   AppSettingsNotifier.new,
+);
+
+// --- Pending In-Memory SMS Updates (Zero Raw SMS Storage) ---
+
+class PendingSmsUpdatesState {
+  const PendingSmsUpdatesState({
+    this.updates = const [],
+    this.latestDateMs = 0,
+    this.latestId = 0,
+    this.scanning = false,
+  });
+
+  final List<SmsParsedUpdate> updates;
+  final int latestDateMs;
+  final int latestId;
+  final bool scanning;
+}
+
+class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
+  @override
+  PendingSmsUpdatesState build() => const PendingSmsUpdatesState();
+
+  Future<int> scanInbox() async {
+    final settings = ref.read(appSettingsProvider);
+    if (!settings.smsSyncEnabled) return 0;
+
+    final platform = ref.read(platformChannelProvider);
+    final hasPerm = await platform.hasSmsPermission();
+    if (!hasPerm) return 0;
+
+    state = PendingSmsUpdatesState(
+      updates: state.updates,
+      latestDateMs: state.latestDateMs,
+      latestId: state.latestId,
+      scanning: true,
+    );
+
+    try {
+      final repo = ref.read(folioRepositoryProvider);
+      final checkpoint = await repo.getSmsCheckpoint();
+      final envelopes = await platform.readInboxSmsSince(
+        lastDateMs: checkpoint.lastDateMs,
+        lastId: checkpoint.lastId,
+      );
+      if (envelopes.isEmpty) {
+        state = PendingSmsUpdatesState(
+          updates: state.updates,
+          latestDateMs: checkpoint.lastDateMs,
+          latestId: checkpoint.lastId,
+          scanning: false,
+        );
+        return 0;
+      }
+
+      var maxDate = checkpoint.lastDateMs;
+      var maxId = checkpoint.lastId;
+      final parsed = <SmsParsedUpdate>[];
+
+      for (final env in envelopes) {
+        if (env.dateMs > maxDate ||
+            (env.dateMs == maxDate && env.id > maxId)) {
+          maxDate = env.dateMs;
+          maxId = env.id;
+        }
+        final u = BankSmsParser.parse(
+          id: env.id,
+          sender: env.sender,
+          body: env.body,
+          dateMs: env.dateMs,
+        );
+        if (u != null) parsed.add(u);
+      }
+
+      // Raw SMS bodies go out of scope immediately above and are never stored.
+      if (parsed.isEmpty) {
+        await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
+      }
+
+      state = PendingSmsUpdatesState(
+        updates: parsed,
+        latestDateMs: maxDate,
+        latestId: maxId,
+        scanning: false,
+      );
+      return parsed.length;
+    } catch (_) {
+      state = PendingSmsUpdatesState(
+        updates: state.updates,
+        latestDateMs: state.latestDateMs,
+        latestId: state.latestId,
+        scanning: false,
+      );
+      return 0;
+    }
+  }
+
+  Future<void> dismissAllAndAdvanceCheckpoint() async {
+    if (state.latestDateMs > 0 || state.latestId > 0) {
+      await ref.read(folioRepositoryProvider).saveSmsCheckpoint(
+            lastDateMs: state.latestDateMs,
+            lastId: state.latestId,
+          );
+    }
+    state = const PendingSmsUpdatesState();
+  }
+}
+
+final pendingSmsUpdatesProvider =
+    NotifierProvider<PendingSmsUpdatesNotifier, PendingSmsUpdatesState>(
+  PendingSmsUpdatesNotifier.new,
 );
 
 // --- Selected Tab Index ---

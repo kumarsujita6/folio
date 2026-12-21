@@ -19,6 +19,8 @@ part 'app_database.g.dart';
     PaymentHistory,
     Statements,
     StatementTransactions,
+    AiMessages,
+    SmsSyncCheckpoints,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -36,7 +38,6 @@ class AppDatabase extends _$AppDatabase {
     final executor = NativeDatabase.createInBackground(
       dbFile,
       setup: (rawDb) {
-        // Verify SQLCipher is actually linked in the bundled native library.
         final cipherRows = rawDb.select('PRAGMA cipher_version;');
         if (cipherRows.isEmpty) {
           throw StateError(
@@ -44,11 +45,9 @@ class AppDatabase extends _$AppDatabase {
             'an unencrypted vault.',
           );
         }
-        // Apply raw 256-bit AES key directly from Android Keystore.
         rawDb.execute("PRAGMA key = \"x'$hexKey'\";");
         rawDb.execute('PRAGMA foreign_keys = ON;');
         rawDb.execute('PRAGMA journal_mode = WAL;');
-        // Touch sqlite_master to fail fast if the key does not match.
         rawDb.select('SELECT count(*) FROM sqlite_master;');
       },
     );
@@ -57,7 +56,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -69,6 +68,12 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(creditCards, creditCards.pdfPassword);
             await m.createTable(statements);
             await m.createTable(statementTransactions);
+          }
+          if (from < 3) {
+            await m.addColumn(creditCards, creditCards.billPayVpa);
+            await m.addColumn(creditCards, creditCards.preferredUpiPackage);
+            await m.createTable(aiMessages);
+            await m.createTable(smsSyncCheckpoints);
           }
         },
         beforeOpen: (details) async {

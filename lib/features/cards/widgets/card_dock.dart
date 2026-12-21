@@ -38,17 +38,24 @@ class CardDock extends StatelessWidget {
             children: [
               Text(
                 'ALL (${cards.length})',
+                maxLines: 1,
+                softWrap: false,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       letterSpacing: 1.2,
                     ),
               ),
-              const Spacer(),
-              Text(
-                'Tap to bring forward',
-                style: TextStyle(
-                  color: context.folioTextMuted,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Tap to bring forward',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    color: context.folioTextMuted,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],

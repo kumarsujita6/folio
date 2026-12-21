@@ -15,6 +15,7 @@ import '../../statements/statement_import_coordinator.dart';
 import '../skins/procedural_card_widget.dart';
 import '../skins/tilt_card_wrapper.dart';
 import '../widgets/card_form_sheet.dart';
+import '../widgets/upi_pay_sheet.dart';
 
 /// Hero-expanded credit card detail view with utilization bar, billing cycle
 /// info, quick partial/full payment, and encrypted payment-history timeline.
@@ -250,27 +251,53 @@ class CardDetailScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
 
-          // Import Statement PDF quick action
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () {
-                HapticFeedback.lightImpact();
-                StatementImportCoordinator.pickAndImport(
-                  context,
-                  ref,
-                  preselectedCard: card,
-                );
-              },
-              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-              label: const Text('Import Statement PDF'),
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+          // UPI Quick-Pay & Import Statement PDF quick actions
+          Row(
+            children: [
+              if (!card.isPaidThisCycle && remaining > 0) ...[
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      UpiPaySheet.show(
+                        context,
+                        card: card,
+                        remainingAmount: remaining,
+                      );
+                    },
+                    icon: const Icon(Icons.bolt_rounded, size: 18),
+                    label: const Text('UPI Pay'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    StatementImportCoordinator.pickAndImport(
+                      context,
+                      ref,
+                      preselectedCard: card,
+                    );
+                  },
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+                  label: const Text('Import PDF'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
 
           if (card.pdfPassword != null && card.pdfPassword!.isNotEmpty) ...[

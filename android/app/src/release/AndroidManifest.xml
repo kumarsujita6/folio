@@ -1,7 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- Defense in depth: guarantee release APKs never inherit network or
-         media permissions from any future transitive dependency. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- Defense in depth: guarantee release APKs never inherit gallery media
+         or broad package-visibility permissions from any transitive dependency.
+         INTERNET is kept intentionally ONLY for opt-in BYOK Gemini AI requests. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />
 </manifest>

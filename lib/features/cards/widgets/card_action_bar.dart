@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -8,18 +9,21 @@ import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
 
 /// Quick actions row beneath the active hero card:
-/// Urgency pill, Due amount/date, "Copy INR ", and morphing emerald "Mark Paid".
+/// Urgency pill, Due amount/date, "Copy \u20B9", smart "Pay" (UPI Quick-Pay),
+/// and morphing emerald checkmark "Mark Paid" with celebratory ring-burst.
 class CardActionBar extends StatelessWidget {
   const CardActionBar({
     super.key,
     required this.card,
     required this.onTogglePaid,
     required this.onOpenDetail,
+    this.onPayTap,
   });
 
   final CreditCardEntry card;
   final VoidCallback onTogglePaid;
   final VoidCallback onOpenDetail;
+  final VoidCallback? onPayTap;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +61,6 @@ class CardActionBar extends StatelessWidget {
         children: [
           Row(
             children: [
-              // Color-coded status pill
               Expanded(
                 child: Align(
                   alignment: Alignment.centerLeft,
@@ -205,8 +208,9 @@ class CardActionBar extends StatelessWidget {
           const SizedBox(height: 14),
           Row(
             children: [
-              // Copy INR  quick button
-              OutlinedButton.icon(
+              // Compact Copy \u20B9 icon button
+              IconButton.outlined(
+                tooltip: 'Copy \u20B9',
                 onPressed: () async {
                   HapticFeedback.lightImpact();
                   final copyVal = CurrencyFormatter.formatForClipboard(
@@ -224,33 +228,56 @@ class CardActionBar extends StatelessWidget {
                     );
                   }
                 },
-                icon: const Icon(Icons.copy_rounded, size: 15),
-                label: const Text('Copy \u20B9'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: context.folioTextPrimary,
+                style: IconButton.styleFrom(
                   side: BorderSide(color: context.folioBorder),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 11,
-                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  textStyle: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                  minimumSize: const Size(44, 44),
+                ),
+                icon: const Icon(Icons.copy_rounded, size: 17),
+              ),
+              if (!isEffectivelyPaid && onPayTap != null) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    onPayTap!();
+                  },
+                  icon: const Icon(Icons.bolt_rounded, size: 16),
+                  label: const Text('Pay'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: context.folioAccent,
+                    side: BorderSide(
+                      color: context.folioAccent.withValues(alpha: 0.55),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
+                    ),
+                    minimumSize: const Size(0, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              // Morphing emerald checkmark Mark Paid button
+              ],
+              const SizedBox(width: 8),
+              // Morphing emerald checkmark Mark Paid button with burst effect
               Expanded(
-                child: _MorphMarkPaidButton(
-                  isPaid: card.isPaidThisCycle,
-                  onTap: () {
-                    HapticFeedback.mediumImpact();
-                    onTogglePaid();
-                  },
+                child: FolioPaidBurstOverlay(
+                  triggerKey: card.isPaidThisCycle,
+                  child: _MorphMarkPaidButton(
+                    isPaid: card.isPaidThisCycle,
+                    onTap: () {
+                      HapticFeedback.mediumImpact();
+                      onTogglePaid();
+                    },
+                  ),
                 ),
               ),
             ],
@@ -284,8 +311,8 @@ class _MorphMarkPaidButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutBack,
+        duration: FolioMotion.durationOf(context, const Duration(milliseconds: 280)),
+        curve: FolioMotion.curveOf(context, Curves.easeOutBack),
         height: 44,
         decoration: BoxDecoration(
           color: bgColor,
@@ -301,47 +328,63 @@ class _MorphMarkPaidButton extends StatelessWidget {
               : null,
         ),
         child: Center(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 240),
-            switchInCurve: Curves.easeOutBack,
-            transitionBuilder: (child, animation) => ScaleTransition(
-              scale: animation,
-              child: FadeTransition(opacity: animation, child: child),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: AnimatedSwitcher(
+              duration: FolioMotion.durationOf(
+                context,
+                const Duration(milliseconds: 240),
+              ),
+              switchInCurve: FolioMotion.curveOf(context, Curves.easeOutBack),
+              transitionBuilder: (child, animation) => ScaleTransition(
+                scale: animation,
+                child: FadeTransition(opacity: animation, child: child),
+              ),
+              child: isPaid
+                  ? const FittedBox(
+                      key: ValueKey('paid'),
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_circle_rounded,
+                              size: 18, color: Colors.white),
+                          SizedBox(width: 7),
+                          Text(
+                            'Paid \u00B7 Undo',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : FittedBox(
+                      key: ValueKey('unpaid'),
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.check_rounded, size: 18, color: fgColor),
+                          const SizedBox(width: 7),
+                          Text(
+                            'Mark Paid',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              color: fgColor,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
             ),
-            child: isPaid
-                ? const Row(
-                    key: ValueKey('paid'),
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.check_circle_rounded,
-                          size: 18, color: Colors.white),
-                      SizedBox(width: 7),
-                      Text(
-                        'Paid \u00B7 Undo',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  )
-                : Row(
-                    key: ValueKey('unpaid'),
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.check_rounded, size: 18, color: fgColor),
-                      const SizedBox(width: 7),
-                      Text(
-                        'Mark Paid',
-                        style: TextStyle(
-                          color: fgColor,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
           ),
         ),
       ),

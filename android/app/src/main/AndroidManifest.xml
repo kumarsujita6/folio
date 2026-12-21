@@ -1,9 +1,29 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Zero Cloud / Zero Tracking: network and media gallery permissions
-         are intentionally excluded. -->
+    <!-- Phase 3 explicit permissions:
+         - INTERNET: used ONLY by lib/core/network/ai_http_guard.dart for
+           opt-in BYOK Gemini AI requests (OFF by default, zero telemetry).
+         - NFC: optional offline Tap-to-Add card reader (hardware not required).
+         - READ_SMS: never requested on launch; only on explicit opt-in toggle.
+         READ_MEDIA_IMAGES and QUERY_ALL_PACKAGES remain strictly absent. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <uses-feature
+        android:name="android.hardware.nfc"
+        android:required="false" />
+
+    <!-- Android 11+ scoped package visibility for UPI Quick-Pay apps
+         without requiring QUERY_ALL_PACKAGES. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="upi" android:host="pay" />
+        </intent>
+    </queries>
 
     <application
         android:label="Folio"

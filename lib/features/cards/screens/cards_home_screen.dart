@@ -1,13 +1,16 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/cash_flow_utils.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../../ai/screens/ai_brainstorm_screen.dart';
+import '../../sms/widgets/sms_review_sheet.dart';
 import '../../statements/parser/statement_text_utils.dart';
 import '../../statements/screens/statement_overview_screen.dart';
 import '../../statements/statement_import_coordinator.dart';
@@ -17,14 +20,127 @@ import '../widgets/card_form_sheet.dart';
 import '../widgets/cash_flow_pill.dart';
 import '../widgets/odometer_amount.dart';
 import '../widgets/stacked_card_deck.dart';
+import '../widgets/upi_pay_sheet.dart';
 import 'card_detail_screen.dart';
 
-/// Month-End Command Center (Home / Cards tab).
-class CardsHomeScreen extends ConsumerWidget {
+/// Month-End Command Center (Home / Cards tab) with 120Hz scroll-linked header
+/// compression, sliding spring segmented control, NFC/UPI Quick-Pay, SMS review
+/// banner, and AI Insights launcher.
+class CardsHomeScreen extends ConsumerStatefulWidget {
   const CardsHomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CardsHomeScreen> createState() => _CardsHomeScreenState();
+}
+
+class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
+    with WidgetsBindingObserver {
+  final ScrollController _scrollCtrl = ScrollController();
+  double _headerCollapse = 0.0;
+
+  // Advisory UPI return confirmation (never blindly auto-marking Paid)
+  CreditCardEntry? _pendingUpiCard;
+  double _pendingUpiAmount = 0.0;
+  bool _awaitingUpiResume = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scrollCtrl.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    final next = (_scrollCtrl.offset / 160.0).clamp(0.0, 1.0);
+    if ((next - _headerCollapse).abs() > 0.015) {
+      setState(() => _headerCollapse = next);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _awaitingUpiResume &&
+        _pendingUpiCard != null) {
+      final card = _pendingUpiCard!;
+      final amount = _pendingUpiAmount;
+      _awaitingUpiResume = false;
+      _pendingUpiCard = null;
+      _pendingUpiAmount = 0.0;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showUpiConfirmDialog(card, amount);
+      });
+    }
+  }
+
+  Future<void> _showUpiConfirmDialog(
+    CreditCardEntry card,
+    double amount,
+  ) async {
+    final formatted = CurrencyFormatter.formatInr(amount);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirm UPI Payment'),
+        content: Text(
+          'Did your payment of $formatted for ${card.bankName} \u2022\u2022 ${card.last4} succeed?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Not Yet'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: FolioColors.emerald),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Mark as Paid'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      HapticFeedback.mediumImpact();
+      final reminders = ref.read(appSettingsProvider).remindersEnabled;
+      await ref.read(folioRepositoryProvider).toggleCardPaid(
+            card,
+            markPaid: true,
+            remindersEnabled: reminders,
+            note: 'Confirmed after UPI Quick-Pay',
+          );
+    }
+  }
+
+  Future<void> _openUpiPay(CreditCardEntry card) async {
+    final remaining = card.isPaidThisCycle
+        ? 0.0
+        : (card.totalDue - card.paidAmount).clamp(0.0, double.infinity);
+    if (remaining <= 0) return;
+    _pendingUpiCard = card;
+    _pendingUpiAmount = remaining;
+    _awaitingUpiResume = false;
+
+    final launched = await UpiPaySheet.show(
+      context,
+      card: card,
+      remainingAmount: remaining,
+    );
+    if (launched) {
+      _awaitingUpiResume = true;
+    } else {
+      _pendingUpiCard = null;
+      _pendingUpiAmount = 0.0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final cardsAsync = ref.watch(creditCardsProvider);
     final filter = ref.watch(cardsFilterProvider);
     final selectedId = ref.watch(selectedCardIdProvider);
@@ -32,6 +148,7 @@ class CardsHomeScreen extends ConsumerWidget {
     final remindersEnabled = ref.watch(appSettingsProvider).remindersEnabled;
     final latestStatements =
         ref.watch(latestStatementsByCardProvider).value ?? const {};
+    final pendingSms = ref.watch(pendingSmsUpdatesProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -64,15 +181,20 @@ class CardsHomeScreen extends ConsumerWidget {
                     orElse: () => effectiveCards.first,
                   );
 
+            final heroScale = 1.0 - (_headerCollapse * 0.045);
+            final heroOpacity = (1.0 - (_headerCollapse * 0.28)).clamp(0.72, 1.0);
+
             return Column(
               children: [
-                // Scrollable command center body
                 Expanded(
                   child: ListView(
+                    controller: _scrollCtrl,
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                    physics: const BouncingScrollPhysics(),
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
                     children: [
-                      // Header + Add button
+                      // Header + AI Insights + PDF Import + Add
                       Row(
                         children: [
                           Text(
@@ -84,38 +206,20 @@ class CardsHomeScreen extends ConsumerWidget {
                               letterSpacing: -0.8,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: FolioColors.emerald.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.lock_rounded,
-                                  size: 10,
-                                  color: FolioColors.emerald,
-                                ),
-                                SizedBox(width: 3),
-                                Text(
-                                  'OFFLINE',
-                                  style: TextStyle(
-                                    color: FolioColors.emerald,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.7,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                           const Spacer(),
+                          IconButton.filledTonal(
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const AiBrainstormScreen(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.auto_awesome_outlined, size: 20),
+                            tooltip: 'AI Insights',
+                          ),
+                          const SizedBox(width: 6),
                           IconButton.filledTonal(
                             onPressed: () {
                               HapticFeedback.lightImpact();
@@ -124,54 +228,82 @@ class CardsHomeScreen extends ConsumerWidget {
                                 ref,
                               );
                             },
-                            icon: const Icon(Icons.picture_as_pdf_outlined),
+                            icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
                             tooltip: 'Import Statement PDF',
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           IconButton.filledTonal(
                             onPressed: () {
                               HapticFeedback.lightImpact();
                               CardFormSheet.show(context);
                             },
-                            icon: const Icon(Icons.add_rounded),
+                            icon: const Icon(Icons.add_rounded, size: 22),
                             tooltip: 'Add Credit Card',
                           ),
                         ],
                       ),
                       const SizedBox(height: 14),
 
-                      // Top segmented pill switcher: TOTAL DUE (badge) / ALL ACCOUNTS
-                      _SegmentedPillSwitcher(
+                      // Optional SMS Review Banner Pill
+                      if (pendingSms.updates.isNotEmpty) ...[
+                        _SmsUpdatesBanner(
+                          count: pendingSms.updates.length,
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            SmsReviewSheet.show(
+                              context,
+                              updates: pendingSms.updates,
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // Spring-sliding segmented pill switcher
+                      _SlidingSegmentedSwitcher(
                         filter: filter,
                         unpaidCount: summary.unpaidCardCount,
                         onChanged: (next) {
-                          HapticFeedback.lightImpact();
+                          HapticFeedback.selectionClick();
                           ref.read(cardsFilterProvider.notifier).setMode(next);
                         },
                       ),
+                      const SizedBox(height: 18),
+
+                      // Scroll-linked Hero Summary
+                      Opacity(
+                        opacity: heroOpacity,
+                        child: Transform.scale(
+                          scale: heroScale,
+                          alignment: Alignment.topCenter,
+                          child: FolioStaggerEntrance(
+                            index: 0,
+                            child: _HeroSummaryCard(
+                              summary: summary,
+                              onTapCashFlow: () {
+                                HapticFeedback.lightImpact();
+                                ref.read(selectedTabProvider.notifier).setTab(2);
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
                       const SizedBox(height: 20),
 
-                      // Hero Summary: Odometer, Paid Progress Bar, Cash-Flow Check
-                      _HeroSummaryCard(
-                        summary: summary,
-                        onTapCashFlow: () {
-                          HapticFeedback.lightImpact();
-                          ref.read(selectedTabProvider.notifier).setTab(2);
-                        },
-                      ),
-                      const SizedBox(height: 22),
-
                       if (allCards.isEmpty)
-                        _EmptyCardsState(
-                          onAdd: () => CardFormSheet.show(context),
-                          onLoadSample: () async {
-                            HapticFeedback.mediumImpact();
-                            await ref
-                                .read(folioRepositoryProvider)
-                                .loadSampleData(
-                                  remindersEnabled: remindersEnabled,
-                                );
-                          },
+                        FolioStaggerEntrance(
+                          index: 1,
+                          child: _EmptyCardsState(
+                            onAdd: () => CardFormSheet.show(context),
+                            onLoadSample: () async {
+                              HapticFeedback.mediumImpact();
+                              await ref
+                                  .read(folioRepositoryProvider)
+                                  .loadSampleData(
+                                    remindersEnabled: remindersEnabled,
+                                  );
+                            },
+                          ),
                         )
                       else ...[
                         if (filter == CardsFilterMode.totalDue &&
@@ -213,15 +345,18 @@ class CardsHomeScreen extends ConsumerWidget {
                             ),
                           ),
                         if (activeCard != null) ...[
-                          StackedCardDeck(
-                            cards: effectiveCards,
-                            activeCardId: activeCard.id,
-                            onSelectCard: (id) {
-                              ref
-                                  .read(selectedCardIdProvider.notifier)
-                                  .select(id);
-                            },
-                            onOpenDetail: (card) => _openDetail(context, card),
+                          FolioStaggerEntrance(
+                            index: 1,
+                            child: StackedCardDeck(
+                              cards: effectiveCards,
+                              activeCardId: activeCard.id,
+                              onSelectCard: (id) {
+                                ref
+                                    .read(selectedCardIdProvider.notifier)
+                                    .select(id);
+                              },
+                              onOpenDetail: (card) => _openDetail(context, card),
+                            ),
                           ),
                           if (latestStatements[activeCard.id] != null) ...[
                             const SizedBox(height: 12),
@@ -242,17 +377,21 @@ class CardsHomeScreen extends ConsumerWidget {
                             ),
                           ],
                           const SizedBox(height: 14),
-                          CardActionBar(
-                            card: activeCard,
-                            onTogglePaid: () {
-                              ref.read(folioRepositoryProvider).toggleCardPaid(
-                                    activeCard,
-                                    markPaid: !activeCard.isPaidThisCycle,
-                                    remindersEnabled: remindersEnabled,
-                                  );
-                            },
-                            onOpenDetail: () =>
-                                _openDetail(context, activeCard),
+                          FolioStaggerEntrance(
+                            index: 2,
+                            child: CardActionBar(
+                              card: activeCard,
+                              onPayTap: () => _openUpiPay(activeCard),
+                              onTogglePaid: () {
+                                ref.read(folioRepositoryProvider).toggleCardPaid(
+                                      activeCard,
+                                      markPaid: !activeCard.isPaidThisCycle,
+                                      remindersEnabled: remindersEnabled,
+                                    );
+                              },
+                              onOpenDetail: () =>
+                                  _openDetail(context, activeCard),
+                            ),
                           ),
                         ],
                       ],
@@ -260,7 +399,6 @@ class CardsHomeScreen extends ConsumerWidget {
                   ),
                 ),
 
-                // Sticky bottom ALL (N) thumbnail dock + Add
                 if (allCards.isNotEmpty)
                   CardDock(
                     cards: allCards,
@@ -287,8 +425,8 @@ class CardsHomeScreen extends ConsumerWidget {
   }
 }
 
-class _SegmentedPillSwitcher extends StatelessWidget {
-  const _SegmentedPillSwitcher({
+class _SlidingSegmentedSwitcher extends StatelessWidget {
+  const _SlidingSegmentedSwitcher({
     required this.filter,
     required this.unpaidCount,
     required this.onChanged,
@@ -300,29 +438,125 @@ class _SegmentedPillSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDue = filter == CardsFilterMode.totalDue;
+    final dur = FolioMotion.durationOf(context, FolioMotion.standard);
+    final curve = FolioMotion.curveOf(context, Curves.easeOutBack);
+
     return Container(
+      height: 44,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: context.folioSurface,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: context.folioBorder),
       ),
-      child: Row(
+      child: Stack(
         children: [
-          Expanded(
-            child: _SegmentButton(
-              label: 'TOTAL DUE',
-              badgeCount: unpaidCount,
-              selected: filter == CardsFilterMode.totalDue,
-              onTap: () => onChanged(CardsFilterMode.totalDue),
+          // Spring-sliding pill thumb
+          AnimatedAlign(
+            duration: dur,
+            curve: curve,
+            alignment: isDue ? Alignment.centerLeft : Alignment.centerRight,
+            child: FractionallySizedBox(
+              widthFactor: 0.5,
+              heightFactor: 1.0,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: context.folioElevated,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: context.folioBorder),
+                ),
+              ),
             ),
           ),
-          Expanded(
-            child: _SegmentButton(
-              label: 'ALL ACCOUNTS',
-              selected: filter == CardsFilterMode.allAccounts,
-              onTap: () => onChanged(CardsFilterMode.allAccounts),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(CardsFilterMode.totalDue),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'TOTAL DUE',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                color: isDue
+                                    ? context.folioTextPrimary
+                                    : context.folioTextMuted,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.9,
+                              ),
+                            ),
+                            if (unpaidCount > 0) ...[
+                              const SizedBox(width: 6),
+                              AnimatedScale(
+                                duration: dur,
+                                scale: isDue ? 1.05 : 0.95,
+                                curve: curve,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: FolioColors.crimson,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '$unpaidCount',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(CardsFilterMode.allAccounts),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'ALL ACCOUNTS',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: TextStyle(
+                            color: !isDue
+                                ? context.folioTextPrimary
+                                : context.folioTextMuted,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.9,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -330,66 +564,55 @@ class _SegmentedPillSwitcher extends StatelessWidget {
   }
 }
 
-class _SegmentButton extends StatelessWidget {
-  const _SegmentButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.badgeCount = 0,
-  });
+class _SmsUpdatesBanner extends StatelessWidget {
+  const _SmsUpdatesBanner({required this.count, required this.onTap});
 
-  final String label;
-  final bool selected;
+  final int count;
   final VoidCallback onTap;
-  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? context.folioElevated : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-          border: selected ? Border.all(color: context.folioBorder) : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                color: selected
-                    ? context.folioTextPrimary
-                    : context.folioTextMuted,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.9,
-              ),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: context.folioAccent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: context.folioAccent.withValues(alpha: 0.35),
             ),
-            if (badgeCount > 0) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: FolioColors.crimson,
-                  borderRadius: BorderRadius.circular(999),
-                ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.sms_outlined,
+                size: 17,
+                color: context.folioAccent,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
                 child: Text(
-                  '$badgeCount',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
+                  '$count New SMS Update${count == 1 ? '' : 's'} Found \u2014 Tap to review',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: context.folioAccent,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: context.folioAccent,
+              ),
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -419,15 +642,21 @@ class _HeroSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                'TOTAL REMAINING DUE',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      letterSpacing: 1.2,
-                    ),
+              Expanded(
+                child: Text(
+                  'TOTAL REMAINING DUE',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        letterSpacing: 1.2,
+                      ),
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
                 'Cards + EMIs',
+                maxLines: 1,
+                softWrap: false,
                 style: TextStyle(
                   color: context.folioTextMuted,
                   fontSize: 11,
@@ -444,40 +673,54 @@ class _HeroSummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // Paid vs Total Due sleek progress bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: summary.paidProgress,
-              minHeight: 6,
-              backgroundColor: context.folioElevated,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                summary.totalRemainingDue <= 0
-                    ? FolioColors.emerald
-                    : context.folioAccent,
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: summary.paidProgress),
+            duration: FolioMotion.durationOf(context, FolioMotion.weighted),
+            curve: FolioMotion.curveOf(context, FolioMotion.easeOut),
+            builder: (context, value, _) => ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: value,
+                minHeight: 6,
+                backgroundColor: context.folioElevated,
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  summary.totalRemainingDue <= 0
+                      ? FolioColors.emerald
+                      : context.folioAccent,
+                ),
               ),
             ),
           ),
           const SizedBox(height: 8),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '${CurrencyFormatter.formatInr(summary.totalMonthlyPaid)} paid',
-                style: TextStyle(
-                  color: FolioColors.emerald,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              Flexible(
+                child: Text(
+                  '${CurrencyFormatter.formatInr(summary.totalMonthlyPaid)} paid',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: FolioColors.emerald,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-              const Spacer(),
-              Text(
-                'of ${CurrencyFormatter.formatInr(summary.totalMonthlyDue)}',
-                style: TextStyle(
-                  color: context.folioTextSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'of ${CurrencyFormatter.formatInr(summary.totalMonthlyDue)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    color: context.folioTextSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ],
@@ -593,7 +836,7 @@ class _EmptyCardsState extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Add unlimited cards using only their last 4 digits \u2014 stored 100% offline in an AES-256 encrypted vault.',
+            'Add unlimited cards using only their last 4 digits \u2014 stored offline in an AES-256 encrypted vault.',
             style: Theme.of(context).textTheme.bodyMedium,
             textAlign: TextAlign.center,
           ),

@@ -4,7 +4,7 @@
 
 # Folio
 
-Offline-first Android wallet for tracking credit cards, loan EMIs, and bank balances — with zero ads and zero cloud sync.
+Local-first Android wallet for tracking credit cards, loan EMIs, and bank balances — with zero ads, zero telemetry, and opt-in AI insights.
 
 [![Latest Release](https://img.shields.io/github/v/release/kumarsujita6/folio?style=flat-square&label=release&color=D9B878)](https://github.com/kumarsujita6/folio/releases)
 [![Build Status](https://img.shields.io/github/actions/workflow/status/kumarsujita6/folio/build.yml?branch=main&style=flat-square&label=build)](https://github.com/kumarsujita6/folio/actions)
@@ -15,30 +15,32 @@ Offline-first Android wallet for tracking credit cards, loan EMIs, and bank bala
 
 ## Why Folio?
 
-Keeping track of credit card statement dates, loan EMIs, and liquid bank balances across multiple accounts shouldn't require linking SMS access or handing financial data to ad-driven fintech apps. Folio keeps everything in one fast, encrypted place on your phone — no accounts, no servers, and no network permissions.
+Keeping track of credit card statement dates, loan EMIs, and liquid bank balances across multiple accounts shouldn't require handing financial data to ad-driven fintech apps. Folio keeps everything in an encrypted SQLCipher vault on your phone — with optional on-device SMS parsing, statement PDF analysis, offline UPI Quick-Pay, and opt-in bring-your-own-key Gemini AI brainstorming.
 
 ## Features
 
-- **Monthly Due Dashboard & Cash-Flow Check:** See total remaining dues for the month, payment progress, urgency badges, and whether your bank balances comfortably cover upcoming bills and EMIs.
-- **Unlimited Cards, Loans & Banks:** Track as many credit cards, home/auto/personal loans, and bank accounts as you need, complete with EMI payoff progress, low-balance warnings, and payment history.
-- **Built-in Procedural Card Themes:** Choose from 10 original card finishes generated on-device with metallic chip and tilt accents — no copyrighted bank logos or external assets.
-- **Biometric Lock & Encrypted Vault:** Protect balances behind fingerprint, face, or device PIN authentication with automatic background re-lock and screenshot blocking enabled by default.
-- **Smart Local Due Reminders:** Receive offline notifications 5 days before, 2 days before, and at 9:00 AM on the due date; reminders clear automatically once an item is marked paid.
-- **Encrypted Offline Backups:** Export and restore your entire vault as a passphrase-protected encrypted file via Android's system file picker — no cloud drive required.
+- **Monthly Due Dashboard & Cash-Flow Check:** Track total remaining dues, payment progress, urgency badges, and whether your bank balances cover upcoming bills and EMIs.
+- **Unlimited Cards, Loans & Banks:** Supports Visa, Mastercard, RuPay, Diners Club, Amex, and Other cards with 10 procedural card themes and minimalist vector network emblems.
+- **NFC Tap-to-Add (Optional):** Tap a contactless card to auto-fill only its last 4 digits and network. Full card numbers and expiry dates are zeroed in memory immediately. Contactless support varies by issuer (especially RuPay, Amex, and Diners Club).
+- **Offline UPI Quick-Pay:** Launch installed UPI apps via Android's `upi://pay` intent (no `QUERY_ALL_PACKAGES`) with exact remaining due pre-filled for verified VPAs, or one-tap Copy ₹ + BBPS fallback. Always confirm the card issuer recipient name in your UPI app before entering your PIN.
+- **Smart Statement Engine:** Share password-protected bank statement PDFs directly from Gmail or import via Storage Access Framework. Decrypted on-device in a background isolate to extract dues, categories, fees, and duplicate charges without storing raw PDFs.
+- **Optional On-Device SMS Sync:** Opt-in inbox parsing for Indian bank bill, EMI, payment, and balance alerts with a review-before-apply sheet. Raw SMS text is never stored or sent anywhere.
+- **Opt-In BYOK Gemini AI Brainstormer:** Disabled by default. Bring your own Gemini API key (stored in Android Keystore) to analyze strictly anonymized summaries (`Card A`, `Loan 1`, category totals) with a full JSON preview before sending.
 
 ## Privacy & Security
 
 | Guarantee | Implementation |
 | --- | --- |
-| Offline-only | No `INTERNET` or `READ_MEDIA_IMAGES` permissions; release manifests are verified in CI and `allowBackup="false"` disables automatic cloud backups. |
-| Last-4 digits only | UI forms and database constraints accept only the last 4 digits — never full card numbers, CVVs, PINs, or expiry dates. |
-| Encrypted local vault | Local SQLite database encrypted with AES-256 via SQLCipher, keyed by a random 256-bit secret stored in Android Keystore. |
+| Local-first vault | Local-first encrypted storage; `INTERNET` permission is used strictly for opt-in BYOK Gemini AI requests (zero telemetry, zero ads, zero background calls, anonymized payloads only) enforced via a single allowlisted gateway (`generativelanguage.googleapis.com`). |
+| Last-4 digits only | UI forms, NFC reader, and database constraints accept only the last 4 digits — never full card numbers, CVVs, PINs, or expiry dates. |
+| Encrypted local vault | SQLite database encrypted with AES-256 via SQLCipher, keyed by a random 256-bit secret stored in Android Keystore. |
 | Biometric & `FLAG_SECURE` | Locks on launch and after 30 seconds in the background; blocks screenshots and hides balances in Recent Apps unless toggled off in Settings. |
-| Encrypted backups | Backups are encrypted client-side with AES-256-GCM and PBKDF2-HMAC-SHA256 using your chosen passphrase and Android's Storage Access Framework. |
+| Minimal permissions | `READ_MEDIA_IMAGES` and `QUERY_ALL_PACKAGES` are strictly absent and blocked in CI; `allowBackup="false"` disables automatic cloud backups. |
+| Encrypted backups | Export and restore JSON backups encrypted client-side with AES-256-GCM and PBKDF2-HMAC-SHA256 using Android's Storage Access Framework. |
 
 ## Download
 
-Grab the latest APK from [GitHub Releases](https://github.com/kumarsujita6/folio/releases). For automated builds from `main`, download the `folio-android-release-apk` artifact from the [Actions](https://github.com/kumarsujita6/folio/actions) tab.
+Grab the latest signed APK from [GitHub Releases](https://github.com/kumarsujita6/folio/releases). Automated builds from `main` are uploaded to the [Actions](https://github.com/kumarsujita6/folio/actions) tab.
 
 ## Building from Source
 

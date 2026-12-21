@@ -191,6 +191,28 @@ class $CreditCardsTable extends CreditCards
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _billPayVpaMeta = const VerificationMeta(
+    'billPayVpa',
+  );
+  @override
+  late final GeneratedColumn<String> billPayVpa = GeneratedColumn<String>(
+    'bill_pay_vpa',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _preferredUpiPackageMeta =
+      const VerificationMeta('preferredUpiPackage');
+  @override
+  late final GeneratedColumn<String> preferredUpiPackage =
+      GeneratedColumn<String>(
+        'preferred_upi_package',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -220,6 +242,8 @@ class $CreditCardsTable extends CreditCards
     skinId,
     sortOrder,
     pdfPassword,
+    billPayVpa,
+    preferredUpiPackage,
     createdAt,
   ];
   @override
@@ -343,6 +367,24 @@ class $CreditCardsTable extends CreditCards
         ),
       );
     }
+    if (data.containsKey('bill_pay_vpa')) {
+      context.handle(
+        _billPayVpaMeta,
+        billPayVpa.isAcceptableOrUnknown(
+          data['bill_pay_vpa']!,
+          _billPayVpaMeta,
+        ),
+      );
+    }
+    if (data.containsKey('preferred_upi_package')) {
+      context.handle(
+        _preferredUpiPackageMeta,
+        preferredUpiPackage.isAcceptableOrUnknown(
+          data['preferred_upi_package']!,
+          _preferredUpiPackageMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -418,6 +460,14 @@ class $CreditCardsTable extends CreditCards
         DriftSqlType.string,
         data['${effectivePrefix}pdf_password'],
       ),
+      billPayVpa: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bill_pay_vpa'],
+      ),
+      preferredUpiPackage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}preferred_upi_package'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -447,6 +497,8 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
   final String skinId;
   final int sortOrder;
   final String? pdfPassword;
+  final String? billPayVpa;
+  final String? preferredUpiPackage;
   final DateTime createdAt;
   const CreditCardEntry({
     required this.id,
@@ -464,6 +516,8 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     required this.skinId,
     required this.sortOrder,
     this.pdfPassword,
+    this.billPayVpa,
+    this.preferredUpiPackage,
     required this.createdAt,
   });
   @override
@@ -485,6 +539,12 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     map['sort_order'] = Variable<int>(sortOrder);
     if (!nullToAbsent || pdfPassword != null) {
       map['pdf_password'] = Variable<String>(pdfPassword);
+    }
+    if (!nullToAbsent || billPayVpa != null) {
+      map['bill_pay_vpa'] = Variable<String>(billPayVpa);
+    }
+    if (!nullToAbsent || preferredUpiPackage != null) {
+      map['preferred_upi_package'] = Variable<String>(preferredUpiPackage);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -509,6 +569,12 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       pdfPassword: pdfPassword == null && nullToAbsent
           ? const Value.absent()
           : Value(pdfPassword),
+      billPayVpa: billPayVpa == null && nullToAbsent
+          ? const Value.absent()
+          : Value(billPayVpa),
+      preferredUpiPackage: preferredUpiPackage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(preferredUpiPackage),
       createdAt: Value(createdAt),
     );
   }
@@ -534,6 +600,10 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       skinId: serializer.fromJson<String>(json['skinId']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       pdfPassword: serializer.fromJson<String?>(json['pdfPassword']),
+      billPayVpa: serializer.fromJson<String?>(json['billPayVpa']),
+      preferredUpiPackage: serializer.fromJson<String?>(
+        json['preferredUpiPackage'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -556,6 +626,8 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       'skinId': serializer.toJson<String>(skinId),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'pdfPassword': serializer.toJson<String?>(pdfPassword),
+      'billPayVpa': serializer.toJson<String?>(billPayVpa),
+      'preferredUpiPackage': serializer.toJson<String?>(preferredUpiPackage),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -576,6 +648,8 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     String? skinId,
     int? sortOrder,
     Value<String?> pdfPassword = const Value.absent(),
+    Value<String?> billPayVpa = const Value.absent(),
+    Value<String?> preferredUpiPackage = const Value.absent(),
     DateTime? createdAt,
   }) => CreditCardEntry(
     id: id ?? this.id,
@@ -593,6 +667,10 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     skinId: skinId ?? this.skinId,
     sortOrder: sortOrder ?? this.sortOrder,
     pdfPassword: pdfPassword.present ? pdfPassword.value : this.pdfPassword,
+    billPayVpa: billPayVpa.present ? billPayVpa.value : this.billPayVpa,
+    preferredUpiPackage: preferredUpiPackage.present
+        ? preferredUpiPackage.value
+        : this.preferredUpiPackage,
     createdAt: createdAt ?? this.createdAt,
   );
   CreditCardEntry copyWithCompanion(CreditCardsCompanion data) {
@@ -622,6 +700,12 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       pdfPassword: data.pdfPassword.present
           ? data.pdfPassword.value
           : this.pdfPassword,
+      billPayVpa: data.billPayVpa.present
+          ? data.billPayVpa.value
+          : this.billPayVpa,
+      preferredUpiPackage: data.preferredUpiPackage.present
+          ? data.preferredUpiPackage.value
+          : this.preferredUpiPackage,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -644,6 +728,8 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           ..write('skinId: $skinId, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('pdfPassword: $pdfPassword, ')
+          ..write('billPayVpa: $billPayVpa, ')
+          ..write('preferredUpiPackage: $preferredUpiPackage, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -666,6 +752,8 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     skinId,
     sortOrder,
     pdfPassword,
+    billPayVpa,
+    preferredUpiPackage,
     createdAt,
   );
   @override
@@ -687,6 +775,8 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           other.skinId == this.skinId &&
           other.sortOrder == this.sortOrder &&
           other.pdfPassword == this.pdfPassword &&
+          other.billPayVpa == this.billPayVpa &&
+          other.preferredUpiPackage == this.preferredUpiPackage &&
           other.createdAt == this.createdAt);
 }
 
@@ -706,6 +796,8 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
   final Value<String> skinId;
   final Value<int> sortOrder;
   final Value<String?> pdfPassword;
+  final Value<String?> billPayVpa;
+  final Value<String?> preferredUpiPackage;
   final Value<DateTime> createdAt;
   const CreditCardsCompanion({
     this.id = const Value.absent(),
@@ -723,6 +815,8 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     this.skinId = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.pdfPassword = const Value.absent(),
+    this.billPayVpa = const Value.absent(),
+    this.preferredUpiPackage = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   CreditCardsCompanion.insert({
@@ -741,6 +835,8 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     this.skinId = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.pdfPassword = const Value.absent(),
+    this.billPayVpa = const Value.absent(),
+    this.preferredUpiPackage = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : bankName = Value(bankName),
        cardName = Value(cardName),
@@ -763,6 +859,8 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     Expression<String>? skinId,
     Expression<int>? sortOrder,
     Expression<String>? pdfPassword,
+    Expression<String>? billPayVpa,
+    Expression<String>? preferredUpiPackage,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -781,6 +879,9 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
       if (skinId != null) 'skin_id': skinId,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (pdfPassword != null) 'pdf_password': pdfPassword,
+      if (billPayVpa != null) 'bill_pay_vpa': billPayVpa,
+      if (preferredUpiPackage != null)
+        'preferred_upi_package': preferredUpiPackage,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -801,6 +902,8 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     Value<String>? skinId,
     Value<int>? sortOrder,
     Value<String?>? pdfPassword,
+    Value<String?>? billPayVpa,
+    Value<String?>? preferredUpiPackage,
     Value<DateTime>? createdAt,
   }) {
     return CreditCardsCompanion(
@@ -819,6 +922,8 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
       skinId: skinId ?? this.skinId,
       sortOrder: sortOrder ?? this.sortOrder,
       pdfPassword: pdfPassword ?? this.pdfPassword,
+      billPayVpa: billPayVpa ?? this.billPayVpa,
+      preferredUpiPackage: preferredUpiPackage ?? this.preferredUpiPackage,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -871,6 +976,14 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     if (pdfPassword.present) {
       map['pdf_password'] = Variable<String>(pdfPassword.value);
     }
+    if (billPayVpa.present) {
+      map['bill_pay_vpa'] = Variable<String>(billPayVpa.value);
+    }
+    if (preferredUpiPackage.present) {
+      map['preferred_upi_package'] = Variable<String>(
+        preferredUpiPackage.value,
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -895,6 +1008,8 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
           ..write('skinId: $skinId, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('pdfPassword: $pdfPassword, ')
+          ..write('billPayVpa: $billPayVpa, ')
+          ..write('preferredUpiPackage: $preferredUpiPackage, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -3794,6 +3909,609 @@ class StatementTransactionsCompanion
   }
 }
 
+class $AiMessagesTable extends AiMessages
+    with TableInfo<$AiMessagesTable, AiMessageEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AiMessagesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _roleMeta = const VerificationMeta('role');
+  @override
+  late final GeneratedColumn<String> role = GeneratedColumn<String>(
+    'role',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentMeta = const VerificationMeta(
+    'content',
+  );
+  @override
+  late final GeneratedColumn<String> content = GeneratedColumn<String>(
+    'content',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, role, content, createdAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'ai_messages';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AiMessageEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('role')) {
+      context.handle(
+        _roleMeta,
+        role.isAcceptableOrUnknown(data['role']!, _roleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_roleMeta);
+    }
+    if (data.containsKey('content')) {
+      context.handle(
+        _contentMeta,
+        content.isAcceptableOrUnknown(data['content']!, _contentMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_contentMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AiMessageEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AiMessageEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      role: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}role'],
+      )!,
+      content: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AiMessagesTable createAlias(String alias) {
+    return $AiMessagesTable(attachedDatabase, alias);
+  }
+}
+
+class AiMessageEntry extends DataClass implements Insertable<AiMessageEntry> {
+  final int id;
+  final String role;
+  final String content;
+  final DateTime createdAt;
+  const AiMessageEntry({
+    required this.id,
+    required this.role,
+    required this.content,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['role'] = Variable<String>(role);
+    map['content'] = Variable<String>(content);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  AiMessagesCompanion toCompanion(bool nullToAbsent) {
+    return AiMessagesCompanion(
+      id: Value(id),
+      role: Value(role),
+      content: Value(content),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory AiMessageEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AiMessageEntry(
+      id: serializer.fromJson<int>(json['id']),
+      role: serializer.fromJson<String>(json['role']),
+      content: serializer.fromJson<String>(json['content']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'role': serializer.toJson<String>(role),
+      'content': serializer.toJson<String>(content),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  AiMessageEntry copyWith({
+    int? id,
+    String? role,
+    String? content,
+    DateTime? createdAt,
+  }) => AiMessageEntry(
+    id: id ?? this.id,
+    role: role ?? this.role,
+    content: content ?? this.content,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  AiMessageEntry copyWithCompanion(AiMessagesCompanion data) {
+    return AiMessageEntry(
+      id: data.id.present ? data.id.value : this.id,
+      role: data.role.present ? data.role.value : this.role,
+      content: data.content.present ? data.content.value : this.content,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AiMessageEntry(')
+          ..write('id: $id, ')
+          ..write('role: $role, ')
+          ..write('content: $content, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, role, content, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AiMessageEntry &&
+          other.id == this.id &&
+          other.role == this.role &&
+          other.content == this.content &&
+          other.createdAt == this.createdAt);
+}
+
+class AiMessagesCompanion extends UpdateCompanion<AiMessageEntry> {
+  final Value<int> id;
+  final Value<String> role;
+  final Value<String> content;
+  final Value<DateTime> createdAt;
+  const AiMessagesCompanion({
+    this.id = const Value.absent(),
+    this.role = const Value.absent(),
+    this.content = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  AiMessagesCompanion.insert({
+    this.id = const Value.absent(),
+    required String role,
+    required String content,
+    this.createdAt = const Value.absent(),
+  }) : role = Value(role),
+       content = Value(content);
+  static Insertable<AiMessageEntry> custom({
+    Expression<int>? id,
+    Expression<String>? role,
+    Expression<String>? content,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (role != null) 'role': role,
+      if (content != null) 'content': content,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  AiMessagesCompanion copyWith({
+    Value<int>? id,
+    Value<String>? role,
+    Value<String>? content,
+    Value<DateTime>? createdAt,
+  }) {
+    return AiMessagesCompanion(
+      id: id ?? this.id,
+      role: role ?? this.role,
+      content: content ?? this.content,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(role.value);
+    }
+    if (content.present) {
+      map['content'] = Variable<String>(content.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AiMessagesCompanion(')
+          ..write('id: $id, ')
+          ..write('role: $role, ')
+          ..write('content: $content, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SmsSyncCheckpointsTable extends SmsSyncCheckpoints
+    with TableInfo<$SmsSyncCheckpointsTable, SmsSyncCheckpointEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SmsSyncCheckpointsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _lastSmsDateMsMeta = const VerificationMeta(
+    'lastSmsDateMs',
+  );
+  @override
+  late final GeneratedColumn<int> lastSmsDateMs = GeneratedColumn<int>(
+    'last_sms_date_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _lastSmsIdMeta = const VerificationMeta(
+    'lastSmsId',
+  );
+  @override
+  late final GeneratedColumn<int> lastSmsId = GeneratedColumn<int>(
+    'last_sms_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    lastSmsDateMs,
+    lastSmsId,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sms_sync_checkpoints';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SmsSyncCheckpointEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('last_sms_date_ms')) {
+      context.handle(
+        _lastSmsDateMsMeta,
+        lastSmsDateMs.isAcceptableOrUnknown(
+          data['last_sms_date_ms']!,
+          _lastSmsDateMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_sms_id')) {
+      context.handle(
+        _lastSmsIdMeta,
+        lastSmsId.isAcceptableOrUnknown(data['last_sms_id']!, _lastSmsIdMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SmsSyncCheckpointEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SmsSyncCheckpointEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      lastSmsDateMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_sms_date_ms'],
+      )!,
+      lastSmsId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_sms_id'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SmsSyncCheckpointsTable createAlias(String alias) {
+    return $SmsSyncCheckpointsTable(attachedDatabase, alias);
+  }
+}
+
+class SmsSyncCheckpointEntry extends DataClass
+    implements Insertable<SmsSyncCheckpointEntry> {
+  final int id;
+  final int lastSmsDateMs;
+  final int lastSmsId;
+  final DateTime updatedAt;
+  const SmsSyncCheckpointEntry({
+    required this.id,
+    required this.lastSmsDateMs,
+    required this.lastSmsId,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['last_sms_date_ms'] = Variable<int>(lastSmsDateMs);
+    map['last_sms_id'] = Variable<int>(lastSmsId);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  SmsSyncCheckpointsCompanion toCompanion(bool nullToAbsent) {
+    return SmsSyncCheckpointsCompanion(
+      id: Value(id),
+      lastSmsDateMs: Value(lastSmsDateMs),
+      lastSmsId: Value(lastSmsId),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory SmsSyncCheckpointEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SmsSyncCheckpointEntry(
+      id: serializer.fromJson<int>(json['id']),
+      lastSmsDateMs: serializer.fromJson<int>(json['lastSmsDateMs']),
+      lastSmsId: serializer.fromJson<int>(json['lastSmsId']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'lastSmsDateMs': serializer.toJson<int>(lastSmsDateMs),
+      'lastSmsId': serializer.toJson<int>(lastSmsId),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  SmsSyncCheckpointEntry copyWith({
+    int? id,
+    int? lastSmsDateMs,
+    int? lastSmsId,
+    DateTime? updatedAt,
+  }) => SmsSyncCheckpointEntry(
+    id: id ?? this.id,
+    lastSmsDateMs: lastSmsDateMs ?? this.lastSmsDateMs,
+    lastSmsId: lastSmsId ?? this.lastSmsId,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  SmsSyncCheckpointEntry copyWithCompanion(SmsSyncCheckpointsCompanion data) {
+    return SmsSyncCheckpointEntry(
+      id: data.id.present ? data.id.value : this.id,
+      lastSmsDateMs: data.lastSmsDateMs.present
+          ? data.lastSmsDateMs.value
+          : this.lastSmsDateMs,
+      lastSmsId: data.lastSmsId.present ? data.lastSmsId.value : this.lastSmsId,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SmsSyncCheckpointEntry(')
+          ..write('id: $id, ')
+          ..write('lastSmsDateMs: $lastSmsDateMs, ')
+          ..write('lastSmsId: $lastSmsId, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, lastSmsDateMs, lastSmsId, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SmsSyncCheckpointEntry &&
+          other.id == this.id &&
+          other.lastSmsDateMs == this.lastSmsDateMs &&
+          other.lastSmsId == this.lastSmsId &&
+          other.updatedAt == this.updatedAt);
+}
+
+class SmsSyncCheckpointsCompanion
+    extends UpdateCompanion<SmsSyncCheckpointEntry> {
+  final Value<int> id;
+  final Value<int> lastSmsDateMs;
+  final Value<int> lastSmsId;
+  final Value<DateTime> updatedAt;
+  const SmsSyncCheckpointsCompanion({
+    this.id = const Value.absent(),
+    this.lastSmsDateMs = const Value.absent(),
+    this.lastSmsId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  SmsSyncCheckpointsCompanion.insert({
+    this.id = const Value.absent(),
+    this.lastSmsDateMs = const Value.absent(),
+    this.lastSmsId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  static Insertable<SmsSyncCheckpointEntry> custom({
+    Expression<int>? id,
+    Expression<int>? lastSmsDateMs,
+    Expression<int>? lastSmsId,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (lastSmsDateMs != null) 'last_sms_date_ms': lastSmsDateMs,
+      if (lastSmsId != null) 'last_sms_id': lastSmsId,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  SmsSyncCheckpointsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? lastSmsDateMs,
+    Value<int>? lastSmsId,
+    Value<DateTime>? updatedAt,
+  }) {
+    return SmsSyncCheckpointsCompanion(
+      id: id ?? this.id,
+      lastSmsDateMs: lastSmsDateMs ?? this.lastSmsDateMs,
+      lastSmsId: lastSmsId ?? this.lastSmsId,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (lastSmsDateMs.present) {
+      map['last_sms_date_ms'] = Variable<int>(lastSmsDateMs.value);
+    }
+    if (lastSmsId.present) {
+      map['last_sms_id'] = Variable<int>(lastSmsId.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SmsSyncCheckpointsCompanion(')
+          ..write('id: $id, ')
+          ..write('lastSmsDateMs: $lastSmsDateMs, ')
+          ..write('lastSmsId: $lastSmsId, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3804,6 +4522,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $StatementsTable statements = $StatementsTable(this);
   late final $StatementTransactionsTable statementTransactions =
       $StatementTransactionsTable(this);
+  late final $AiMessagesTable aiMessages = $AiMessagesTable(this);
+  late final $SmsSyncCheckpointsTable smsSyncCheckpoints =
+      $SmsSyncCheckpointsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3815,6 +4536,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     paymentHistory,
     statements,
     statementTransactions,
+    aiMessages,
+    smsSyncCheckpoints,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -3866,6 +4589,8 @@ typedef $$CreditCardsTableCreateCompanionBuilder =
       Value<String> skinId,
       Value<int> sortOrder,
       Value<String?> pdfPassword,
+      Value<String?> billPayVpa,
+      Value<String?> preferredUpiPackage,
       Value<DateTime> createdAt,
     });
 typedef $$CreditCardsTableUpdateCompanionBuilder =
@@ -3885,6 +4610,8 @@ typedef $$CreditCardsTableUpdateCompanionBuilder =
       Value<String> skinId,
       Value<int> sortOrder,
       Value<String?> pdfPassword,
+      Value<String?> billPayVpa,
+      Value<String?> preferredUpiPackage,
       Value<DateTime> createdAt,
     });
 
@@ -4017,6 +4744,16 @@ class $$CreditCardsTableFilterComposer
 
   ColumnFilters<String> get pdfPassword => $composableBuilder(
     column: $table.pdfPassword,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get billPayVpa => $composableBuilder(
+    column: $table.billPayVpa,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get preferredUpiPackage => $composableBuilder(
+    column: $table.preferredUpiPackage,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4161,6 +4898,16 @@ class $$CreditCardsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get billPayVpa => $composableBuilder(
+    column: $table.billPayVpa,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get preferredUpiPackage => $composableBuilder(
+    column: $table.preferredUpiPackage,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -4228,6 +4975,16 @@ class $$CreditCardsTableAnnotationComposer
 
   GeneratedColumn<String> get pdfPassword => $composableBuilder(
     column: $table.pdfPassword,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get billPayVpa => $composableBuilder(
+    column: $table.billPayVpa,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get preferredUpiPackage => $composableBuilder(
+    column: $table.preferredUpiPackage,
     builder: (column) => column,
   );
 
@@ -4332,6 +5089,8 @@ class $$CreditCardsTableTableManager
                 Value<String> skinId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<String?> pdfPassword = const Value.absent(),
+                Value<String?> billPayVpa = const Value.absent(),
+                Value<String?> preferredUpiPackage = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CreditCardsCompanion(
                 id: id,
@@ -4349,6 +5108,8 @@ class $$CreditCardsTableTableManager
                 skinId: skinId,
                 sortOrder: sortOrder,
                 pdfPassword: pdfPassword,
+                billPayVpa: billPayVpa,
+                preferredUpiPackage: preferredUpiPackage,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -4368,6 +5129,8 @@ class $$CreditCardsTableTableManager
                 Value<String> skinId = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<String?> pdfPassword = const Value.absent(),
+                Value<String?> billPayVpa = const Value.absent(),
+                Value<String?> preferredUpiPackage = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CreditCardsCompanion.insert(
                 id: id,
@@ -4385,6 +5148,8 @@ class $$CreditCardsTableTableManager
                 skinId: skinId,
                 sortOrder: sortOrder,
                 pdfPassword: pdfPassword,
+                billPayVpa: billPayVpa,
+                preferredUpiPackage: preferredUpiPackage,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -6554,6 +7319,389 @@ typedef $$StatementTransactionsTableProcessedTableManager =
       StatementTransactionEntry,
       PrefetchHooks Function({bool statementId, bool cardId})
     >;
+typedef $$AiMessagesTableCreateCompanionBuilder = AiMessagesCompanion Function({
+  Value<int> id,
+  required String role,
+  required String content,
+  Value<DateTime> createdAt,
+});
+typedef $$AiMessagesTableUpdateCompanionBuilder = AiMessagesCompanion Function({
+  Value<int> id,
+  Value<String> role,
+  Value<String> content,
+  Value<DateTime> createdAt,
+});
+
+class $$AiMessagesTableFilterComposer
+    extends Composer<_$AppDatabase, $AiMessagesTable> {
+  $$AiMessagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AiMessagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $AiMessagesTable> {
+  $$AiMessagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get content => $composableBuilder(
+    column: $table.content,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AiMessagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AiMessagesTable> {
+  $$AiMessagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<String> get content =>
+      $composableBuilder(column: $table.content, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$AiMessagesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AiMessagesTable,
+          AiMessageEntry,
+          $$AiMessagesTableFilterComposer,
+          $$AiMessagesTableOrderingComposer,
+          $$AiMessagesTableAnnotationComposer,
+          $$AiMessagesTableCreateCompanionBuilder,
+          $$AiMessagesTableUpdateCompanionBuilder,
+          (
+            AiMessageEntry,
+            BaseReferences<_$AppDatabase, $AiMessagesTable, AiMessageEntry>,
+          ),
+          AiMessageEntry,
+          PrefetchHooks Function()
+        > {
+  $$AiMessagesTableTableManager(_$AppDatabase db, $AiMessagesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AiMessagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AiMessagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AiMessagesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> role = const Value.absent(),
+                Value<String> content = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => AiMessagesCompanion(
+                id: id,
+                role: role,
+                content: content,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String role,
+                required String content,
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => AiMessagesCompanion.insert(
+                id: id,
+                role: role,
+                content: content,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AiMessagesTable, AiMessageEntry>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $AiMessagesTable,
+                    AiMessageEntry
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AiMessagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AiMessagesTable,
+      AiMessageEntry,
+      $$AiMessagesTableFilterComposer,
+      $$AiMessagesTableOrderingComposer,
+      $$AiMessagesTableAnnotationComposer,
+      $$AiMessagesTableCreateCompanionBuilder,
+      $$AiMessagesTableUpdateCompanionBuilder,
+      (
+        AiMessageEntry,
+        BaseReferences<_$AppDatabase, $AiMessagesTable, AiMessageEntry>,
+      ),
+      AiMessageEntry,
+      PrefetchHooks Function()
+    >;
+typedef $$SmsSyncCheckpointsTableCreateCompanionBuilder =
+    SmsSyncCheckpointsCompanion Function({
+      Value<int> id,
+      Value<int> lastSmsDateMs,
+      Value<int> lastSmsId,
+      Value<DateTime> updatedAt,
+    });
+typedef $$SmsSyncCheckpointsTableUpdateCompanionBuilder =
+    SmsSyncCheckpointsCompanion Function({
+      Value<int> id,
+      Value<int> lastSmsDateMs,
+      Value<int> lastSmsId,
+      Value<DateTime> updatedAt,
+    });
+
+class $$SmsSyncCheckpointsTableFilterComposer
+    extends Composer<_$AppDatabase, $SmsSyncCheckpointsTable> {
+  $$SmsSyncCheckpointsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastSmsDateMs => $composableBuilder(
+    column: $table.lastSmsDateMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastSmsId => $composableBuilder(
+    column: $table.lastSmsId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SmsSyncCheckpointsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SmsSyncCheckpointsTable> {
+  $$SmsSyncCheckpointsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastSmsDateMs => $composableBuilder(
+    column: $table.lastSmsDateMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastSmsId => $composableBuilder(
+    column: $table.lastSmsId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SmsSyncCheckpointsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SmsSyncCheckpointsTable> {
+  $$SmsSyncCheckpointsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get lastSmsDateMs => $composableBuilder(
+    column: $table.lastSmsDateMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lastSmsId =>
+      $composableBuilder(column: $table.lastSmsId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$SmsSyncCheckpointsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SmsSyncCheckpointsTable,
+          SmsSyncCheckpointEntry,
+          $$SmsSyncCheckpointsTableFilterComposer,
+          $$SmsSyncCheckpointsTableOrderingComposer,
+          $$SmsSyncCheckpointsTableAnnotationComposer,
+          $$SmsSyncCheckpointsTableCreateCompanionBuilder,
+          $$SmsSyncCheckpointsTableUpdateCompanionBuilder,
+          (
+            SmsSyncCheckpointEntry,
+            BaseReferences<
+              _$AppDatabase,
+              $SmsSyncCheckpointsTable,
+              SmsSyncCheckpointEntry
+            >,
+          ),
+          SmsSyncCheckpointEntry,
+          PrefetchHooks Function()
+        > {
+  $$SmsSyncCheckpointsTableTableManager(
+    _$AppDatabase db,
+    $SmsSyncCheckpointsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SmsSyncCheckpointsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SmsSyncCheckpointsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SmsSyncCheckpointsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> lastSmsDateMs = const Value.absent(),
+                Value<int> lastSmsId = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => SmsSyncCheckpointsCompanion(
+                id: id,
+                lastSmsDateMs: lastSmsDateMs,
+                lastSmsId: lastSmsId,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> lastSmsDateMs = const Value.absent(),
+                Value<int> lastSmsId = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => SmsSyncCheckpointsCompanion.insert(
+                id: id,
+                lastSmsDateMs: lastSmsDateMs,
+                lastSmsId: lastSmsId,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SmsSyncCheckpointsTable, SmsSyncCheckpointEntry>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $SmsSyncCheckpointsTable,
+                    SmsSyncCheckpointEntry
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SmsSyncCheckpointsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SmsSyncCheckpointsTable,
+      SmsSyncCheckpointEntry,
+      $$SmsSyncCheckpointsTableFilterComposer,
+      $$SmsSyncCheckpointsTableOrderingComposer,
+      $$SmsSyncCheckpointsTableAnnotationComposer,
+      $$SmsSyncCheckpointsTableCreateCompanionBuilder,
+      $$SmsSyncCheckpointsTableUpdateCompanionBuilder,
+      (
+        SmsSyncCheckpointEntry,
+        BaseReferences<
+          _$AppDatabase,
+          $SmsSyncCheckpointsTable,
+          SmsSyncCheckpointEntry
+        >,
+      ),
+      SmsSyncCheckpointEntry,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6570,4 +7718,8 @@ class $AppDatabaseManager {
       $$StatementsTableTableManager(_db, _db.statements);
   $$StatementTransactionsTableTableManager get statementTransactions =>
       $$StatementTransactionsTableTableManager(_db, _db.statementTransactions);
+  $$AiMessagesTableTableManager get aiMessages =>
+      $$AiMessagesTableTableManager(_db, _db.aiMessages);
+  $$SmsSyncCheckpointsTableTableManager get smsSyncCheckpoints =>
+      $$SmsSyncCheckpointsTableTableManager(_db, _db.smsSyncCheckpoints);
 }

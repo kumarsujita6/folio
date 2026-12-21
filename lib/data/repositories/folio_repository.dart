@@ -1,13 +1,14 @@
 import 'package:drift/drift.dart';
 
 import '../../core/services/notification_service.dart';
+import '../../features/cards/skins/card_network.dart';
 import '../../features/statements/parser/statement_models.dart';
 import '../db/app_database.dart';
 import '../db/sample_data.dart';
 
 /// Unified repository encapsulating all encrypted Drift operations,
-/// payment-history logging, parsed statement storage, backup serialization,
-/// and reminder syncing.
+/// payment-history logging, parsed statement storage, optional AI chat history,
+/// SMS sync checkpoints, backup serialization, and reminder syncing.
 class FolioRepository {
   FolioRepository({
     required this._db,
@@ -82,7 +83,6 @@ class FolioRepository {
         .watch();
   }
 
-  /// Watches the latest parsed statement per card (`cardId -> StatementEntry`).
   Stream<Map<int, StatementEntry>> watchLatestStatementsByCard() {
     return (_db.select(_db.statements)
           ..orderBy([
@@ -117,9 +117,12 @@ class FolioRepository {
         .watch();
   }
 
-  /// Saves a parsed statement and its line-item transactions, updates the
-  /// target credit card's due metadata (and optional encrypted PDF password),
-  /// and reschedules local reminders.
+  Future<List<StatementEntry>> getAllStatements() =>
+      _db.select(_db.statements).get();
+
+  Future<List<StatementTransactionEntry>> getAllStatementTransactions() =>
+      _db.select(_db.statementTransactions).get();
+
   Future<int> saveParsedStatementAndUpdateCard({
     required int cardId,
     required String billingMonth,
@@ -206,10 +209,92 @@ class FolioRepository {
         .write(CreditCardsCompanion(pdfPassword: Value(password)));
   }
 
+  Future<void> updateCardPreferredUpiApp(int cardId, String? packageName) {
+    return (_db.update(_db.creditCards)..where((t) => t.id.equals(cardId)))
+        .write(
+      CreditCardsCompanion(preferredUpiPackage: Value(packageName)),
+    );
+  }
+
+  Future<void> updateCardBillDueFromSms({
+    required int cardId,
+    required double totalDue,
+    double? minDue,
+    int? dueDay,
+    required bool remindersEnabled,
+  }) async {
+    await (_db.update(_db.creditCards)..where((t) => t.id.equals(cardId)))
+        .write(
+      CreditCardsCompanion(
+        totalDue: Value(totalDue),
+        minDue: minDue != null ? Value(minDue) : const Value.absent(),
+        dueDay: dueDay != null ? Value(dueDay.clamp(1, 31)) : const Value.absent(),
+        paidAmount: const Value(0.0),
+        isPaidThisCycle: Value(totalDue <= 0),
+      ),
+    );
+    final updated = await (_db.select(_db.creditCards)
+          ..where((t) => t.id.equals(cardId)))
+        .getSingle();
+    await _notifications.scheduleCard(updated, enabled: remindersEnabled);
+  }
+
   Future<void> deleteStatement(int statementId) {
     return (_db.delete(_db.statements)
           ..where((t) => t.id.equals(statementId)))
         .go();
+  }
+
+  // --- AI Messages (Schema v3, optional encrypted persistence) ---
+
+  Stream<List<AiMessageEntry>> watchAiMessages() {
+    return (_db.select(_db.aiMessages)
+          ..orderBy([(t) => OrderingTerm(expression: t.id)]))
+        .watch();
+  }
+
+  Future<int> saveAiMessage({
+    required String role,
+    required String content,
+  }) {
+    return _db.into(_db.aiMessages).insert(
+          AiMessagesCompanion.insert(
+            role: role,
+            content: content,
+            createdAt: Value(DateTime.now()),
+          ),
+        );
+  }
+
+  Future<void> clearAiMessages() {
+    return _db.delete(_db.aiMessages).go();
+  }
+
+  // --- SMS Sync Checkpoints (Schema v3 -- NEVER stores raw SMS bodies) ---
+
+  Future<({int lastDateMs, int lastId})> getSmsCheckpoint() async {
+    final rows = await (_db.select(_db.smsSyncCheckpoints)
+          ..orderBy([(t) => OrderingTerm(expression: t.id, mode: OrderingMode.desc)])
+          ..limit(1))
+        .get();
+    if (rows.isEmpty) return (lastDateMs: 0, lastId: 0);
+    return (lastDateMs: rows.first.lastSmsDateMs, lastId: rows.first.lastSmsId);
+  }
+
+  Future<void> saveSmsCheckpoint({
+    required int lastDateMs,
+    required int lastId,
+  }) async {
+    await _db.transaction(() async {
+      await _db.delete(_db.smsSyncCheckpoints).go();
+      await _db.into(_db.smsSyncCheckpoints).insert(
+            SmsSyncCheckpointsCompanion.insert(
+              lastSmsDateMs: Value(lastDateMs),
+              lastSmsId: Value(lastId),
+              updatedAt: Value(DateTime.now()),
+            ),
+          );
+    });
   }
 
   // --- Credit Cards ---
@@ -228,8 +313,15 @@ class FolioRepository {
     required double paidAmount,
     required bool isPaidThisCycle,
     required String skinId,
+    String? billPayVpa,
+    String? preferredUpiPackage,
     required bool remindersEnabled,
   }) async {
+    final normalizedNetwork = CardNetwork.normalizeLabel(network);
+    final cleanVpa =
+        (billPayVpa != null && billPayVpa.trim().isNotEmpty)
+            ? billPayVpa.trim()
+            : null;
     int cardId;
     if (id == null) {
       final count = await _db.select(_db.creditCards).get();
@@ -237,7 +329,7 @@ class FolioRepository {
             CreditCardsCompanion.insert(
               bankName: bankName.trim(),
               cardName: cardName.trim(),
-              network: Value(network),
+              network: Value(normalizedNetwork),
               last4: last4.trim(),
               creditLimit: Value(creditLimit),
               statementDay: statementDay,
@@ -248,6 +340,8 @@ class FolioRepository {
               isPaidThisCycle: Value(isPaidThisCycle),
               skinId: Value(skinId),
               sortOrder: Value(count.length),
+              billPayVpa: Value(cleanVpa),
+              preferredUpiPackage: Value(preferredUpiPackage),
               createdAt: Value(DateTime.now()),
             ),
           );
@@ -257,7 +351,7 @@ class FolioRepository {
         CreditCardsCompanion(
           bankName: Value(bankName.trim()),
           cardName: Value(cardName.trim()),
-          network: Value(network),
+          network: Value(normalizedNetwork),
           last4: Value(last4.trim()),
           creditLimit: Value(creditLimit),
           statementDay: Value(statementDay),
@@ -267,6 +361,10 @@ class FolioRepository {
           paidAmount: Value(isPaidThisCycle ? totalDue : paidAmount),
           isPaidThisCycle: Value(isPaidThisCycle),
           skinId: Value(skinId),
+          billPayVpa: Value(cleanVpa),
+          preferredUpiPackage: preferredUpiPackage != null
+              ? Value(preferredUpiPackage)
+              : const Value.absent(),
         ),
       );
     }
@@ -536,6 +634,8 @@ class FolioRepository {
 
   Future<void> clearAllData() async {
     await _db.transaction(() async {
+      await _db.delete(_db.smsSyncCheckpoints).go();
+      await _db.delete(_db.aiMessages).go();
       await _db.delete(_db.statementTransactions).go();
       await _db.delete(_db.statements).go();
       await _db.delete(_db.paymentHistory).go();
@@ -556,7 +656,7 @@ class FolioRepository {
     );
   }
 
-  // --- Encrypted Backup Serialization (v2, backward-compatible with v1) ---
+  // --- Encrypted Backup Serialization (v3, backward-compatible with v1 & v2) ---
 
   Future<Map<String, dynamic>> exportSnapshot() async {
     final cards = await _db.select(_db.creditCards).get();
@@ -569,7 +669,7 @@ class FolioRepository {
     return {
       'app': 'Folio',
       'exportedAt': DateTime.now().toIso8601String(),
-      'schemaVersion': 2,
+      'schemaVersion': 3,
       'bankAccounts': banks
           .map(
             (b) => {
@@ -602,6 +702,8 @@ class FolioRepository {
               'skinId': c.skinId,
               'sortOrder': c.sortOrder,
               'pdfPassword': c.pdfPassword,
+              'billPayVpa': c.billPayVpa,
+              'preferredUpiPackage': c.preferredUpiPackage,
               'createdAt': c.createdAt.toIso8601String(),
             },
           )
@@ -670,8 +772,6 @@ class FolioRepository {
     };
   }
 
-  /// Replaces local data atomically with a decrypted backup snapshot,
-  /// remapping foreign keys cleanly. Compatible with both v1 and v2 backups.
   Future<void> importSnapshot(
     Map<String, dynamic> snapshot, {
     required bool remindersEnabled,
@@ -722,7 +822,7 @@ class FolioRepository {
               CreditCardsCompanion.insert(
                 bankName: m['bankName'] as String,
                 cardName: m['cardName'] as String,
-                network: Value(m['network'] as String? ?? 'Visa'),
+                network: Value(CardNetwork.normalizeLabel(m['network'] as String?)),
                 last4: (m['last4'] as String).padLeft(4, '0').substring(0, 4),
                 creditLimit:
                     Value((m['creditLimit'] as num?)?.toDouble() ?? 0.0),
@@ -736,6 +836,8 @@ class FolioRepository {
                 skinId: Value(m['skinId'] as String? ?? 'midnight_cyber'),
                 sortOrder: Value((m['sortOrder'] as num?)?.toInt() ?? 0),
                 pdfPassword: Value(m['pdfPassword'] as String?),
+                billPayVpa: Value(m['billPayVpa'] as String?),
+                preferredUpiPackage: Value(m['preferredUpiPackage'] as String?),
                 createdAt: Value(
                   DateTime.tryParse(m['createdAt'] as String? ?? '') ??
                       DateTime.now(),

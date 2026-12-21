@@ -1,23 +1,18 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../skins/card_network.dart';
 import '../skins/card_skin.dart';
 import '../skins/procedural_card_widget.dart';
 import '../skins/skin_carousel_picker.dart';
-
-const List<String> kCardNetworks = [
-  'Visa',
-  'Mastercard',
-  'RuPay',
-  'Amex',
-  'Other',
-];
+import '../upi/upi_quick_pay_service.dart';
+import 'nfc_scan_sheet.dart';
 
 /// Modal sheet to add or edit a credit card.
 /// Strictly enforces Last 4 Digits Only -- never asks for full numbers, CVV,
@@ -51,6 +46,8 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
   late final TextEditingController _totalDueCtrl;
   late final TextEditingController _minDueCtrl;
   late final TextEditingController _paidCtrl;
+  late final TextEditingController _vpaCtrl;
+  late final TextEditingController _mobileHelperCtrl;
 
   late String _network;
   late String _skinId;
@@ -82,8 +79,10 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
     _paidCtrl = TextEditingController(
       text: e != null && e.paidAmount > 0 ? e.paidAmount.toStringAsFixed(0) : '',
     );
+    _vpaCtrl = TextEditingController(text: e?.billPayVpa ?? '');
+    _mobileHelperCtrl = TextEditingController();
 
-    _network = e?.network ?? 'Visa';
+    _network = CardNetwork.normalizeLabel(e?.network ?? 'Visa');
     _suggestedSkinId = CardSkins.suggestSkinId(
       institutionName: e?.bankName ?? '',
       productName: e?.cardName ?? '',
@@ -95,6 +94,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
     _bankCtrl.addListener(_onIdentityChanged);
     _nameCtrl.addListener(_onIdentityChanged);
     _last4Ctrl.addListener(() => setState(() {}));
+    _mobileHelperCtrl.addListener(_maybeApplyVpaTemplate);
   }
 
   void _onIdentityChanged() {
@@ -110,6 +110,40 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
     });
   }
 
+  void _maybeApplyVpaTemplate() {
+    final template = UpiQuickPayService.suggestLast4Template(
+      bankName: _bankCtrl.text,
+      last4: _last4Ctrl.text.trim(),
+      mobile10Digits: _mobileHelperCtrl.text.trim(),
+    );
+    if (template != null && _vpaCtrl.text.trim().isEmpty) {
+      _vpaCtrl.text = template;
+    }
+  }
+
+  Future<void> _tapViaNfc() async {
+    HapticFeedback.lightImpact();
+    final result = await NfcScanSheet.show(context);
+    if (result == null || !mounted) return;
+    setState(() {
+      _last4Ctrl.text = result.last4;
+      _network = CardNetwork.normalizeLabel(result.network);
+      if (_bankCtrl.text.trim().isEmpty && result.suggestedBankName != null) {
+        _bankCtrl.text = result.suggestedBankName!;
+      }
+      if (!_skinManuallyPicked && result.suggestedSkinId != null) {
+        _skinId = result.suggestedSkinId!;
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Added ${result.network} \u2022\u2022 ${result.last4} via NFC (full PAN discarded).',
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _bankCtrl.dispose();
@@ -121,11 +155,16 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
     _totalDueCtrl.dispose();
     _minDueCtrl.dispose();
     _paidCtrl.dispose();
+    _vpaCtrl.dispose();
+    _mobileHelperCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      HapticFeedback.heavyImpact();
+      return;
+    }
     setState(() => _saving = true);
     try {
       final remindersEnabled = ref.read(appSettingsProvider).remindersEnabled;
@@ -143,6 +182,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
             paidAmount: FolioValidators.parseAmount(_paidCtrl.text),
             isPaidThisCycle: _isPaid,
             skinId: _skinId,
+            billPayVpa: _vpaCtrl.text.trim(),
             remindersEnabled: remindersEnabled,
           );
       ref.read(selectedCardIdProvider.notifier).select(id);
@@ -156,6 +196,9 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
   @override
   Widget build(BuildContext context) {
     final viewInsets = MediaQuery.of(context).viewInsets;
+    final canAutoTemplate = _bankCtrl.text.toLowerCase().contains('axis') ||
+        _bankCtrl.text.toLowerCase().contains('icici');
+
     return Padding(
       padding: EdgeInsets.only(bottom: viewInsets.bottom),
       child: DraggableScrollableSheet(
@@ -200,6 +243,24 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                     controller: scrollController,
                     padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
                     children: [
+                      // Tap Card via NFC pill button
+                      Align(
+                        alignment: Alignment.center,
+                        child: ActionChip(
+                          avatar: Icon(
+                            Icons.contactless_rounded,
+                            size: 18,
+                            color: context.folioAccent,
+                          ),
+                          label: const Text(
+                            'Tap Card via NFC',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          onPressed: _tapViaNfc,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
                       // Live procedural preview
                       ProceduralCardWidget(
                         skinId: _skinId,
@@ -214,7 +275,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                             : _last4Ctrl.text.trim(),
                         network: _network,
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
 
                       // Privacy reassurance banner
                       Container(
@@ -287,7 +348,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                         textCapitalization: TextCapitalization.words,
                         decoration: const InputDecoration(
                           labelText: 'Card Name',
-                          hintText: 'e.g. Infinia, Cashback, Coral',
+                          hintText: 'e.g. Infinia, Diners Black, Coral',
                         ),
                         validator: (v) =>
                             FolioValidators.requiredText(v, label: 'card name'),
@@ -328,7 +389,10 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                                   )
                                   .toList(),
                               onChanged: (v) {
-                                if (v != null) setState(() => _network = v);
+                                if (v != null) {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _network = v);
+                                }
                               },
                             ),
                           ),
@@ -450,6 +514,43 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                           v,
                           label: 'paid amount',
                         ),
+                      ),
+                      const SizedBox(height: 18),
+
+                      // Optional Offline UPI Bill-Pay VPA
+                      Text(
+                        'UPI QUICK-PAY VPA (OPTIONAL)',
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                      const SizedBox(height: 6),
+                      if (canAutoTemplate) ...[
+                        TextFormField(
+                          controller: _mobileHelperCtrl,
+                          keyboardType: TextInputType.phone,
+                          maxLength: 10,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(10),
+                          ],
+                          decoration: const InputDecoration(
+                            labelText: 'Registered Mobile (optional helper)',
+                            hintText: '10 digits to pre-fill last-4 VPA',
+                            counterText: '',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      TextFormField(
+                        controller: _vpaCtrl,
+                        decoration: InputDecoration(
+                          labelText: 'Verified Bill-Pay UPI ID',
+                          hintText: 'e.g. CC.91XXXXXXXXXX1234@axisbank',
+                          helperText: UpiQuickPayService.issuerTemplateNote(
+                            _bankCtrl.text,
+                          ),
+                          helperMaxLines: 3,
+                        ),
+                        validator: UpiQuickPayService.validateVpa,
                       ),
                       const SizedBox(height: 8),
 

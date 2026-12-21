@@ -3,8 +3,8 @@ import 'package:drift/drift.dart';
 /// Credit cards table -- strictly stores last 4 digits only.
 /// Never stores full card numbers, CVVs, PINs, or expiry dates.
 ///
-/// `pdfPassword` (added in schema v2) is stored exclusively inside the
-/// SQLCipher AES-256 encrypted vault for optional one-tap statement unlocking.
+/// `pdfPassword` (schema v2), `billPayVpa`, and `preferredUpiPackage` (schema v3)
+/// live exclusively inside the SQLCipher AES-256 encrypted vault.
 @DataClassName('CreditCardEntry')
 class CreditCards extends Table {
   @override
@@ -27,6 +27,8 @@ class CreditCards extends Table {
       text().withDefault(const Constant('midnight_cyber'))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   TextColumn get pdfPassword => text().nullable()();
+  TextColumn get billPayVpa => text().nullable()();
+  TextColumn get preferredUpiPackage => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -124,4 +126,29 @@ class StatementTransactions extends Table {
   TextColumn get category => text().withDefault(const Constant('Other'))();
   BoolColumn get isFlaggedFee => boolean().withDefault(const Constant(false))();
   TextColumn get flagReason => text().withDefault(const Constant(''))();
+}
+
+/// Optional encrypted chat history for the BYOK Gemini AI assistant (schema v3).
+@DataClassName('AiMessageEntry')
+class AiMessages extends Table {
+  @override
+  String get tableName => 'ai_messages';
+
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get role => text()(); // 'user' or 'model'
+  TextColumn get content => text()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// Incremental checkpoint for on-device SMS sync (schema v3).
+/// Stores ONLY `(lastSmsDateMs, lastSmsId)` -- NEVER raw SMS message bodies.
+@DataClassName('SmsSyncCheckpointEntry')
+class SmsSyncCheckpoints extends Table {
+  @override
+  String get tableName => 'sms_sync_checkpoints';
+
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get lastSmsDateMs => integer().withDefault(const Constant(0))();
+  IntColumn get lastSmsId => integer().withDefault(const Constant(0))();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 }

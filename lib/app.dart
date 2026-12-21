@@ -111,6 +111,9 @@ class _FolioAppState extends ConsumerState<FolioApp>
         _initialLockChecked = true;
       });
       _maybeOpenPendingPdf();
+      Future.microtask(
+        () => ref.read(pendingSmsUpdatesProvider.notifier).scanInbox(),
+      );
     }
   }
 
@@ -165,6 +168,9 @@ class _FolioAppState extends ConsumerState<FolioApp>
           _authError = null;
         });
         _maybeOpenPendingPdf();
+        Future.microtask(
+          () => ref.read(pendingSmsUpdatesProvider.notifier).scanInbox(),
+        );
       case AuthAttemptStatus.failed:
         setState(() {
           _isLocked = true;

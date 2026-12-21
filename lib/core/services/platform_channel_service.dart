@@ -20,28 +20,105 @@ class IncomingPdfPayload {
   }
 }
 
+/// Raw NFC read envelope strictly containing non-sensitive summary fields.
+/// Full PAN and expiry date are zeroed inside native code before crossing.
+class RawNfcCardRead {
+  const RawNfcCardRead({
+    required this.last4,
+    required this.network,
+    this.bin,
+  });
+
+  final String last4;
+  final String network;
+  final String? bin;
+}
+
+class UpiAppInfo {
+  const UpiAppInfo({
+    required this.packageName,
+    required this.appName,
+  });
+
+  final String packageName;
+  final String appName;
+}
+
+class RawSmsEnvelope {
+  const RawSmsEnvelope({
+    required this.id,
+    required this.sender,
+    required this.body,
+    required this.dateMs,
+  });
+
+  final int id;
+  final String sender;
+  final String body;
+  final int dateMs;
+}
+
 /// Bridges Flutter to native Android security, Share-to-Folio PDF intents,
-/// and Storage Access Framework APIs without network or storage permissions.
+/// NFC EMV IsoDep reader, scoped UPI Quick-Pay, optional SMS inbox reader,
+/// and Storage Access Framework APIs.
 class PlatformChannelService {
   static const MethodChannel _channel =
       MethodChannel('com.folio.finance/platform');
 
-  /// Registers a callback fired when Android delivers a warm-start PDF intent.
-  void setPdfSharedHandler(VoidCallback? handler) {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  VoidCallback? _onPdfShared;
+  void Function(RawNfcCardRead read)? _onNfcCardRead;
+  void Function(String message)? _onNfcError;
+  bool _handlerRegistered = false;
+
+  void _ensureHandler() {
+    if (_handlerRegistered ||
+        kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android) {
+      return;
+    }
+    _handlerRegistered = true;
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onPdfShared') {
-        handler?.call();
+      switch (call.method) {
+        case 'onPdfShared':
+          _onPdfShared?.call();
+        case 'onNfcCardRead':
+          final map = call.arguments;
+          if (map is Map) {
+            final last4 = (map['last4'] as String?) ?? '';
+            final network = (map['network'] as String?) ?? 'Other';
+            final bin = map['bin'] as String?;
+            if (last4.length == 4) {
+              _onNfcCardRead?.call(
+                RawNfcCardRead(last4: last4, network: network, bin: bin),
+              );
+            }
+          }
+        case 'onNfcError':
+          final msg = call.arguments as String? ?? 'NFC read error';
+          _onNfcError?.call(msg);
       }
       return null;
     });
   }
 
-  /// Atomically consumes a buffered PDF shared via `ACTION_SEND` / `ACTION_VIEW`.
+  void setPdfSharedHandler(VoidCallback? handler) {
+    _onPdfShared = handler;
+    _ensureHandler();
+  }
+
+  void setNfcHandlers({
+    void Function(RawNfcCardRead read)? onCardRead,
+    void Function(String message)? onError,
+  }) {
+    _onNfcCardRead = onCardRead;
+    _onNfcError = onError;
+    _ensureHandler();
+  }
+
+  // --- PDF Share / SAF ---
+
   Future<IncomingPdfPayload?> consumePendingPdf() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return null;
-    }
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
     try {
       final raw = await _channel.invokeMapMethod<String, dynamic>(
         'consumePendingPdf',
@@ -54,8 +131,6 @@ class PlatformChannelService {
     }
   }
 
-  /// Opens Android SAF (`ACTION_OPEN_DOCUMENT`, `application/pdf`) and reads
-  /// the selected statement directly into memory with zero temp files.
   Future<IncomingPdfPayload?> openPdfFile() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       throw UnsupportedError(
@@ -77,15 +152,12 @@ class PlatformChannelService {
     );
   }
 
-  /// Returns whether screenshots & recent-app previews are currently allowed.
-  /// Defaults to `false` (FLAG_SECURE enabled).
+  // --- Screen Protection ---
+
   Future<bool> getAllowScreenshots() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return false;
-    }
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {
-      final result = await _channel.invokeMethod<bool>('getAllowScreenshots');
-      return result ?? false;
+      return await _channel.invokeMethod<bool>('getAllowScreenshots') ?? false;
     } on PlatformException {
       return false;
     } on MissingPluginException {
@@ -93,18 +165,14 @@ class PlatformChannelService {
     }
   }
 
-  /// Toggles Android `FLAG_SECURE` dynamically and persists the preference
-  /// natively so it applies immediately on the next app launch.
   Future<bool> setAllowScreenshots(bool allow) async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return allow;
-    }
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return allow;
     try {
-      final result = await _channel.invokeMethod<bool>(
-        'setAllowScreenshots',
-        {'allow': allow},
-      );
-      return result ?? allow;
+      return await _channel.invokeMethod<bool>(
+            'setAllowScreenshots',
+            {'allow': allow},
+          ) ??
+          allow;
     } on PlatformException {
       return false;
     } on MissingPluginException {
@@ -112,8 +180,8 @@ class PlatformChannelService {
     }
   }
 
-  /// Opens Android's Storage Access Framework (`ACTION_CREATE_DOCUMENT`) to
-  /// write an encrypted backup file. Returns `true` if saved, `false` if cancelled.
+  // --- Backup SAF ---
+
   Future<bool> saveBackupFile({
     required String suggestedName,
     required String content,
@@ -123,15 +191,13 @@ class PlatformChannelService {
         'Backup file picker requires Android Storage Access Framework.',
       );
     }
-    final result = await _channel.invokeMethod<bool>(
-      'saveBackupFile',
-      {'suggestedName': suggestedName, 'content': content},
-    );
-    return result ?? false;
+    return await _channel.invokeMethod<bool>(
+          'saveBackupFile',
+          {'suggestedName': suggestedName, 'content': content},
+        ) ??
+        false;
   }
 
-  /// Opens Android's Storage Access Framework (`ACTION_OPEN_DOCUMENT`) to
-  /// pick an encrypted backup file. Returns `null` if the user cancelled.
   Future<String?> openBackupFile() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       throw UnsupportedError(
@@ -139,5 +205,164 @@ class PlatformChannelService {
       );
     }
     return _channel.invokeMethod<String>('openBackupFile');
+  }
+
+  // --- Offline NFC Tap-to-Add ---
+
+  Future<String> getNfcStatus() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return 'unavailable';
+    }
+    try {
+      return await _channel.invokeMethod<String>('getNfcStatus') ??
+          'unavailable';
+    } on PlatformException {
+      return 'unavailable';
+    } on MissingPluginException {
+      return 'unavailable';
+    }
+  }
+
+  Future<bool> openNfcSettings() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('openNfcSettings') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> startNfcScan() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('startNfcScan') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> stopNfcScan() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await _channel.invokeMethod<bool>('stopNfcScan');
+    } catch (_) {}
+  }
+
+  // --- Offline UPI Quick-Pay ---
+
+  Future<List<UpiAppInfo>> getInstalledUpiApps() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return const [];
+    }
+    try {
+      final raw = await _channel.invokeListMethod<dynamic>('getInstalledUpiApps');
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map>()
+          .map(
+            (m) => UpiAppInfo(
+              packageName: (m['packageName'] as String?) ?? '',
+              appName: (m['appName'] as String?) ?? 'UPI App',
+            ),
+          )
+          .where((a) => a.packageName.isNotEmpty)
+          .toList();
+    } on PlatformException {
+      return const [];
+    } on MissingPluginException {
+      return const [];
+    }
+  }
+
+  Future<bool> launchUpiIntent({
+    required String uri,
+    String? packageName,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'launchUpiIntent',
+            {'uri': uri, 'packageName': packageName},
+          ) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> launchUpiAppOnly({String? packageName}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'launchUpiAppOnly',
+            {'packageName': packageName},
+          ) ??
+          false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  // --- Optional On-Device SMS Sync ---
+
+  Future<bool> hasSmsPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('hasSmsPermission') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<bool> requestSmsPermission() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('requestSmsPermission') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<List<RawSmsEnvelope>> readInboxSmsSince({
+    required int lastDateMs,
+    required int lastId,
+  }) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return const [];
+    }
+    try {
+      final raw = await _channel.invokeListMethod<dynamic>(
+        'readInboxSmsSince',
+        {'lastDateMs': lastDateMs, 'lastId': lastId},
+      );
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map>()
+          .map(
+            (m) => RawSmsEnvelope(
+              id: (m['id'] as num?)?.toInt() ?? 0,
+              sender: (m['sender'] as String?) ?? '',
+              body: (m['body'] as String?) ?? '',
+              dateMs: (m['dateMs'] as num?)?.toInt() ?? 0,
+            ),
+          )
+          .toList();
+    } on PlatformException {
+      return const [];
+    } on MissingPluginException {
+      return const [];
+    }
   }
 }

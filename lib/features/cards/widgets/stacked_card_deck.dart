@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
@@ -11,6 +12,11 @@ import '../skins/tilt_card_wrapper.dart';
 
 /// Interactive stacked wallet deck showing the active hero credit card with
 /// 3D gyroscope tilt and up to 3 remaining cards fanned/peeking neatly below.
+///
+/// Gesture contract:
+/// - Vertical drags are NOT captured here so parent scroll views always scroll smoothly.
+/// - Horizontal drags cycle stacked cards cleanly.
+/// - Card taps use [HitTestBehavior.translucent] so scroll immediately wins.
 class StackedCardDeck extends StatelessWidget {
   const StackedCardDeck({
     super.key,
@@ -38,6 +44,7 @@ class StackedCardDeck extends StatelessWidget {
       ...cards.sublist(0, safeIdx),
     ];
     final peeking = others.take(3).toList();
+    final animDur = FolioMotion.durationOf(context, FolioMotion.weighted);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -54,29 +61,31 @@ class StackedCardDeck extends StatelessWidget {
               // Fanned peeking cards underneath (back to front)
               for (int i = peeking.length - 1; i >= 0; i--)
                 _buildPeekingCard(
+                  context: context,
                   card: peeking[i],
                   depth: i + 1,
                   peekStep: peekStep,
                   cardWidth: cardWidth,
                 ),
 
-              // Active hero card on top with 3D gyroscope tilt + Hero transition
+              // Active hero card on top: horizontal swipe only + translucent tap
               Positioned(
                 top: 0,
                 left: 0,
                 right: 0,
                 child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
                   onTap: () {
                     HapticFeedback.lightImpact();
                     onOpenDetail(activeCard);
                   },
-                  onVerticalDragEnd: (details) {
+                  onHorizontalDragEnd: (details) {
                     if (cards.length < 2) return;
-                    final vy = details.primaryVelocity ?? 0;
-                    if (vy < -220) {
+                    final vx = details.primaryVelocity ?? 0;
+                    if (vx < -260) {
                       HapticFeedback.selectionClick();
                       onSelectCard(cards[(safeIdx + 1) % cards.length].id);
-                    } else if (vy > 220) {
+                    } else if (vx > 260) {
                       HapticFeedback.selectionClick();
                       onSelectCard(
                         cards[(safeIdx - 1 + cards.length) % cards.length].id,
@@ -84,17 +93,16 @@ class StackedCardDeck extends StatelessWidget {
                     }
                   },
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 280),
-                    switchInCurve: Curves.easeOutCubic,
-                    transitionBuilder: (child, anim) => SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.08),
-                        end: Offset.zero,
-                      ).animate(anim),
+                    duration: animDur,
+                    switchInCurve: FolioMotion.curveOf(context, Curves.easeOutCubic),
+                    switchOutCurve: FolioMotion.curveOf(context, Curves.easeInCubic),
+                    transitionBuilder: (child, anim) => ScaleTransition(
+                      scale: Tween<double>(begin: 0.95, end: 1.0).animate(anim),
                       child: FadeTransition(opacity: anim, child: child),
                     ),
                     child: TiltCardWrapper(
                       key: ValueKey(activeCard.id),
+                      triggerShimmer: true,
                       builder: (context, tiltX, tiltY) {
                         final badge = _badgeFor(activeCard);
                         return Hero(
@@ -127,6 +135,7 @@ class StackedCardDeck extends StatelessWidget {
   }
 
   Widget _buildPeekingCard({
+    required BuildContext context,
     required CreditCardEntry card,
     required int depth,
     required double peekStep,
@@ -138,12 +147,13 @@ class StackedCardDeck extends StatelessWidget {
     final badge = _badgeFor(card);
 
     return AnimatedPositioned(
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
+      duration: FolioMotion.durationOf(context, FolioMotion.standard),
+      curve: FolioMotion.curveOf(context, FolioMotion.easeOut),
       top: topOffset,
       left: horizontalInset,
       right: horizontalInset,
       child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
         onTap: () {
           HapticFeedback.selectionClick();
           onSelectCard(card.id);

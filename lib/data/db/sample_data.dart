@@ -147,6 +147,25 @@ abstract final class SampleData {
           ),
         );
 
+    await db.into(db.creditCards).insert(
+          CreditCardsCompanion.insert(
+            bankName: 'HDFC',
+            cardName: 'Diners Club Black',
+            network: const Value('Diners Club'),
+            last4: '6420',
+            creditLimit: const Value(650000),
+            statementDay: dayOffset(-10),
+            dueDay: dayOffset(9),
+            totalDue: const Value(16400),
+            minDue: const Value(820),
+            paidAmount: const Value(0),
+            isPaidThisCycle: const Value(false),
+            skinId: const Value('arctic_silver'),
+            sortOrder: const Value(5),
+            createdAt: Value(now),
+          ),
+        );
+
     // Loans & EMIs
     final l1 = await db.into(db.loans).insert(
           LoansCompanion.insert(

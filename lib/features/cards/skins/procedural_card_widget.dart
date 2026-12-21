@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'card_skin.dart';
+import 'network_badge_widget.dart';
 import 'procedural_card_painter.dart';
 
 /// Standard ISO-7810 ID-1 credit-card aspect ratio (85.60 x 53.98 mm ~ 1.586).
 const double kCardAspectRatio = 1.586;
 
 /// Hardware-realistic procedural card widget -- zero bundled bank logos or PNGs.
+/// All decorative layers are wrapped in [IgnorePointer] so vertical scroll
+/// gestures pass cleanly to parent scroll containers.
 class ProceduralCardWidget extends StatelessWidget {
   const ProceduralCardWidget({
     super.key,
@@ -19,6 +22,7 @@ class ProceduralCardWidget extends StatelessWidget {
     this.badgeColor,
     this.footerRight,
     this.showChip = true,
+    this.isContactless = true,
     this.tiltX = 0.0,
     this.tiltY = 0.0,
     this.cornerRadius = 20.0,
@@ -34,6 +38,7 @@ class ProceduralCardWidget extends StatelessWidget {
   final Color? badgeColor;
   final Widget? footerRight;
   final bool showChip;
+  final bool isContactless;
   final double tiltX;
   final double tiltY;
   final double cornerRadius;
@@ -42,42 +47,44 @@ class ProceduralCardWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final skin = CardSkins.byId(skinId);
-    return AspectRatio(
-      aspectRatio: kCardAspectRatio,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(cornerRadius),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: compact ? 0.35 : 0.55),
-              blurRadius: compact ? 10 : 28,
-              offset: Offset(tiltX * -6, compact ? 4 : 14),
-              spreadRadius: compact ? -2 : -4,
-            ),
-            if (!compact)
+    return IgnorePointer(
+      child: AspectRatio(
+        aspectRatio: kCardAspectRatio,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(cornerRadius),
+            boxShadow: [
               BoxShadow(
-                color: skin.accentColor.withValues(alpha: 0.14),
-                blurRadius: 36,
-                offset: const Offset(0, 12),
-                spreadRadius: -10,
+                color: Colors.black.withValues(alpha: compact ? 0.35 : 0.55),
+                blurRadius: compact ? 10 : 28,
+                offset: Offset(tiltX * -6, compact ? 4 : 14),
+                spreadRadius: compact ? -2 : -4,
               ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(cornerRadius),
-          child: CustomPaint(
-            painter: ProceduralCardPainter(
-              skin: skin,
-              tiltX: tiltX,
-              tiltY: tiltY,
-              cornerRadius: cornerRadius,
-              isCompact: compact,
-            ),
-            child: Padding(
-              padding: compact
-                  ? const EdgeInsets.symmetric(horizontal: 7, vertical: 6)
-                  : const EdgeInsets.all(18),
-              child: compact ? _buildCompact(skin) : _buildFull(skin),
+              if (!compact)
+                BoxShadow(
+                  color: skin.accentColor.withValues(alpha: 0.14),
+                  blurRadius: 36,
+                  offset: const Offset(0, 12),
+                  spreadRadius: -10,
+                ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(cornerRadius),
+            child: CustomPaint(
+              painter: ProceduralCardPainter(
+                skin: skin,
+                tiltX: tiltX,
+                tiltY: tiltY,
+                cornerRadius: cornerRadius,
+                isCompact: compact,
+              ),
+              child: Padding(
+                padding: compact
+                    ? const EdgeInsets.symmetric(horizontal: 7, vertical: 6)
+                    : const EdgeInsets.all(18),
+                child: compact ? _buildCompact(skin) : _buildFull(skin),
+              ),
             ),
           ),
         ),
@@ -128,13 +135,10 @@ class ProceduralCardWidget extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            Container(
-              width: 8,
-              height: 5.5,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(1.5),
-                gradient: LinearGradient(colors: skin.chipColors),
-              ),
+            NetworkBadgeWidget(
+              network: network,
+              skin: skin,
+              compact: true,
             ),
           ],
         ),
@@ -219,7 +223,7 @@ class ProceduralCardWidget extends StatelessWidget {
 
         const Spacer(),
 
-        // Middle hardware row: EMV chip + contactless waves
+        // Middle hardware row: crisp beveled EMV chip + optional contactless waves
         if (showChip)
           Row(
             children: [
@@ -227,19 +231,21 @@ class ProceduralCardWidget extends StatelessWidget {
                 size: const Size(38, 28),
                 painter: EmvChipPainter(colors: skin.chipColors),
               ),
-              const SizedBox(width: 10),
-              CustomPaint(
-                size: const Size(18, 18),
-                painter: ContactlessIconPainter(
-                  color: skin.subtleTextColor.withValues(alpha: 0.85),
+              if (isContactless) ...[
+                const SizedBox(width: 10),
+                CustomPaint(
+                  size: const Size(18, 18),
+                  painter: ContactlessIconPainter(
+                    color: skin.subtleTextColor.withValues(alpha: 0.85),
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
 
         const Spacer(),
 
-        // Bottom row: Masked last-4 digits + minimalist network badge
+        // Bottom row: Masked last-4 digits + minimalist vector network emblem
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -265,125 +271,10 @@ class ProceduralCardWidget extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            footerRight ?? _MinimalNetworkBadge(network: network, skin: skin),
+            footerRight ?? NetworkBadgeWidget(network: network, skin: skin),
           ],
         ),
       ],
-    );
-  }
-}
-
-/// Minimalist geometric network badge -- no third-party raster logos.
-class _MinimalNetworkBadge extends StatelessWidget {
-  const _MinimalNetworkBadge({required this.network, required this.skin});
-
-  final String network;
-  final CardSkin skin;
-
-  @override
-  Widget build(BuildContext context) {
-    final norm = network.toLowerCase();
-    if (norm == 'mastercard') {
-      return SizedBox(
-        width: 38,
-        height: 24,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Positioned(
-              left: 2,
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFFEB001B).withValues(alpha: 0.85),
-                ),
-              ),
-            ),
-            Positioned(
-              right: 2,
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: const Color(0xFFF79E1B).withValues(alpha: 0.85),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (norm == 'amex') {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(
-            color: skin.textColor.withValues(alpha: 0.65),
-            width: 1.2,
-          ),
-        ),
-        child: Text(
-          'AMEX',
-          style: TextStyle(
-            color: skin.textColor,
-            fontSize: 10.5,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1.4,
-          ),
-        ),
-      );
-    }
-
-    if (norm == 'rupay') {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'RuPay',
-            style: TextStyle(
-              color: skin.textColor,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              fontStyle: FontStyle.italic,
-              letterSpacing: 0.4,
-            ),
-          ),
-          const SizedBox(width: 2),
-          Icon(
-            Icons.double_arrow_rounded,
-            size: 15,
-            color: skin.accentColor,
-          ),
-        ],
-      );
-    }
-
-    if (norm == 'visa') {
-      return Text(
-        'VISA',
-        style: TextStyle(
-          color: skin.textColor,
-          fontSize: 17,
-          fontWeight: FontWeight.w900,
-          fontStyle: FontStyle.italic,
-          letterSpacing: 1.8,
-        ),
-      );
-    }
-
-    return Text(
-      network.toUpperCase(),
-      style: TextStyle(
-        color: skin.textColor.withValues(alpha: 0.9),
-        fontSize: 11.5,
-        fontWeight: FontWeight.w800,
-        letterSpacing: 1.4,
-      ),
     );
   }
 }

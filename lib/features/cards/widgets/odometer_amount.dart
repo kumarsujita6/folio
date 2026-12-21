@@ -17,9 +17,10 @@ class OdometerAmount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final disabled = MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(end: amount),
-      duration: duration,
+      duration: disabled ? Duration.zero : duration,
       curve: Curves.easeOutExpo,
       builder: (context, value, _) {
         return Text(
