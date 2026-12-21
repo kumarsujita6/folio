@@ -1,25 +1,30 @@
 import 'card_matcher.dart';
 import 'fee_anomaly_detector.dart';
 import 'header_extractor.dart';
+import 'pdf_text_normalizer.dart';
 import 'statement_models.dart';
 import 'statement_text_utils.dart';
 import 'transaction_categorizer.dart';
 import 'transaction_extractor.dart';
 
-/// Top-level offline statement parser orchestrating header extraction,
-/// transaction parsing, keyword categorization, fee/anomaly detection, and
-/// auto-matching against the user's saved credit cards.
+/// Top-level offline statement parser orchestrating `C`-rupee normalization,
+/// header extraction, scoped transaction parsing, keyword categorization,
+/// fee/anomaly detection, auto-matching, and RAM-only diagnostic preview.
 abstract final class StatementParser {
   static ParsedStatementResult parse({
     required String extractedText,
     List<CardMatchCandidate> candidates = const [],
     int? preferredCardId,
+    String extractionMode = 'lines',
+    int pageCount = 0,
+    bool includeDiagnosticPreview = false,
   }) {
-    final header = StatementHeaderExtractor.extract(extractedText);
+    final normalized = PdfTextNormalizer.normalize(extractedText);
+    final header = StatementHeaderExtractor.extract(normalized);
     final fallbackYear = header.statementDate?.year ?? header.dueDate?.year;
 
     final rawTxs = StatementTransactionExtractor.extract(
-      extractedText,
+      normalized,
       fallbackYear: fallbackYear,
     );
 
@@ -51,10 +56,16 @@ abstract final class StatementParser {
             reason: 'Selected card',
           )
         : CardAutoMatcher.match(
-            text: extractedText,
+            text: normalized,
             header: header,
             candidates: candidates,
           );
+
+    final preview = includeDiagnosticPreview
+        ? (normalized.length > 3000
+            ? normalized.substring(0, 3000)
+            : normalized)
+        : null;
 
     return ParsedStatementResult(
       header: header,
@@ -64,6 +75,10 @@ abstract final class StatementParser {
       totalCredits: totalCredits,
       totalFees: totalFees,
       matchedCard: matchedCard,
+      extractionMode: extractionMode,
+      pageCount: pageCount,
+      charCount: normalized.length,
+      diagnosticPreview: preview,
     );
   }
 }

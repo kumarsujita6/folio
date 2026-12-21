@@ -3,12 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/services/backup_crypto_service.dart';
+import '../../../core/services/platform_channel_service.dart';
 import '../../../core/services/settings_service.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/utils/due_date_utils.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/providers/folio_providers.dart';
 import '../../sms/widgets/sms_review_sheet.dart';
+import '../../statements/statement_import_coordinator.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -75,7 +78,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'No ads \u00B7 No analytics \u00B7 No background traffic \u00B7 AES-256 SQLCipher + Android Keystore \u00B7 Last 4 digits only. INTERNET is used strictly for opt-in BYOK Gemini AI requests.',
+                    'No ads \u00B7 No analytics \u00B7 No background traffic \u00B7 AES-256 SQLCipher + Android Keystore \u00B7 Last 4 digits only. Network access is strictly gated behind opt-in BYOK Gemini AI (generativelanguage.googleapis.com) and opt-in IMAP TLS Sync (port 993).',
                     style: TextStyle(
                       color: FolioColors.emerald,
                       fontSize: 12,
@@ -235,7 +238,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   secondary: const Icon(Icons.sms_outlined),
                   title: const Text('Enable On-Device SMS Sync'),
                   subtitle: const Text(
-                    'Parses bank bill/EMI/balance alerts locally. Zero raw SMS stored.',
+                    'Parses bank bill/spend/EMI/balance alerts locally. Zero raw SMS stored.',
                   ),
                   value: settings.smsSyncEnabled,
                   onChanged: (enable) => _toggleSmsSync(context, enable),
@@ -250,6 +253,71 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => _scanSmsNow(context),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 18),
+
+            const _SectionHeader('EMAIL STATEMENT SYNC (IMAP, OPTIONAL)'),
+            _SettingsCard(
+              children: [
+                SwitchListTile.adaptive(
+                  secondary: const Icon(Icons.mark_email_read_outlined),
+                  title: const Text('Enable IMAP Email Sync'),
+                  subtitle: const Text(
+                    'OFF by default. Direct TLS port 993 to your mail server \u2014 no third-party servers.',
+                  ),
+                  value: settings.imapEnabled,
+                  onChanged: (v) {
+                    HapticFeedback.lightImpact();
+                    ref.read(appSettingsProvider.notifier).setImapEnabled(v);
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.mail_lock_outlined),
+                  title: Text(
+                    settings.hasImapCredentials
+                        ? 'IMAP Account (${settings.imapEmailMasked ?? 'Saved'})'
+                        : 'Configure Email & App Password',
+                  ),
+                  subtitle: const Text(
+                    'Use a 16-char Google App Password (stored in Android Keystore)',
+                  ),
+                  trailing: settings.hasImapCredentials
+                      ? IconButton(
+                          tooltip: 'Delete IMAP credentials',
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: FolioColors.crimson,
+                          ),
+                          onPressed: () async {
+                            HapticFeedback.heavyImpact();
+                            await ref
+                                .read(appSettingsProvider.notifier)
+                                .deleteImapCredentials();
+                            if (context.mounted) {
+                              _showSnack('IMAP credentials removed from Keystore.');
+                            }
+                          },
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _editImapCredentials(context, settings.imapHost),
+                ),
+                if (settings.imapEnabled && settings.hasImapCredentials) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    enabled: !_busy,
+                    leading: const Icon(Icons.sync_rounded),
+                    title: const Text('Sync Emails & Statements Now'),
+                    subtitle: Text(
+                      settings.imapLastSyncAt != null
+                          ? 'Last sync: ${DueDateUtils.formatFull(settings.imapLastSyncAt!)}'
+                          : 'Checks recent bank alerts & PDF attachments in RAM',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _syncImapNow(context),
                   ),
                 ],
               ],
@@ -343,7 +411,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
             Center(
               child: Text(
-                'Folio v0.3.0 \u00B7 MIT Open Source',
+                'Folio v0.4.0 \u00B7 MIT Open Source',
                 style: TextStyle(
                   color: context.folioTextMuted,
                   fontSize: 12,
@@ -479,6 +547,159 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await ref.read(appSettingsProvider.notifier).setSmsSyncEnabled(true);
     HapticFeedback.mediumImpact();
     if (context.mounted) await _scanSmsNow(context);
+  }
+
+  Future<void> _editImapCredentials(
+    BuildContext context,
+    String currentHost,
+  ) async {
+    final hostCtrl = TextEditingController(text: currentHost);
+    final emailCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('IMAP Email Sync Setup'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'For Gmail: enable 2-Step Verification -> create a 16-character App Password. '
+                'No OAuth or third-party servers. Stored strictly inside Android Keystore.',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: hostCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'IMAP Host (TLS port 993)',
+                  hintText: SettingsService.defaultImapHost,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Email Address',
+                  hintText: 'you@gmail.com',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: passCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: '16-Char App Password',
+                  hintText: 'xxxx xxxx xxxx xxxx',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Save to Keystore'),
+          ),
+        ],
+      ),
+    );
+
+    if (saved == true &&
+        emailCtrl.text.trim().isNotEmpty &&
+        passCtrl.text.trim().isNotEmpty) {
+      await ref.read(appSettingsProvider.notifier).setImapHost(hostCtrl.text);
+      await ref.read(appSettingsProvider.notifier).setImapCredentials(
+            email: emailCtrl.text.trim(),
+            appPassword: passCtrl.text.trim(),
+          );
+      HapticFeedback.mediumImpact();
+      if (mounted) _showSnack('IMAP credentials saved inside Android Keystore.');
+    }
+    hostCtrl.dispose();
+    emailCtrl.dispose();
+    passCtrl.dispose();
+  }
+
+  Future<void> _syncImapNow(BuildContext context) async {
+    final settingsService = ref.read(settingsServiceProvider);
+    final settings = ref.read(appSettingsProvider);
+    final email = await settingsService.readImapEmail();
+    final pass = await settingsService.readImapAppPassword();
+    if (email == null || pass == null) {
+      if (mounted) _showSnack('Configure IMAP email and App Password first.');
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      final lastUid = await settingsService.readImapLastUid();
+      final batch = await ref.read(imapSyncServiceProvider).syncInbox(
+            imapEnabled: settings.imapEnabled,
+            host: settings.imapHost,
+            email: email,
+            appPassword: pass,
+            lastUid: lastUid,
+          );
+
+      if (batch.maxUid > lastUid) {
+        await settingsService.writeImapLastUid(batch.maxUid);
+      }
+      await ref.read(appSettingsProvider.notifier).recordImapSync(DateTime.now());
+
+      if (batch.alertUpdates.isNotEmpty) {
+        ref
+            .read(pendingSmsUpdatesProvider.notifier)
+            .queueExternalUpdates(batch.alertUpdates);
+      }
+
+      if (!context.mounted) {
+        for (final pdf in batch.pdfAttachments) {
+          pdf.clear();
+        }
+        return;
+      }
+
+      if (batch.pdfAttachments.isNotEmpty) {
+        for (final pdf in batch.pdfAttachments) {
+          if (!context.mounted) {
+            pdf.clear();
+            continue;
+          }
+          await StatementImportCoordinator.processPayload(
+            context,
+            ref,
+            payload: IncomingPdfPayload(
+              fileName: pdf.fileName,
+              bytes: pdf.bytes,
+            ),
+          );
+        }
+      }
+
+      if (batch.alertUpdates.isNotEmpty && context.mounted) {
+        await SmsReviewSheet.show(
+          context,
+          updates: ref.read(pendingSmsUpdatesProvider).updates,
+        );
+      } else if (batch.pdfAttachments.isEmpty && context.mounted) {
+        _showSnack(
+          'Scanned ${batch.scannedCount} email${batch.scannedCount == 1 ? '' : 's'}. No new bank alerts or statements found.',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) _showSnack('IMAP sync failed: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _scanSmsNow(BuildContext context) async {

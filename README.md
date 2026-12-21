@@ -1,56 +1,60 @@
-<div align="center">
+<p align="center">
+  <img src="assets/icon/folio_icon.png" width="96" alt="Folio icon" />
+</p>
 
-<img src="assets/icon/folio_icon.png" alt="Folio" width="96" />
+<h1 align="center">Folio</h1>
 
-# Folio
+<p align="center">
+  Local-first Android wallet for credit cards, live unbilled cycle tracking, loan EMIs, and bank balances &mdash; with zero ads and zero cloud sync.
+</p>
 
-Local-first Android wallet for tracking credit cards, loan EMIs, and bank balances — with zero ads, zero telemetry, and opt-in AI insights.
+<p align="center">
+  <a href="https://github.com/kumarsujita6/folio/releases/latest"><img src="https://img.shields.io/github/v/release/kumarsujita6/folio?label=Release" alt="Latest Release" /></a>
+  <a href="https://github.com/kumarsujita6/folio/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/kumarsujita6/folio/build.yml?branch=main&label=Build" alt="Build Status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/Platform-Android-3DDC84.svg" alt="Platform: Android" />
+</p>
 
-[![Latest Release](https://img.shields.io/github/v/release/kumarsujita6/folio?style=flat-square&label=release&color=D9B878)](https://github.com/kumarsujita6/folio/releases)
-[![Build Status](https://img.shields.io/github/actions/workflow/status/kumarsujita6/folio/build.yml?branch=main&style=flat-square&label=build)](https://github.com/kumarsujita6/folio/actions)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE)
-[![Platform: Android](https://img.shields.io/badge/platform-Android%207.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/kumarsujita6/folio/releases)
-
-</div>
+---
 
 ## Why Folio?
 
-Keeping track of credit card statement dates, loan EMIs, and liquid bank balances across multiple accounts shouldn't require handing financial data to ad-driven fintech apps. Folio keeps everything in an encrypted SQLCipher vault on your phone — with optional on-device SMS parsing, statement PDF analysis, offline UPI Quick-Pay, and opt-in bring-your-own-key Gemini AI brainstorming.
+Managing multiple credit cards, live unbilled spends, loan EMIs, and bank balances across spreadsheets or ad-heavy fintech apps means either losing track before month-end or handing your financial data to third-party servers. Folio keeps your entire cycle ledger inside an encrypted vault directly on your phone.
 
 ## Features
 
-- **Monthly Due Dashboard & Cash-Flow Check:** Track total remaining dues, payment progress, urgency badges, and whether your bank balances cover upcoming bills and EMIs.
-- **Unlimited Cards, Loans & Banks:** Supports Visa, Mastercard, RuPay, Diners Club, Amex, and Other cards with 10 procedural card themes and minimalist vector network emblems.
-- **NFC Tap-to-Add (Optional):** Tap a contactless card to auto-fill only its last 4 digits and network. Full card numbers and expiry dates are zeroed in memory immediately. Contactless support varies by issuer (especially RuPay, Amex, and Diners Club).
-- **Offline UPI Quick-Pay:** Launch installed UPI apps via Android's `upi://pay` intent (no `QUERY_ALL_PACKAGES`) with exact remaining due pre-filled for verified VPAs, or one-tap Copy ₹ + BBPS fallback. Always confirm the card issuer recipient name in your UPI app before entering your PIN.
-- **Smart Statement Engine:** Share password-protected bank statement PDFs directly from Gmail or import via Storage Access Framework. Decrypted on-device in a background isolate to extract dues, categories, fees, and duplicate charges without storing raw PDFs.
-- **Optional On-Device SMS Sync:** Opt-in inbox parsing for Indian bank bill, EMI, payment, and balance alerts with a review-before-apply sheet. Raw SMS text is never stored or sent anywhere.
-- **Opt-In BYOK Gemini AI Brainstormer:** Disabled by default. Bring your own Gemini API key (stored in Android Keystore) to analyze strictly anonymized summaries (`Card A`, `Loan 1`, category totals) with a full JSON preview before sending.
+- **Month-End Dashboard & Live Unbilled Tracker** &mdash; Switch between `TOTAL DUE`, `UNBILLED` (spends logged after each card's closed statement date with days until next bill), and `ALL` cards. Tracks total blocked credit limit, available limit, and color-coded utilization.
+- **Smart Statement PDF Engine (`C`-Rupee Glyph Fix)** &mdash; Share password-protected Indian credit card PDFs straight from Gmail or pick them via SAF. Reconstructs coordinate-sorted rows in a background isolate, normalizes legacy `C`-encoded Rupee glyphs (e.g., modern HDFC statements), reconciles debits against `PURCHASES/DEBIT`, flags hidden GST / EMI interest charges, tags `Insurance` and `EMI Installment` rows, and merges matching unbilled transactions without duplicates.
+- **Procedural Card Themes & Vector Emblems** &mdash; 10 built-in procedural card themes with issuer auto-matching and geometric emblems for `Visa`, `Mastercard`, `RuPay`, `Diners Club`, `Amex`, and `Other` &mdash; zero copyrighted bank logos.
+- **Offline NFC Tap-to-Add** &mdash; Optional contactless `IsoDep` read extracts only the last 4 digits, network, and an issuer skin suggestion while wiping raw APDU bytes in memory immediately (support varies by issuer).
+- **UPI Quick-Pay** &mdash; Uses Android `upi://pay` intents directly with installed UPI apps (no `QUERY_ALL_PACKAGES`), supports verified bill-pay VPAs and last-4 templates (Axis/ICICI), plus a Copy `₹` BBPS fallback and advisory confirmation on return.
+- **Optional On-Device SMS & Direct IMAP Sync** &mdash; Opt-in local parsers for Indian bank bill, spend, EMI, payment, and balance alerts with review-before-apply. IMAP connects directly over TLS port 993 to your mail server (e.g., `imap.gmail.com` with a 16-character Google App Password) with PDF attachments read in RAM only.
+- **Opt-In BYOK Gemini AI Assistant** &mdash; Disabled by default. Bring your own Google AI Studio API key to brainstorm cash-flow priority, payoff plans, or anonymized statement aggregates after previewing the exact scrubbed JSON.
 
 ## Privacy & Security
 
 | Guarantee | Implementation |
 | --- | --- |
-| Local-first vault | Local-first encrypted storage; `INTERNET` permission is used strictly for opt-in BYOK Gemini AI requests (zero telemetry, zero ads, zero background calls, anonymized payloads only) enforced via a single allowlisted gateway (`generativelanguage.googleapis.com`). |
-| Last-4 digits only | UI forms, NFC reader, and database constraints accept only the last 4 digits — never full card numbers, CVVs, PINs, or expiry dates. |
-| Encrypted local vault | SQLite database encrypted with AES-256 via SQLCipher, keyed by a random 256-bit secret stored in Android Keystore. |
-| Biometric & `FLAG_SECURE` | Locks on launch and after 30 seconds in the background; blocks screenshots and hides balances in Recent Apps unless toggled off in Settings. |
-| Minimal permissions | `READ_MEDIA_IMAGES` and `QUERY_ALL_PACKAGES` are strictly absent and blocked in CI; `allowBackup="false"` disables automatic cloud backups. |
-| Encrypted backups | Export and restore JSON backups encrypted client-side with AES-256-GCM and PBKDF2-HMAC-SHA256 using Android's Storage Access Framework. |
+| Local-First Vault | Encrypted Drift + SQLCipher AES-256 database with a random 256-bit key in Android Keystore. |
+| Strictly Gated Network | `INTERNET` permission is gated behind a single `NetworkPolicyGuard`: **only** opt-in BYOK Gemini AI (`generativelanguage.googleapis.com` over HTTPS) and opt-in IMAP Sync (user host, TLS port `993`). Zero telemetry, zero ads, zero background calls. |
+| Last 4 Digits Only | Never asks for, stores, or logs full 16-digit card numbers, CVVs, PINs, or expiry dates (NFC wipes APDU bytes in RAM immediately). |
+| Zero Raw PDF / SMS Retention | Statement PDFs, IMAP attachments, and SMS alert bodies are processed in memory and discarded immediately. Diagnostic text inspection is RAM-only. |
+| Screen & Backup Protection | Biometric gate with 30-second auto-lock, `FLAG_SECURE` enabled by default, `android:allowBackup="false"`, and no `READ_MEDIA_IMAGES` or `QUERY_ALL_PACKAGES` permissions. |
+| Encrypted Offline Backups | Passphrase-encrypted AES-256-GCM JSON export/restore via Android Storage Access Framework. |
 
 ## Download
 
-Grab the latest signed APK from [GitHub Releases](https://github.com/kumarsujita6/folio/releases). Automated builds from `main` are uploaded to the [Actions](https://github.com/kumarsujita6/folio/actions) tab.
+Download the latest signed APK from **[GitHub Releases](https://github.com/kumarsujita6/folio/releases/latest)**.
 
 ## Building from Source
 
 ```bash
 flutter pub get
-dart run build_runner build --delete-conflicting-outputs
+dart run build_runner build
 flutter test
 flutter build apk --release
 ```
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Released under the [MIT License](LICENSE).

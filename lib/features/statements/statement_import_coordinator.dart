@@ -14,7 +14,8 @@ import 'widgets/statement_review_sheet.dart';
 
 /// Orchestrates the entire zero-disk-write Smart Statement import pipeline:
 /// pick/receive PDF bytes -> try empty password -> try saved card password ->
-/// prompt password sheet if locked -> isolate parse -> review & save -> open overview.
+/// prompt password sheet if locked -> isolate coordinate-sorted extraction
+/// (with `layoutText` fallback) -> parse -> review & reconcile -> open overview.
 abstract final class StatementImportCoordinator {
   static final PdfUnlockService _pdfService = PdfUnlockService();
 
@@ -52,8 +53,8 @@ abstract final class StatementImportCoordinator {
     );
   }
 
-  /// Processes an in-memory [IncomingPdfPayload] (from SAF or Share-to-Folio)
-  /// and wipes the byte buffer in a `finally` block right after parsing.
+  /// Processes an in-memory [IncomingPdfPayload] (from SAF, Share-to-Folio, or
+  /// IMAP attachment) and wipes the byte buffer in a `finally` block.
   static Future<void> processPayload(
     BuildContext context,
     WidgetRef ref, {
@@ -66,6 +67,9 @@ abstract final class StatementImportCoordinator {
     String? usedPassword;
     bool rememberPassword = false;
     String? extractedText;
+    String? fallbackLayoutText;
+    int pageCount = 0;
+    String extractionMode = 'lines';
 
     try {
       // 1. Try unlocking with no password first.
@@ -122,6 +126,9 @@ abstract final class StatementImportCoordinator {
 
       if (result is PdfUnlockSuccess) {
         extractedText = result.text;
+        fallbackLayoutText = result.fallbackLayoutText;
+        pageCount = result.pageCount;
+        extractionMode = result.extractionMode;
       }
     } finally {
       // Strict privacy rule: wipe raw PDF bytes from memory immediately.
@@ -129,7 +136,8 @@ abstract final class StatementImportCoordinator {
     }
 
     if (extractedText == null || !context.mounted) return;
-    if (extractedText.trim().isEmpty) {
+    if (extractedText.trim().isEmpty &&
+        (fallbackLayoutText == null || fallbackLayoutText.trim().isEmpty)) {
       messenger.showSnackBar(
         const SnackBar(
           content: Text(
@@ -151,11 +159,34 @@ abstract final class StatementImportCoordinator {
         )
         .toList();
 
-    final parsed = StatementParser.parse(
+    var parsed = StatementParser.parse(
       extractedText: extractedText,
       candidates: candidates,
       preferredCardId: preselectedCard?.id,
+      extractionMode: extractionMode,
+      pageCount: pageCount,
+      includeDiagnosticPreview: true,
     );
+
+    // Secondary layoutText fallback pass if coordinate-sorted pass missed dues or rows.
+    if ((parsed.header.totalDue == null || parsed.transactions.isEmpty) &&
+        fallbackLayoutText != null &&
+        fallbackLayoutText.trim().isNotEmpty) {
+      final alt = StatementParser.parse(
+        extractedText: fallbackLayoutText,
+        candidates: candidates,
+        preferredCardId: preselectedCard?.id,
+        extractionMode: 'layout',
+        pageCount: pageCount,
+        includeDiagnosticPreview: true,
+      );
+      final altBetter = (parsed.transactions.isEmpty && alt.transactions.isNotEmpty) ||
+          (parsed.header.totalDue == null && alt.header.totalDue != null) ||
+          (alt.transactions.length > parsed.transactions.length);
+      if (altBetter) {
+        parsed = alt;
+      }
+    }
 
     HapticFeedback.lightImpact();
 

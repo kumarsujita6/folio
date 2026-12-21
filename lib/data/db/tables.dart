@@ -3,8 +3,9 @@ import 'package:drift/drift.dart';
 /// Credit cards table -- strictly stores last 4 digits only.
 /// Never stores full card numbers, CVVs, PINs, or expiry dates.
 ///
-/// `pdfPassword` (schema v2), `billPayVpa`, and `preferredUpiPackage` (schema v3)
-/// live exclusively inside the SQLCipher AES-256 encrypted vault.
+/// `pdfPassword` (schema v2), `billPayVpa`, `preferredUpiPackage` (schema v3),
+/// and live `availableLimit` / `cashLimit` / `limitUpdatedAt` (schema v4) live
+/// exclusively inside the SQLCipher AES-256 encrypted vault.
 @DataClassName('CreditCardEntry')
 class CreditCards extends Table {
   @override
@@ -16,6 +17,9 @@ class CreditCards extends Table {
   TextColumn get network => text().withDefault(const Constant('Visa'))();
   TextColumn get last4 => text().withLength(min: 4, max: 4)();
   RealColumn get creditLimit => real().withDefault(const Constant(0))();
+  RealColumn get availableLimit => real().nullable()();
+  RealColumn get cashLimit => real().nullable()();
+  DateTimeColumn get limitUpdatedAt => dateTime().nullable()();
   IntColumn get statementDay => integer()();
   IntColumn get dueDay => integer()();
   RealColumn get totalDue => real().withDefault(const Constant(0))();
@@ -88,7 +92,8 @@ class PaymentHistory extends Table {
   TextColumn get note => text().withDefault(const Constant(''))();
 }
 
-/// Parsed credit card statement headers (schema v2). Raw PDFs are never stored.
+/// Parsed credit card statement headers (schema v2, extended summary fields v4).
+/// Raw PDFs are never stored.
 @DataClassName('StatementEntry')
 class Statements extends Table {
   @override
@@ -100,11 +105,20 @@ class Statements extends Table {
   TextColumn get billingMonth => text().withLength(min: 7, max: 7)(); // YYYY-MM
   DateTimeColumn get statementDate => dateTime()();
   DateTimeColumn get dueDate => dateTime()();
+  DateTimeColumn get billingPeriodStart => dateTime().nullable()();
+  DateTimeColumn get billingPeriodEnd => dateTime().nullable()();
   RealColumn get totalDue => real().withDefault(const Constant(0))();
   RealColumn get minDue => real().withDefault(const Constant(0))();
   RealColumn get totalSpend => real().withDefault(const Constant(0))();
   RealColumn get totalCredits => real().withDefault(const Constant(0))();
   RealColumn get totalFees => real().withDefault(const Constant(0))();
+  RealColumn get previousDues => real().nullable()();
+  RealColumn get paymentsCredits => real().nullable()();
+  RealColumn get purchasesDebit => real().nullable()();
+  RealColumn get financeCharges => real().nullable()();
+  RealColumn get availableCreditLimit => real().nullable()();
+  RealColumn get availableCashLimit => real().nullable()();
+  IntColumn get rewardPoints => integer().nullable()();
   DateTimeColumn get parsedAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -126,6 +140,34 @@ class StatementTransactions extends Table {
   TextColumn get category => text().withDefault(const Constant('Other'))();
   BoolColumn get isFlaggedFee => boolean().withDefault(const Constant(false))();
   TextColumn get flagReason => text().withDefault(const Constant(''))();
+}
+
+/// Unified credit card ledger supporting both Unbilled (`statementId == null`)
+/// and Billed (`statementId != null`) transactions across SMS, IMAP, PDF &
+/// manual quick-log entries (schema v4).
+@DataClassName('CardTransactionEntry')
+class CardTransactions extends Table {
+  @override
+  String get tableName => 'card_transactions';
+
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get cardId =>
+      integer().references(CreditCards, #id, onDelete: KeyAction.cascade)();
+  IntColumn get statementId => integer()
+      .nullable()
+      .references(Statements, #id, onDelete: KeyAction.setNull)();
+  DateTimeColumn get txDate => dateTime()();
+  TextColumn get merchant => text().withLength(min: 1, max: 200)();
+  RealColumn get amount => real()();
+  BoolColumn get isCredit => boolean().withDefault(const Constant(false))();
+  TextColumn get category => text().withDefault(const Constant('Other'))();
+  TextColumn get source =>
+      text().withDefault(const Constant('manual'))(); // 'sms' | 'imap' | 'pdf' | 'manual'
+  BoolColumn get isFlaggedFee => boolean().withDefault(const Constant(false))();
+  TextColumn get flagReason => text().withDefault(const Constant(''))();
+  BoolColumn get isEmiInstallment =>
+      boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
 /// Optional encrypted chat history for the BYOK Gemini AI assistant (schema v3).

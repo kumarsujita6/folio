@@ -213,6 +213,82 @@ class _StatementOverviewScreenState
                   ],
                 ),
               ),
+              // Extended summary fields (schema v4)
+              if (statement.previousDues != null ||
+                  statement.paymentsCredits != null ||
+                  statement.purchasesDebit != null ||
+                  statement.availableCreditLimit != null ||
+                  statement.rewardPoints != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: context.folioSurface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: context.folioBorder),
+                  ),
+                  child: Wrap(
+                    spacing: 18,
+                    runSpacing: 10,
+                    children: [
+                      if (statement.billingPeriodStart != null &&
+                          statement.billingPeriodEnd != null)
+                        _ExtendedStatItem(
+                          label: 'BILLING PERIOD',
+                          value:
+                              '${DueDateUtils.formatShort(statement.billingPeriodStart!)} \u2013 ${DueDateUtils.formatShort(statement.billingPeriodEnd!)}',
+                        ),
+                      if (statement.previousDues != null)
+                        _ExtendedStatItem(
+                          label: 'PREVIOUS DUES',
+                          value: CurrencyFormatter.formatInr(
+                            statement.previousDues!,
+                          ),
+                        ),
+                      if (statement.paymentsCredits != null)
+                        _ExtendedStatItem(
+                          label: 'PAYMENTS / CREDITS',
+                          value: CurrencyFormatter.formatInr(
+                            statement.paymentsCredits!,
+                          ),
+                        ),
+                      if (statement.purchasesDebit != null)
+                        _ExtendedStatItem(
+                          label: 'PURCHASES / DEBIT',
+                          value: CurrencyFormatter.formatInr(
+                            statement.purchasesDebit!,
+                          ),
+                        ),
+                      if (statement.financeCharges != null)
+                        _ExtendedStatItem(
+                          label: 'FINANCE CHARGES',
+                          value: CurrencyFormatter.formatInr(
+                            statement.financeCharges!,
+                          ),
+                        ),
+                      if (statement.availableCreditLimit != null)
+                        _ExtendedStatItem(
+                          label: 'AVL CREDIT LIMIT',
+                          value: CurrencyFormatter.formatInr(
+                            statement.availableCreditLimit!,
+                          ),
+                        ),
+                      if (statement.availableCashLimit != null)
+                        _ExtendedStatItem(
+                          label: 'AVL CASH LIMIT',
+                          value: CurrencyFormatter.formatInr(
+                            statement.availableCashLimit!,
+                          ),
+                        ),
+                      if (statement.rewardPoints != null)
+                        _ExtendedStatItem(
+                          label: 'REWARD POINTS',
+                          value: '${statement.rewardPoints}',
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
 
               // Prominent amber/red Fee & Alert Card
@@ -493,8 +569,10 @@ class _StatementOverviewScreenState
       StatementCategories.shopping => const Color(0xFF7C8CF8),
       StatementCategories.travelFuel => const Color(0xFF38BDF8),
       StatementCategories.billsUtilities => const Color(0xFF2DD4BF),
+      StatementCategories.insurance => const Color(0xFF60A5FA),
       StatementCategories.subscriptions => const Color(0xFFC084FC),
       StatementCategories.health => const Color(0xFF4ADE80),
+      StatementCategories.paymentsCredits => FolioColors.emerald,
       StatementCategories.transfers => const Color(0xFF94A3B8),
       StatementCategories.feesInterest => FolioColors.crimson,
       _ => FolioColors.champagneGold,
@@ -507,12 +585,49 @@ class _StatementOverviewScreenState
       StatementCategories.shopping => Icons.shopping_bag_outlined,
       StatementCategories.travelFuel => Icons.flight_takeoff_rounded,
       StatementCategories.billsUtilities => Icons.bolt_rounded,
+      StatementCategories.insurance => Icons.shield_outlined,
       StatementCategories.subscriptions => Icons.autorenew_rounded,
       StatementCategories.health => Icons.favorite_border_rounded,
+      StatementCategories.paymentsCredits => Icons.check_circle_outline_rounded,
       StatementCategories.transfers => Icons.swap_horiz_rounded,
       StatementCategories.feesInterest => Icons.warning_amber_rounded,
       _ => Icons.receipt_outlined,
     };
+  }
+}
+
+class _ExtendedStatItem extends StatelessWidget {
+  const _ExtendedStatItem({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: context.folioTextMuted,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.7,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            color: context.folioTextPrimary,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -818,6 +933,28 @@ class _TransactionRow extends StatelessWidget {
                       '${DueDateUtils.formatShort(tx.txDate)} \u00B7 ${tx.category}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (StatementTextUtils.isEmiInstallmentMerchant(tx.merchant)) ...[
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.folioElevated,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: context.folioBorder),
+                        ),
+                        child: Text(
+                          'EMI Installment',
+                          style: TextStyle(
+                            color: context.folioTextSecondary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (tx.isFlaggedFee && tx.flagReason.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Container(

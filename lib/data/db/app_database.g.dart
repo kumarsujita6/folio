@@ -89,6 +89,40 @@ class $CreditCardsTable extends CreditCards
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _availableLimitMeta = const VerificationMeta(
+    'availableLimit',
+  );
+  @override
+  late final GeneratedColumn<double> availableLimit = GeneratedColumn<double>(
+    'available_limit',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cashLimitMeta = const VerificationMeta(
+    'cashLimit',
+  );
+  @override
+  late final GeneratedColumn<double> cashLimit = GeneratedColumn<double>(
+    'cash_limit',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _limitUpdatedAtMeta = const VerificationMeta(
+    'limitUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> limitUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'limit_updated_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _statementDayMeta = const VerificationMeta(
     'statementDay',
   );
@@ -233,6 +267,9 @@ class $CreditCardsTable extends CreditCards
     network,
     last4,
     creditLimit,
+    availableLimit,
+    cashLimit,
+    limitUpdatedAt,
     statementDay,
     dueDay,
     totalDue,
@@ -297,6 +334,30 @@ class $CreditCardsTable extends CreditCards
         creditLimit.isAcceptableOrUnknown(
           data['credit_limit']!,
           _creditLimitMeta,
+        ),
+      );
+    }
+    if (data.containsKey('available_limit')) {
+      context.handle(
+        _availableLimitMeta,
+        availableLimit.isAcceptableOrUnknown(
+          data['available_limit']!,
+          _availableLimitMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cash_limit')) {
+      context.handle(
+        _cashLimitMeta,
+        cashLimit.isAcceptableOrUnknown(data['cash_limit']!, _cashLimitMeta),
+      );
+    }
+    if (data.containsKey('limit_updated_at')) {
+      context.handle(
+        _limitUpdatedAtMeta,
+        limitUpdatedAt.isAcceptableOrUnknown(
+          data['limit_updated_at']!,
+          _limitUpdatedAtMeta,
         ),
       );
     }
@@ -424,6 +485,18 @@ class $CreditCardsTable extends CreditCards
         DriftSqlType.double,
         data['${effectivePrefix}credit_limit'],
       )!,
+      availableLimit: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}available_limit'],
+      ),
+      cashLimit: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}cash_limit'],
+      ),
+      limitUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}limit_updated_at'],
+      ),
       statementDay: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}statement_day'],
@@ -488,6 +561,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
   final String network;
   final String last4;
   final double creditLimit;
+  final double? availableLimit;
+  final double? cashLimit;
+  final DateTime? limitUpdatedAt;
   final int statementDay;
   final int dueDay;
   final double totalDue;
@@ -507,6 +583,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     required this.network,
     required this.last4,
     required this.creditLimit,
+    this.availableLimit,
+    this.cashLimit,
+    this.limitUpdatedAt,
     required this.statementDay,
     required this.dueDay,
     required this.totalDue,
@@ -529,6 +608,15 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     map['network'] = Variable<String>(network);
     map['last4'] = Variable<String>(last4);
     map['credit_limit'] = Variable<double>(creditLimit);
+    if (!nullToAbsent || availableLimit != null) {
+      map['available_limit'] = Variable<double>(availableLimit);
+    }
+    if (!nullToAbsent || cashLimit != null) {
+      map['cash_limit'] = Variable<double>(cashLimit);
+    }
+    if (!nullToAbsent || limitUpdatedAt != null) {
+      map['limit_updated_at'] = Variable<DateTime>(limitUpdatedAt);
+    }
     map['statement_day'] = Variable<int>(statementDay);
     map['due_day'] = Variable<int>(dueDay);
     map['total_due'] = Variable<double>(totalDue);
@@ -558,6 +646,15 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       network: Value(network),
       last4: Value(last4),
       creditLimit: Value(creditLimit),
+      availableLimit: availableLimit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(availableLimit),
+      cashLimit: cashLimit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cashLimit),
+      limitUpdatedAt: limitUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(limitUpdatedAt),
       statementDay: Value(statementDay),
       dueDay: Value(dueDay),
       totalDue: Value(totalDue),
@@ -591,6 +688,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       network: serializer.fromJson<String>(json['network']),
       last4: serializer.fromJson<String>(json['last4']),
       creditLimit: serializer.fromJson<double>(json['creditLimit']),
+      availableLimit: serializer.fromJson<double?>(json['availableLimit']),
+      cashLimit: serializer.fromJson<double?>(json['cashLimit']),
+      limitUpdatedAt: serializer.fromJson<DateTime?>(json['limitUpdatedAt']),
       statementDay: serializer.fromJson<int>(json['statementDay']),
       dueDay: serializer.fromJson<int>(json['dueDay']),
       totalDue: serializer.fromJson<double>(json['totalDue']),
@@ -617,6 +717,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       'network': serializer.toJson<String>(network),
       'last4': serializer.toJson<String>(last4),
       'creditLimit': serializer.toJson<double>(creditLimit),
+      'availableLimit': serializer.toJson<double?>(availableLimit),
+      'cashLimit': serializer.toJson<double?>(cashLimit),
+      'limitUpdatedAt': serializer.toJson<DateTime?>(limitUpdatedAt),
       'statementDay': serializer.toJson<int>(statementDay),
       'dueDay': serializer.toJson<int>(dueDay),
       'totalDue': serializer.toJson<double>(totalDue),
@@ -639,6 +742,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     String? network,
     String? last4,
     double? creditLimit,
+    Value<double?> availableLimit = const Value.absent(),
+    Value<double?> cashLimit = const Value.absent(),
+    Value<DateTime?> limitUpdatedAt = const Value.absent(),
     int? statementDay,
     int? dueDay,
     double? totalDue,
@@ -658,6 +764,13 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     network: network ?? this.network,
     last4: last4 ?? this.last4,
     creditLimit: creditLimit ?? this.creditLimit,
+    availableLimit: availableLimit.present
+        ? availableLimit.value
+        : this.availableLimit,
+    cashLimit: cashLimit.present ? cashLimit.value : this.cashLimit,
+    limitUpdatedAt: limitUpdatedAt.present
+        ? limitUpdatedAt.value
+        : this.limitUpdatedAt,
     statementDay: statementDay ?? this.statementDay,
     dueDay: dueDay ?? this.dueDay,
     totalDue: totalDue ?? this.totalDue,
@@ -683,6 +796,13 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       creditLimit: data.creditLimit.present
           ? data.creditLimit.value
           : this.creditLimit,
+      availableLimit: data.availableLimit.present
+          ? data.availableLimit.value
+          : this.availableLimit,
+      cashLimit: data.cashLimit.present ? data.cashLimit.value : this.cashLimit,
+      limitUpdatedAt: data.limitUpdatedAt.present
+          ? data.limitUpdatedAt.value
+          : this.limitUpdatedAt,
       statementDay: data.statementDay.present
           ? data.statementDay.value
           : this.statementDay,
@@ -719,6 +839,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           ..write('network: $network, ')
           ..write('last4: $last4, ')
           ..write('creditLimit: $creditLimit, ')
+          ..write('availableLimit: $availableLimit, ')
+          ..write('cashLimit: $cashLimit, ')
+          ..write('limitUpdatedAt: $limitUpdatedAt, ')
           ..write('statementDay: $statementDay, ')
           ..write('dueDay: $dueDay, ')
           ..write('totalDue: $totalDue, ')
@@ -736,13 +859,16 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     bankName,
     cardName,
     network,
     last4,
     creditLimit,
+    availableLimit,
+    cashLimit,
+    limitUpdatedAt,
     statementDay,
     dueDay,
     totalDue,
@@ -755,7 +881,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     billPayVpa,
     preferredUpiPackage,
     createdAt,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -766,6 +892,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           other.network == this.network &&
           other.last4 == this.last4 &&
           other.creditLimit == this.creditLimit &&
+          other.availableLimit == this.availableLimit &&
+          other.cashLimit == this.cashLimit &&
+          other.limitUpdatedAt == this.limitUpdatedAt &&
           other.statementDay == this.statementDay &&
           other.dueDay == this.dueDay &&
           other.totalDue == this.totalDue &&
@@ -787,6 +916,9 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
   final Value<String> network;
   final Value<String> last4;
   final Value<double> creditLimit;
+  final Value<double?> availableLimit;
+  final Value<double?> cashLimit;
+  final Value<DateTime?> limitUpdatedAt;
   final Value<int> statementDay;
   final Value<int> dueDay;
   final Value<double> totalDue;
@@ -806,6 +938,9 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     this.network = const Value.absent(),
     this.last4 = const Value.absent(),
     this.creditLimit = const Value.absent(),
+    this.availableLimit = const Value.absent(),
+    this.cashLimit = const Value.absent(),
+    this.limitUpdatedAt = const Value.absent(),
     this.statementDay = const Value.absent(),
     this.dueDay = const Value.absent(),
     this.totalDue = const Value.absent(),
@@ -826,6 +961,9 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     this.network = const Value.absent(),
     required String last4,
     this.creditLimit = const Value.absent(),
+    this.availableLimit = const Value.absent(),
+    this.cashLimit = const Value.absent(),
+    this.limitUpdatedAt = const Value.absent(),
     required int statementDay,
     required int dueDay,
     this.totalDue = const Value.absent(),
@@ -850,6 +988,9 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     Expression<String>? network,
     Expression<String>? last4,
     Expression<double>? creditLimit,
+    Expression<double>? availableLimit,
+    Expression<double>? cashLimit,
+    Expression<DateTime>? limitUpdatedAt,
     Expression<int>? statementDay,
     Expression<int>? dueDay,
     Expression<double>? totalDue,
@@ -870,6 +1011,9 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
       if (network != null) 'network': network,
       if (last4 != null) 'last4': last4,
       if (creditLimit != null) 'credit_limit': creditLimit,
+      if (availableLimit != null) 'available_limit': availableLimit,
+      if (cashLimit != null) 'cash_limit': cashLimit,
+      if (limitUpdatedAt != null) 'limit_updated_at': limitUpdatedAt,
       if (statementDay != null) 'statement_day': statementDay,
       if (dueDay != null) 'due_day': dueDay,
       if (totalDue != null) 'total_due': totalDue,
@@ -893,6 +1037,9 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     Value<String>? network,
     Value<String>? last4,
     Value<double>? creditLimit,
+    Value<double?>? availableLimit,
+    Value<double?>? cashLimit,
+    Value<DateTime?>? limitUpdatedAt,
     Value<int>? statementDay,
     Value<int>? dueDay,
     Value<double>? totalDue,
@@ -913,6 +1060,9 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
       network: network ?? this.network,
       last4: last4 ?? this.last4,
       creditLimit: creditLimit ?? this.creditLimit,
+      availableLimit: availableLimit ?? this.availableLimit,
+      cashLimit: cashLimit ?? this.cashLimit,
+      limitUpdatedAt: limitUpdatedAt ?? this.limitUpdatedAt,
       statementDay: statementDay ?? this.statementDay,
       dueDay: dueDay ?? this.dueDay,
       totalDue: totalDue ?? this.totalDue,
@@ -948,6 +1098,15 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     }
     if (creditLimit.present) {
       map['credit_limit'] = Variable<double>(creditLimit.value);
+    }
+    if (availableLimit.present) {
+      map['available_limit'] = Variable<double>(availableLimit.value);
+    }
+    if (cashLimit.present) {
+      map['cash_limit'] = Variable<double>(cashLimit.value);
+    }
+    if (limitUpdatedAt.present) {
+      map['limit_updated_at'] = Variable<DateTime>(limitUpdatedAt.value);
     }
     if (statementDay.present) {
       map['statement_day'] = Variable<int>(statementDay.value);
@@ -999,6 +1158,9 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
           ..write('network: $network, ')
           ..write('last4: $last4, ')
           ..write('creditLimit: $creditLimit, ')
+          ..write('availableLimit: $availableLimit, ')
+          ..write('cashLimit: $cashLimit, ')
+          ..write('limitUpdatedAt: $limitUpdatedAt, ')
           ..write('statementDay: $statementDay, ')
           ..write('dueDay: $dueDay, ')
           ..write('totalDue: $totalDue, ')
@@ -2704,6 +2866,29 @@ class $StatementsTable extends Statements
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _billingPeriodStartMeta =
+      const VerificationMeta('billingPeriodStart');
+  @override
+  late final GeneratedColumn<DateTime> billingPeriodStart =
+      GeneratedColumn<DateTime>(
+        'billing_period_start',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _billingPeriodEndMeta = const VerificationMeta(
+    'billingPeriodEnd',
+  );
+  @override
+  late final GeneratedColumn<DateTime> billingPeriodEnd =
+      GeneratedColumn<DateTime>(
+        'billing_period_end',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _totalDueMeta = const VerificationMeta(
     'totalDue',
   );
@@ -2762,6 +2947,83 @@ class $StatementsTable extends Statements
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _previousDuesMeta = const VerificationMeta(
+    'previousDues',
+  );
+  @override
+  late final GeneratedColumn<double> previousDues = GeneratedColumn<double>(
+    'previous_dues',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _paymentsCreditsMeta = const VerificationMeta(
+    'paymentsCredits',
+  );
+  @override
+  late final GeneratedColumn<double> paymentsCredits = GeneratedColumn<double>(
+    'payments_credits',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _purchasesDebitMeta = const VerificationMeta(
+    'purchasesDebit',
+  );
+  @override
+  late final GeneratedColumn<double> purchasesDebit = GeneratedColumn<double>(
+    'purchases_debit',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _financeChargesMeta = const VerificationMeta(
+    'financeCharges',
+  );
+  @override
+  late final GeneratedColumn<double> financeCharges = GeneratedColumn<double>(
+    'finance_charges',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _availableCreditLimitMeta =
+      const VerificationMeta('availableCreditLimit');
+  @override
+  late final GeneratedColumn<double> availableCreditLimit =
+      GeneratedColumn<double>(
+        'available_credit_limit',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _availableCashLimitMeta =
+      const VerificationMeta('availableCashLimit');
+  @override
+  late final GeneratedColumn<double> availableCashLimit =
+      GeneratedColumn<double>(
+        'available_cash_limit',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _rewardPointsMeta = const VerificationMeta(
+    'rewardPoints',
+  );
+  @override
+  late final GeneratedColumn<int> rewardPoints = GeneratedColumn<int>(
+    'reward_points',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _parsedAtMeta = const VerificationMeta(
     'parsedAt',
   );
@@ -2781,11 +3043,20 @@ class $StatementsTable extends Statements
     billingMonth,
     statementDate,
     dueDate,
+    billingPeriodStart,
+    billingPeriodEnd,
     totalDue,
     minDue,
     totalSpend,
     totalCredits,
     totalFees,
+    previousDues,
+    paymentsCredits,
+    purchasesDebit,
+    financeCharges,
+    availableCreditLimit,
+    availableCashLimit,
+    rewardPoints,
     parsedAt,
   ];
   @override
@@ -2841,6 +3112,24 @@ class $StatementsTable extends Statements
     } else if (isInserting) {
       context.missing(_dueDateMeta);
     }
+    if (data.containsKey('billing_period_start')) {
+      context.handle(
+        _billingPeriodStartMeta,
+        billingPeriodStart.isAcceptableOrUnknown(
+          data['billing_period_start']!,
+          _billingPeriodStartMeta,
+        ),
+      );
+    }
+    if (data.containsKey('billing_period_end')) {
+      context.handle(
+        _billingPeriodEndMeta,
+        billingPeriodEnd.isAcceptableOrUnknown(
+          data['billing_period_end']!,
+          _billingPeriodEndMeta,
+        ),
+      );
+    }
     if (data.containsKey('total_due')) {
       context.handle(
         _totalDueMeta,
@@ -2872,6 +3161,69 @@ class $StatementsTable extends Statements
       context.handle(
         _totalFeesMeta,
         totalFees.isAcceptableOrUnknown(data['total_fees']!, _totalFeesMeta),
+      );
+    }
+    if (data.containsKey('previous_dues')) {
+      context.handle(
+        _previousDuesMeta,
+        previousDues.isAcceptableOrUnknown(
+          data['previous_dues']!,
+          _previousDuesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payments_credits')) {
+      context.handle(
+        _paymentsCreditsMeta,
+        paymentsCredits.isAcceptableOrUnknown(
+          data['payments_credits']!,
+          _paymentsCreditsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('purchases_debit')) {
+      context.handle(
+        _purchasesDebitMeta,
+        purchasesDebit.isAcceptableOrUnknown(
+          data['purchases_debit']!,
+          _purchasesDebitMeta,
+        ),
+      );
+    }
+    if (data.containsKey('finance_charges')) {
+      context.handle(
+        _financeChargesMeta,
+        financeCharges.isAcceptableOrUnknown(
+          data['finance_charges']!,
+          _financeChargesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('available_credit_limit')) {
+      context.handle(
+        _availableCreditLimitMeta,
+        availableCreditLimit.isAcceptableOrUnknown(
+          data['available_credit_limit']!,
+          _availableCreditLimitMeta,
+        ),
+      );
+    }
+    if (data.containsKey('available_cash_limit')) {
+      context.handle(
+        _availableCashLimitMeta,
+        availableCashLimit.isAcceptableOrUnknown(
+          data['available_cash_limit']!,
+          _availableCashLimitMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reward_points')) {
+      context.handle(
+        _rewardPointsMeta,
+        rewardPoints.isAcceptableOrUnknown(
+          data['reward_points']!,
+          _rewardPointsMeta,
+        ),
       );
     }
     if (data.containsKey('parsed_at')) {
@@ -2909,6 +3261,14 @@ class $StatementsTable extends Statements
         DriftSqlType.dateTime,
         data['${effectivePrefix}due_date'],
       )!,
+      billingPeriodStart: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}billing_period_start'],
+      ),
+      billingPeriodEnd: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}billing_period_end'],
+      ),
       totalDue: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}total_due'],
@@ -2929,6 +3289,34 @@ class $StatementsTable extends Statements
         DriftSqlType.double,
         data['${effectivePrefix}total_fees'],
       )!,
+      previousDues: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}previous_dues'],
+      ),
+      paymentsCredits: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}payments_credits'],
+      ),
+      purchasesDebit: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}purchases_debit'],
+      ),
+      financeCharges: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}finance_charges'],
+      ),
+      availableCreditLimit: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}available_credit_limit'],
+      ),
+      availableCashLimit: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}available_cash_limit'],
+      ),
+      rewardPoints: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}reward_points'],
+      ),
       parsedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}parsed_at'],
@@ -2948,11 +3336,20 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
   final String billingMonth;
   final DateTime statementDate;
   final DateTime dueDate;
+  final DateTime? billingPeriodStart;
+  final DateTime? billingPeriodEnd;
   final double totalDue;
   final double minDue;
   final double totalSpend;
   final double totalCredits;
   final double totalFees;
+  final double? previousDues;
+  final double? paymentsCredits;
+  final double? purchasesDebit;
+  final double? financeCharges;
+  final double? availableCreditLimit;
+  final double? availableCashLimit;
+  final int? rewardPoints;
   final DateTime parsedAt;
   const StatementEntry({
     required this.id,
@@ -2960,11 +3357,20 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
     required this.billingMonth,
     required this.statementDate,
     required this.dueDate,
+    this.billingPeriodStart,
+    this.billingPeriodEnd,
     required this.totalDue,
     required this.minDue,
     required this.totalSpend,
     required this.totalCredits,
     required this.totalFees,
+    this.previousDues,
+    this.paymentsCredits,
+    this.purchasesDebit,
+    this.financeCharges,
+    this.availableCreditLimit,
+    this.availableCashLimit,
+    this.rewardPoints,
     required this.parsedAt,
   });
   @override
@@ -2975,11 +3381,38 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
     map['billing_month'] = Variable<String>(billingMonth);
     map['statement_date'] = Variable<DateTime>(statementDate);
     map['due_date'] = Variable<DateTime>(dueDate);
+    if (!nullToAbsent || billingPeriodStart != null) {
+      map['billing_period_start'] = Variable<DateTime>(billingPeriodStart);
+    }
+    if (!nullToAbsent || billingPeriodEnd != null) {
+      map['billing_period_end'] = Variable<DateTime>(billingPeriodEnd);
+    }
     map['total_due'] = Variable<double>(totalDue);
     map['min_due'] = Variable<double>(minDue);
     map['total_spend'] = Variable<double>(totalSpend);
     map['total_credits'] = Variable<double>(totalCredits);
     map['total_fees'] = Variable<double>(totalFees);
+    if (!nullToAbsent || previousDues != null) {
+      map['previous_dues'] = Variable<double>(previousDues);
+    }
+    if (!nullToAbsent || paymentsCredits != null) {
+      map['payments_credits'] = Variable<double>(paymentsCredits);
+    }
+    if (!nullToAbsent || purchasesDebit != null) {
+      map['purchases_debit'] = Variable<double>(purchasesDebit);
+    }
+    if (!nullToAbsent || financeCharges != null) {
+      map['finance_charges'] = Variable<double>(financeCharges);
+    }
+    if (!nullToAbsent || availableCreditLimit != null) {
+      map['available_credit_limit'] = Variable<double>(availableCreditLimit);
+    }
+    if (!nullToAbsent || availableCashLimit != null) {
+      map['available_cash_limit'] = Variable<double>(availableCashLimit);
+    }
+    if (!nullToAbsent || rewardPoints != null) {
+      map['reward_points'] = Variable<int>(rewardPoints);
+    }
     map['parsed_at'] = Variable<DateTime>(parsedAt);
     return map;
   }
@@ -2991,11 +3424,38 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
       billingMonth: Value(billingMonth),
       statementDate: Value(statementDate),
       dueDate: Value(dueDate),
+      billingPeriodStart: billingPeriodStart == null && nullToAbsent
+          ? const Value.absent()
+          : Value(billingPeriodStart),
+      billingPeriodEnd: billingPeriodEnd == null && nullToAbsent
+          ? const Value.absent()
+          : Value(billingPeriodEnd),
       totalDue: Value(totalDue),
       minDue: Value(minDue),
       totalSpend: Value(totalSpend),
       totalCredits: Value(totalCredits),
       totalFees: Value(totalFees),
+      previousDues: previousDues == null && nullToAbsent
+          ? const Value.absent()
+          : Value(previousDues),
+      paymentsCredits: paymentsCredits == null && nullToAbsent
+          ? const Value.absent()
+          : Value(paymentsCredits),
+      purchasesDebit: purchasesDebit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(purchasesDebit),
+      financeCharges: financeCharges == null && nullToAbsent
+          ? const Value.absent()
+          : Value(financeCharges),
+      availableCreditLimit: availableCreditLimit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(availableCreditLimit),
+      availableCashLimit: availableCashLimit == null && nullToAbsent
+          ? const Value.absent()
+          : Value(availableCashLimit),
+      rewardPoints: rewardPoints == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rewardPoints),
       parsedAt: Value(parsedAt),
     );
   }
@@ -3011,11 +3471,28 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
       billingMonth: serializer.fromJson<String>(json['billingMonth']),
       statementDate: serializer.fromJson<DateTime>(json['statementDate']),
       dueDate: serializer.fromJson<DateTime>(json['dueDate']),
+      billingPeriodStart: serializer.fromJson<DateTime?>(
+        json['billingPeriodStart'],
+      ),
+      billingPeriodEnd: serializer.fromJson<DateTime?>(
+        json['billingPeriodEnd'],
+      ),
       totalDue: serializer.fromJson<double>(json['totalDue']),
       minDue: serializer.fromJson<double>(json['minDue']),
       totalSpend: serializer.fromJson<double>(json['totalSpend']),
       totalCredits: serializer.fromJson<double>(json['totalCredits']),
       totalFees: serializer.fromJson<double>(json['totalFees']),
+      previousDues: serializer.fromJson<double?>(json['previousDues']),
+      paymentsCredits: serializer.fromJson<double?>(json['paymentsCredits']),
+      purchasesDebit: serializer.fromJson<double?>(json['purchasesDebit']),
+      financeCharges: serializer.fromJson<double?>(json['financeCharges']),
+      availableCreditLimit: serializer.fromJson<double?>(
+        json['availableCreditLimit'],
+      ),
+      availableCashLimit: serializer.fromJson<double?>(
+        json['availableCashLimit'],
+      ),
+      rewardPoints: serializer.fromJson<int?>(json['rewardPoints']),
       parsedAt: serializer.fromJson<DateTime>(json['parsedAt']),
     );
   }
@@ -3028,11 +3505,20 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
       'billingMonth': serializer.toJson<String>(billingMonth),
       'statementDate': serializer.toJson<DateTime>(statementDate),
       'dueDate': serializer.toJson<DateTime>(dueDate),
+      'billingPeriodStart': serializer.toJson<DateTime?>(billingPeriodStart),
+      'billingPeriodEnd': serializer.toJson<DateTime?>(billingPeriodEnd),
       'totalDue': serializer.toJson<double>(totalDue),
       'minDue': serializer.toJson<double>(minDue),
       'totalSpend': serializer.toJson<double>(totalSpend),
       'totalCredits': serializer.toJson<double>(totalCredits),
       'totalFees': serializer.toJson<double>(totalFees),
+      'previousDues': serializer.toJson<double?>(previousDues),
+      'paymentsCredits': serializer.toJson<double?>(paymentsCredits),
+      'purchasesDebit': serializer.toJson<double?>(purchasesDebit),
+      'financeCharges': serializer.toJson<double?>(financeCharges),
+      'availableCreditLimit': serializer.toJson<double?>(availableCreditLimit),
+      'availableCashLimit': serializer.toJson<double?>(availableCashLimit),
+      'rewardPoints': serializer.toJson<int?>(rewardPoints),
       'parsedAt': serializer.toJson<DateTime>(parsedAt),
     };
   }
@@ -3043,11 +3529,20 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
     String? billingMonth,
     DateTime? statementDate,
     DateTime? dueDate,
+    Value<DateTime?> billingPeriodStart = const Value.absent(),
+    Value<DateTime?> billingPeriodEnd = const Value.absent(),
     double? totalDue,
     double? minDue,
     double? totalSpend,
     double? totalCredits,
     double? totalFees,
+    Value<double?> previousDues = const Value.absent(),
+    Value<double?> paymentsCredits = const Value.absent(),
+    Value<double?> purchasesDebit = const Value.absent(),
+    Value<double?> financeCharges = const Value.absent(),
+    Value<double?> availableCreditLimit = const Value.absent(),
+    Value<double?> availableCashLimit = const Value.absent(),
+    Value<int?> rewardPoints = const Value.absent(),
     DateTime? parsedAt,
   }) => StatementEntry(
     id: id ?? this.id,
@@ -3055,11 +3550,34 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
     billingMonth: billingMonth ?? this.billingMonth,
     statementDate: statementDate ?? this.statementDate,
     dueDate: dueDate ?? this.dueDate,
+    billingPeriodStart: billingPeriodStart.present
+        ? billingPeriodStart.value
+        : this.billingPeriodStart,
+    billingPeriodEnd: billingPeriodEnd.present
+        ? billingPeriodEnd.value
+        : this.billingPeriodEnd,
     totalDue: totalDue ?? this.totalDue,
     minDue: minDue ?? this.minDue,
     totalSpend: totalSpend ?? this.totalSpend,
     totalCredits: totalCredits ?? this.totalCredits,
     totalFees: totalFees ?? this.totalFees,
+    previousDues: previousDues.present ? previousDues.value : this.previousDues,
+    paymentsCredits: paymentsCredits.present
+        ? paymentsCredits.value
+        : this.paymentsCredits,
+    purchasesDebit: purchasesDebit.present
+        ? purchasesDebit.value
+        : this.purchasesDebit,
+    financeCharges: financeCharges.present
+        ? financeCharges.value
+        : this.financeCharges,
+    availableCreditLimit: availableCreditLimit.present
+        ? availableCreditLimit.value
+        : this.availableCreditLimit,
+    availableCashLimit: availableCashLimit.present
+        ? availableCashLimit.value
+        : this.availableCashLimit,
+    rewardPoints: rewardPoints.present ? rewardPoints.value : this.rewardPoints,
     parsedAt: parsedAt ?? this.parsedAt,
   );
   StatementEntry copyWithCompanion(StatementsCompanion data) {
@@ -3073,6 +3591,12 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
           ? data.statementDate.value
           : this.statementDate,
       dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
+      billingPeriodStart: data.billingPeriodStart.present
+          ? data.billingPeriodStart.value
+          : this.billingPeriodStart,
+      billingPeriodEnd: data.billingPeriodEnd.present
+          ? data.billingPeriodEnd.value
+          : this.billingPeriodEnd,
       totalDue: data.totalDue.present ? data.totalDue.value : this.totalDue,
       minDue: data.minDue.present ? data.minDue.value : this.minDue,
       totalSpend: data.totalSpend.present
@@ -3082,6 +3606,27 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
           ? data.totalCredits.value
           : this.totalCredits,
       totalFees: data.totalFees.present ? data.totalFees.value : this.totalFees,
+      previousDues: data.previousDues.present
+          ? data.previousDues.value
+          : this.previousDues,
+      paymentsCredits: data.paymentsCredits.present
+          ? data.paymentsCredits.value
+          : this.paymentsCredits,
+      purchasesDebit: data.purchasesDebit.present
+          ? data.purchasesDebit.value
+          : this.purchasesDebit,
+      financeCharges: data.financeCharges.present
+          ? data.financeCharges.value
+          : this.financeCharges,
+      availableCreditLimit: data.availableCreditLimit.present
+          ? data.availableCreditLimit.value
+          : this.availableCreditLimit,
+      availableCashLimit: data.availableCashLimit.present
+          ? data.availableCashLimit.value
+          : this.availableCashLimit,
+      rewardPoints: data.rewardPoints.present
+          ? data.rewardPoints.value
+          : this.rewardPoints,
       parsedAt: data.parsedAt.present ? data.parsedAt.value : this.parsedAt,
     );
   }
@@ -3094,11 +3639,20 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
           ..write('billingMonth: $billingMonth, ')
           ..write('statementDate: $statementDate, ')
           ..write('dueDate: $dueDate, ')
+          ..write('billingPeriodStart: $billingPeriodStart, ')
+          ..write('billingPeriodEnd: $billingPeriodEnd, ')
           ..write('totalDue: $totalDue, ')
           ..write('minDue: $minDue, ')
           ..write('totalSpend: $totalSpend, ')
           ..write('totalCredits: $totalCredits, ')
           ..write('totalFees: $totalFees, ')
+          ..write('previousDues: $previousDues, ')
+          ..write('paymentsCredits: $paymentsCredits, ')
+          ..write('purchasesDebit: $purchasesDebit, ')
+          ..write('financeCharges: $financeCharges, ')
+          ..write('availableCreditLimit: $availableCreditLimit, ')
+          ..write('availableCashLimit: $availableCashLimit, ')
+          ..write('rewardPoints: $rewardPoints, ')
           ..write('parsedAt: $parsedAt')
           ..write(')'))
         .toString();
@@ -3111,11 +3665,20 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
     billingMonth,
     statementDate,
     dueDate,
+    billingPeriodStart,
+    billingPeriodEnd,
     totalDue,
     minDue,
     totalSpend,
     totalCredits,
     totalFees,
+    previousDues,
+    paymentsCredits,
+    purchasesDebit,
+    financeCharges,
+    availableCreditLimit,
+    availableCashLimit,
+    rewardPoints,
     parsedAt,
   );
   @override
@@ -3127,11 +3690,20 @@ class StatementEntry extends DataClass implements Insertable<StatementEntry> {
           other.billingMonth == this.billingMonth &&
           other.statementDate == this.statementDate &&
           other.dueDate == this.dueDate &&
+          other.billingPeriodStart == this.billingPeriodStart &&
+          other.billingPeriodEnd == this.billingPeriodEnd &&
           other.totalDue == this.totalDue &&
           other.minDue == this.minDue &&
           other.totalSpend == this.totalSpend &&
           other.totalCredits == this.totalCredits &&
           other.totalFees == this.totalFees &&
+          other.previousDues == this.previousDues &&
+          other.paymentsCredits == this.paymentsCredits &&
+          other.purchasesDebit == this.purchasesDebit &&
+          other.financeCharges == this.financeCharges &&
+          other.availableCreditLimit == this.availableCreditLimit &&
+          other.availableCashLimit == this.availableCashLimit &&
+          other.rewardPoints == this.rewardPoints &&
           other.parsedAt == this.parsedAt);
 }
 
@@ -3141,11 +3713,20 @@ class StatementsCompanion extends UpdateCompanion<StatementEntry> {
   final Value<String> billingMonth;
   final Value<DateTime> statementDate;
   final Value<DateTime> dueDate;
+  final Value<DateTime?> billingPeriodStart;
+  final Value<DateTime?> billingPeriodEnd;
   final Value<double> totalDue;
   final Value<double> minDue;
   final Value<double> totalSpend;
   final Value<double> totalCredits;
   final Value<double> totalFees;
+  final Value<double?> previousDues;
+  final Value<double?> paymentsCredits;
+  final Value<double?> purchasesDebit;
+  final Value<double?> financeCharges;
+  final Value<double?> availableCreditLimit;
+  final Value<double?> availableCashLimit;
+  final Value<int?> rewardPoints;
   final Value<DateTime> parsedAt;
   const StatementsCompanion({
     this.id = const Value.absent(),
@@ -3153,11 +3734,20 @@ class StatementsCompanion extends UpdateCompanion<StatementEntry> {
     this.billingMonth = const Value.absent(),
     this.statementDate = const Value.absent(),
     this.dueDate = const Value.absent(),
+    this.billingPeriodStart = const Value.absent(),
+    this.billingPeriodEnd = const Value.absent(),
     this.totalDue = const Value.absent(),
     this.minDue = const Value.absent(),
     this.totalSpend = const Value.absent(),
     this.totalCredits = const Value.absent(),
     this.totalFees = const Value.absent(),
+    this.previousDues = const Value.absent(),
+    this.paymentsCredits = const Value.absent(),
+    this.purchasesDebit = const Value.absent(),
+    this.financeCharges = const Value.absent(),
+    this.availableCreditLimit = const Value.absent(),
+    this.availableCashLimit = const Value.absent(),
+    this.rewardPoints = const Value.absent(),
     this.parsedAt = const Value.absent(),
   });
   StatementsCompanion.insert({
@@ -3166,11 +3756,20 @@ class StatementsCompanion extends UpdateCompanion<StatementEntry> {
     required String billingMonth,
     required DateTime statementDate,
     required DateTime dueDate,
+    this.billingPeriodStart = const Value.absent(),
+    this.billingPeriodEnd = const Value.absent(),
     this.totalDue = const Value.absent(),
     this.minDue = const Value.absent(),
     this.totalSpend = const Value.absent(),
     this.totalCredits = const Value.absent(),
     this.totalFees = const Value.absent(),
+    this.previousDues = const Value.absent(),
+    this.paymentsCredits = const Value.absent(),
+    this.purchasesDebit = const Value.absent(),
+    this.financeCharges = const Value.absent(),
+    this.availableCreditLimit = const Value.absent(),
+    this.availableCashLimit = const Value.absent(),
+    this.rewardPoints = const Value.absent(),
     this.parsedAt = const Value.absent(),
   }) : cardId = Value(cardId),
        billingMonth = Value(billingMonth),
@@ -3182,11 +3781,20 @@ class StatementsCompanion extends UpdateCompanion<StatementEntry> {
     Expression<String>? billingMonth,
     Expression<DateTime>? statementDate,
     Expression<DateTime>? dueDate,
+    Expression<DateTime>? billingPeriodStart,
+    Expression<DateTime>? billingPeriodEnd,
     Expression<double>? totalDue,
     Expression<double>? minDue,
     Expression<double>? totalSpend,
     Expression<double>? totalCredits,
     Expression<double>? totalFees,
+    Expression<double>? previousDues,
+    Expression<double>? paymentsCredits,
+    Expression<double>? purchasesDebit,
+    Expression<double>? financeCharges,
+    Expression<double>? availableCreditLimit,
+    Expression<double>? availableCashLimit,
+    Expression<int>? rewardPoints,
     Expression<DateTime>? parsedAt,
   }) {
     return RawValuesInsertable({
@@ -3195,11 +3803,23 @@ class StatementsCompanion extends UpdateCompanion<StatementEntry> {
       if (billingMonth != null) 'billing_month': billingMonth,
       if (statementDate != null) 'statement_date': statementDate,
       if (dueDate != null) 'due_date': dueDate,
+      if (billingPeriodStart != null)
+        'billing_period_start': billingPeriodStart,
+      if (billingPeriodEnd != null) 'billing_period_end': billingPeriodEnd,
       if (totalDue != null) 'total_due': totalDue,
       if (minDue != null) 'min_due': minDue,
       if (totalSpend != null) 'total_spend': totalSpend,
       if (totalCredits != null) 'total_credits': totalCredits,
       if (totalFees != null) 'total_fees': totalFees,
+      if (previousDues != null) 'previous_dues': previousDues,
+      if (paymentsCredits != null) 'payments_credits': paymentsCredits,
+      if (purchasesDebit != null) 'purchases_debit': purchasesDebit,
+      if (financeCharges != null) 'finance_charges': financeCharges,
+      if (availableCreditLimit != null)
+        'available_credit_limit': availableCreditLimit,
+      if (availableCashLimit != null)
+        'available_cash_limit': availableCashLimit,
+      if (rewardPoints != null) 'reward_points': rewardPoints,
       if (parsedAt != null) 'parsed_at': parsedAt,
     });
   }
@@ -3210,11 +3830,20 @@ class StatementsCompanion extends UpdateCompanion<StatementEntry> {
     Value<String>? billingMonth,
     Value<DateTime>? statementDate,
     Value<DateTime>? dueDate,
+    Value<DateTime?>? billingPeriodStart,
+    Value<DateTime?>? billingPeriodEnd,
     Value<double>? totalDue,
     Value<double>? minDue,
     Value<double>? totalSpend,
     Value<double>? totalCredits,
     Value<double>? totalFees,
+    Value<double?>? previousDues,
+    Value<double?>? paymentsCredits,
+    Value<double?>? purchasesDebit,
+    Value<double?>? financeCharges,
+    Value<double?>? availableCreditLimit,
+    Value<double?>? availableCashLimit,
+    Value<int?>? rewardPoints,
     Value<DateTime>? parsedAt,
   }) {
     return StatementsCompanion(
@@ -3223,11 +3852,20 @@ class StatementsCompanion extends UpdateCompanion<StatementEntry> {
       billingMonth: billingMonth ?? this.billingMonth,
       statementDate: statementDate ?? this.statementDate,
       dueDate: dueDate ?? this.dueDate,
+      billingPeriodStart: billingPeriodStart ?? this.billingPeriodStart,
+      billingPeriodEnd: billingPeriodEnd ?? this.billingPeriodEnd,
       totalDue: totalDue ?? this.totalDue,
       minDue: minDue ?? this.minDue,
       totalSpend: totalSpend ?? this.totalSpend,
       totalCredits: totalCredits ?? this.totalCredits,
       totalFees: totalFees ?? this.totalFees,
+      previousDues: previousDues ?? this.previousDues,
+      paymentsCredits: paymentsCredits ?? this.paymentsCredits,
+      purchasesDebit: purchasesDebit ?? this.purchasesDebit,
+      financeCharges: financeCharges ?? this.financeCharges,
+      availableCreditLimit: availableCreditLimit ?? this.availableCreditLimit,
+      availableCashLimit: availableCashLimit ?? this.availableCashLimit,
+      rewardPoints: rewardPoints ?? this.rewardPoints,
       parsedAt: parsedAt ?? this.parsedAt,
     );
   }
@@ -3250,6 +3888,14 @@ class StatementsCompanion extends UpdateCompanion<StatementEntry> {
     if (dueDate.present) {
       map['due_date'] = Variable<DateTime>(dueDate.value);
     }
+    if (billingPeriodStart.present) {
+      map['billing_period_start'] = Variable<DateTime>(
+        billingPeriodStart.value,
+      );
+    }
+    if (billingPeriodEnd.present) {
+      map['billing_period_end'] = Variable<DateTime>(billingPeriodEnd.value);
+    }
     if (totalDue.present) {
       map['total_due'] = Variable<double>(totalDue.value);
     }
@@ -3265,6 +3911,29 @@ class StatementsCompanion extends UpdateCompanion<StatementEntry> {
     if (totalFees.present) {
       map['total_fees'] = Variable<double>(totalFees.value);
     }
+    if (previousDues.present) {
+      map['previous_dues'] = Variable<double>(previousDues.value);
+    }
+    if (paymentsCredits.present) {
+      map['payments_credits'] = Variable<double>(paymentsCredits.value);
+    }
+    if (purchasesDebit.present) {
+      map['purchases_debit'] = Variable<double>(purchasesDebit.value);
+    }
+    if (financeCharges.present) {
+      map['finance_charges'] = Variable<double>(financeCharges.value);
+    }
+    if (availableCreditLimit.present) {
+      map['available_credit_limit'] = Variable<double>(
+        availableCreditLimit.value,
+      );
+    }
+    if (availableCashLimit.present) {
+      map['available_cash_limit'] = Variable<double>(availableCashLimit.value);
+    }
+    if (rewardPoints.present) {
+      map['reward_points'] = Variable<int>(rewardPoints.value);
+    }
     if (parsedAt.present) {
       map['parsed_at'] = Variable<DateTime>(parsedAt.value);
     }
@@ -3279,11 +3948,20 @@ class StatementsCompanion extends UpdateCompanion<StatementEntry> {
           ..write('billingMonth: $billingMonth, ')
           ..write('statementDate: $statementDate, ')
           ..write('dueDate: $dueDate, ')
+          ..write('billingPeriodStart: $billingPeriodStart, ')
+          ..write('billingPeriodEnd: $billingPeriodEnd, ')
           ..write('totalDue: $totalDue, ')
           ..write('minDue: $minDue, ')
           ..write('totalSpend: $totalSpend, ')
           ..write('totalCredits: $totalCredits, ')
           ..write('totalFees: $totalFees, ')
+          ..write('previousDues: $previousDues, ')
+          ..write('paymentsCredits: $paymentsCredits, ')
+          ..write('purchasesDebit: $purchasesDebit, ')
+          ..write('financeCharges: $financeCharges, ')
+          ..write('availableCreditLimit: $availableCreditLimit, ')
+          ..write('availableCashLimit: $availableCashLimit, ')
+          ..write('rewardPoints: $rewardPoints, ')
           ..write('parsedAt: $parsedAt')
           ..write(')'))
         .toString();
@@ -3909,6 +4587,764 @@ class StatementTransactionsCompanion
   }
 }
 
+class $CardTransactionsTable extends CardTransactions
+    with TableInfo<$CardTransactionsTable, CardTransactionEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CardTransactionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _cardIdMeta = const VerificationMeta('cardId');
+  @override
+  late final GeneratedColumn<int> cardId = GeneratedColumn<int>(
+    'card_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES credit_cards (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _statementIdMeta = const VerificationMeta(
+    'statementId',
+  );
+  @override
+  late final GeneratedColumn<int> statementId = GeneratedColumn<int>(
+    'statement_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES statements (id) ON DELETE SET NULL',
+    ),
+  );
+  static const VerificationMeta _txDateMeta = const VerificationMeta('txDate');
+  @override
+  late final GeneratedColumn<DateTime> txDate = GeneratedColumn<DateTime>(
+    'tx_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _merchantMeta = const VerificationMeta(
+    'merchant',
+  );
+  @override
+  late final GeneratedColumn<String> merchant = GeneratedColumn<String>(
+    'merchant',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 1,
+      maxTextLength: 200,
+    ),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountMeta = const VerificationMeta('amount');
+  @override
+  late final GeneratedColumn<double> amount = GeneratedColumn<double>(
+    'amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isCreditMeta = const VerificationMeta(
+    'isCredit',
+  );
+  @override
+  late final GeneratedColumn<bool> isCredit = GeneratedColumn<bool>(
+    'is_credit',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_credit" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _categoryMeta = const VerificationMeta(
+    'category',
+  );
+  @override
+  late final GeneratedColumn<String> category = GeneratedColumn<String>(
+    'category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('Other'),
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('manual'),
+  );
+  static const VerificationMeta _isFlaggedFeeMeta = const VerificationMeta(
+    'isFlaggedFee',
+  );
+  @override
+  late final GeneratedColumn<bool> isFlaggedFee = GeneratedColumn<bool>(
+    'is_flagged_fee',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_flagged_fee" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _flagReasonMeta = const VerificationMeta(
+    'flagReason',
+  );
+  @override
+  late final GeneratedColumn<String> flagReason = GeneratedColumn<String>(
+    'flag_reason',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isEmiInstallmentMeta = const VerificationMeta(
+    'isEmiInstallment',
+  );
+  @override
+  late final GeneratedColumn<bool> isEmiInstallment = GeneratedColumn<bool>(
+    'is_emi_installment',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_emi_installment" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    cardId,
+    statementId,
+    txDate,
+    merchant,
+    amount,
+    isCredit,
+    category,
+    source,
+    isFlaggedFee,
+    flagReason,
+    isEmiInstallment,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'card_transactions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CardTransactionEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('card_id')) {
+      context.handle(
+        _cardIdMeta,
+        cardId.isAcceptableOrUnknown(data['card_id']!, _cardIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cardIdMeta);
+    }
+    if (data.containsKey('statement_id')) {
+      context.handle(
+        _statementIdMeta,
+        statementId.isAcceptableOrUnknown(
+          data['statement_id']!,
+          _statementIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('tx_date')) {
+      context.handle(
+        _txDateMeta,
+        txDate.isAcceptableOrUnknown(data['tx_date']!, _txDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_txDateMeta);
+    }
+    if (data.containsKey('merchant')) {
+      context.handle(
+        _merchantMeta,
+        merchant.isAcceptableOrUnknown(data['merchant']!, _merchantMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantMeta);
+    }
+    if (data.containsKey('amount')) {
+      context.handle(
+        _amountMeta,
+        amount.isAcceptableOrUnknown(data['amount']!, _amountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMeta);
+    }
+    if (data.containsKey('is_credit')) {
+      context.handle(
+        _isCreditMeta,
+        isCredit.isAcceptableOrUnknown(data['is_credit']!, _isCreditMeta),
+      );
+    }
+    if (data.containsKey('category')) {
+      context.handle(
+        _categoryMeta,
+        category.isAcceptableOrUnknown(data['category']!, _categoryMeta),
+      );
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    }
+    if (data.containsKey('is_flagged_fee')) {
+      context.handle(
+        _isFlaggedFeeMeta,
+        isFlaggedFee.isAcceptableOrUnknown(
+          data['is_flagged_fee']!,
+          _isFlaggedFeeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('flag_reason')) {
+      context.handle(
+        _flagReasonMeta,
+        flagReason.isAcceptableOrUnknown(data['flag_reason']!, _flagReasonMeta),
+      );
+    }
+    if (data.containsKey('is_emi_installment')) {
+      context.handle(
+        _isEmiInstallmentMeta,
+        isEmiInstallment.isAcceptableOrUnknown(
+          data['is_emi_installment']!,
+          _isEmiInstallmentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CardTransactionEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CardTransactionEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      cardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}card_id'],
+      )!,
+      statementId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}statement_id'],
+      ),
+      txDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}tx_date'],
+      )!,
+      merchant: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant'],
+      )!,
+      amount: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}amount'],
+      )!,
+      isCredit: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_credit'],
+      )!,
+      category: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      isFlaggedFee: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_flagged_fee'],
+      )!,
+      flagReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}flag_reason'],
+      )!,
+      isEmiInstallment: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_emi_installment'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CardTransactionsTable createAlias(String alias) {
+    return $CardTransactionsTable(attachedDatabase, alias);
+  }
+}
+
+class CardTransactionEntry extends DataClass
+    implements Insertable<CardTransactionEntry> {
+  final int id;
+  final int cardId;
+  final int? statementId;
+  final DateTime txDate;
+  final String merchant;
+  final double amount;
+  final bool isCredit;
+  final String category;
+  final String source;
+  final bool isFlaggedFee;
+  final String flagReason;
+  final bool isEmiInstallment;
+  final DateTime createdAt;
+  const CardTransactionEntry({
+    required this.id,
+    required this.cardId,
+    this.statementId,
+    required this.txDate,
+    required this.merchant,
+    required this.amount,
+    required this.isCredit,
+    required this.category,
+    required this.source,
+    required this.isFlaggedFee,
+    required this.flagReason,
+    required this.isEmiInstallment,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['card_id'] = Variable<int>(cardId);
+    if (!nullToAbsent || statementId != null) {
+      map['statement_id'] = Variable<int>(statementId);
+    }
+    map['tx_date'] = Variable<DateTime>(txDate);
+    map['merchant'] = Variable<String>(merchant);
+    map['amount'] = Variable<double>(amount);
+    map['is_credit'] = Variable<bool>(isCredit);
+    map['category'] = Variable<String>(category);
+    map['source'] = Variable<String>(source);
+    map['is_flagged_fee'] = Variable<bool>(isFlaggedFee);
+    map['flag_reason'] = Variable<String>(flagReason);
+    map['is_emi_installment'] = Variable<bool>(isEmiInstallment);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  CardTransactionsCompanion toCompanion(bool nullToAbsent) {
+    return CardTransactionsCompanion(
+      id: Value(id),
+      cardId: Value(cardId),
+      statementId: statementId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(statementId),
+      txDate: Value(txDate),
+      merchant: Value(merchant),
+      amount: Value(amount),
+      isCredit: Value(isCredit),
+      category: Value(category),
+      source: Value(source),
+      isFlaggedFee: Value(isFlaggedFee),
+      flagReason: Value(flagReason),
+      isEmiInstallment: Value(isEmiInstallment),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory CardTransactionEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CardTransactionEntry(
+      id: serializer.fromJson<int>(json['id']),
+      cardId: serializer.fromJson<int>(json['cardId']),
+      statementId: serializer.fromJson<int?>(json['statementId']),
+      txDate: serializer.fromJson<DateTime>(json['txDate']),
+      merchant: serializer.fromJson<String>(json['merchant']),
+      amount: serializer.fromJson<double>(json['amount']),
+      isCredit: serializer.fromJson<bool>(json['isCredit']),
+      category: serializer.fromJson<String>(json['category']),
+      source: serializer.fromJson<String>(json['source']),
+      isFlaggedFee: serializer.fromJson<bool>(json['isFlaggedFee']),
+      flagReason: serializer.fromJson<String>(json['flagReason']),
+      isEmiInstallment: serializer.fromJson<bool>(json['isEmiInstallment']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'cardId': serializer.toJson<int>(cardId),
+      'statementId': serializer.toJson<int?>(statementId),
+      'txDate': serializer.toJson<DateTime>(txDate),
+      'merchant': serializer.toJson<String>(merchant),
+      'amount': serializer.toJson<double>(amount),
+      'isCredit': serializer.toJson<bool>(isCredit),
+      'category': serializer.toJson<String>(category),
+      'source': serializer.toJson<String>(source),
+      'isFlaggedFee': serializer.toJson<bool>(isFlaggedFee),
+      'flagReason': serializer.toJson<String>(flagReason),
+      'isEmiInstallment': serializer.toJson<bool>(isEmiInstallment),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  CardTransactionEntry copyWith({
+    int? id,
+    int? cardId,
+    Value<int?> statementId = const Value.absent(),
+    DateTime? txDate,
+    String? merchant,
+    double? amount,
+    bool? isCredit,
+    String? category,
+    String? source,
+    bool? isFlaggedFee,
+    String? flagReason,
+    bool? isEmiInstallment,
+    DateTime? createdAt,
+  }) => CardTransactionEntry(
+    id: id ?? this.id,
+    cardId: cardId ?? this.cardId,
+    statementId: statementId.present ? statementId.value : this.statementId,
+    txDate: txDate ?? this.txDate,
+    merchant: merchant ?? this.merchant,
+    amount: amount ?? this.amount,
+    isCredit: isCredit ?? this.isCredit,
+    category: category ?? this.category,
+    source: source ?? this.source,
+    isFlaggedFee: isFlaggedFee ?? this.isFlaggedFee,
+    flagReason: flagReason ?? this.flagReason,
+    isEmiInstallment: isEmiInstallment ?? this.isEmiInstallment,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  CardTransactionEntry copyWithCompanion(CardTransactionsCompanion data) {
+    return CardTransactionEntry(
+      id: data.id.present ? data.id.value : this.id,
+      cardId: data.cardId.present ? data.cardId.value : this.cardId,
+      statementId: data.statementId.present
+          ? data.statementId.value
+          : this.statementId,
+      txDate: data.txDate.present ? data.txDate.value : this.txDate,
+      merchant: data.merchant.present ? data.merchant.value : this.merchant,
+      amount: data.amount.present ? data.amount.value : this.amount,
+      isCredit: data.isCredit.present ? data.isCredit.value : this.isCredit,
+      category: data.category.present ? data.category.value : this.category,
+      source: data.source.present ? data.source.value : this.source,
+      isFlaggedFee: data.isFlaggedFee.present
+          ? data.isFlaggedFee.value
+          : this.isFlaggedFee,
+      flagReason: data.flagReason.present
+          ? data.flagReason.value
+          : this.flagReason,
+      isEmiInstallment: data.isEmiInstallment.present
+          ? data.isEmiInstallment.value
+          : this.isEmiInstallment,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CardTransactionEntry(')
+          ..write('id: $id, ')
+          ..write('cardId: $cardId, ')
+          ..write('statementId: $statementId, ')
+          ..write('txDate: $txDate, ')
+          ..write('merchant: $merchant, ')
+          ..write('amount: $amount, ')
+          ..write('isCredit: $isCredit, ')
+          ..write('category: $category, ')
+          ..write('source: $source, ')
+          ..write('isFlaggedFee: $isFlaggedFee, ')
+          ..write('flagReason: $flagReason, ')
+          ..write('isEmiInstallment: $isEmiInstallment, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    cardId,
+    statementId,
+    txDate,
+    merchant,
+    amount,
+    isCredit,
+    category,
+    source,
+    isFlaggedFee,
+    flagReason,
+    isEmiInstallment,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CardTransactionEntry &&
+          other.id == this.id &&
+          other.cardId == this.cardId &&
+          other.statementId == this.statementId &&
+          other.txDate == this.txDate &&
+          other.merchant == this.merchant &&
+          other.amount == this.amount &&
+          other.isCredit == this.isCredit &&
+          other.category == this.category &&
+          other.source == this.source &&
+          other.isFlaggedFee == this.isFlaggedFee &&
+          other.flagReason == this.flagReason &&
+          other.isEmiInstallment == this.isEmiInstallment &&
+          other.createdAt == this.createdAt);
+}
+
+class CardTransactionsCompanion extends UpdateCompanion<CardTransactionEntry> {
+  final Value<int> id;
+  final Value<int> cardId;
+  final Value<int?> statementId;
+  final Value<DateTime> txDate;
+  final Value<String> merchant;
+  final Value<double> amount;
+  final Value<bool> isCredit;
+  final Value<String> category;
+  final Value<String> source;
+  final Value<bool> isFlaggedFee;
+  final Value<String> flagReason;
+  final Value<bool> isEmiInstallment;
+  final Value<DateTime> createdAt;
+  const CardTransactionsCompanion({
+    this.id = const Value.absent(),
+    this.cardId = const Value.absent(),
+    this.statementId = const Value.absent(),
+    this.txDate = const Value.absent(),
+    this.merchant = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.isCredit = const Value.absent(),
+    this.category = const Value.absent(),
+    this.source = const Value.absent(),
+    this.isFlaggedFee = const Value.absent(),
+    this.flagReason = const Value.absent(),
+    this.isEmiInstallment = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  CardTransactionsCompanion.insert({
+    this.id = const Value.absent(),
+    required int cardId,
+    this.statementId = const Value.absent(),
+    required DateTime txDate,
+    required String merchant,
+    required double amount,
+    this.isCredit = const Value.absent(),
+    this.category = const Value.absent(),
+    this.source = const Value.absent(),
+    this.isFlaggedFee = const Value.absent(),
+    this.flagReason = const Value.absent(),
+    this.isEmiInstallment = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  }) : cardId = Value(cardId),
+       txDate = Value(txDate),
+       merchant = Value(merchant),
+       amount = Value(amount);
+  static Insertable<CardTransactionEntry> custom({
+    Expression<int>? id,
+    Expression<int>? cardId,
+    Expression<int>? statementId,
+    Expression<DateTime>? txDate,
+    Expression<String>? merchant,
+    Expression<double>? amount,
+    Expression<bool>? isCredit,
+    Expression<String>? category,
+    Expression<String>? source,
+    Expression<bool>? isFlaggedFee,
+    Expression<String>? flagReason,
+    Expression<bool>? isEmiInstallment,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (cardId != null) 'card_id': cardId,
+      if (statementId != null) 'statement_id': statementId,
+      if (txDate != null) 'tx_date': txDate,
+      if (merchant != null) 'merchant': merchant,
+      if (amount != null) 'amount': amount,
+      if (isCredit != null) 'is_credit': isCredit,
+      if (category != null) 'category': category,
+      if (source != null) 'source': source,
+      if (isFlaggedFee != null) 'is_flagged_fee': isFlaggedFee,
+      if (flagReason != null) 'flag_reason': flagReason,
+      if (isEmiInstallment != null) 'is_emi_installment': isEmiInstallment,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  CardTransactionsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? cardId,
+    Value<int?>? statementId,
+    Value<DateTime>? txDate,
+    Value<String>? merchant,
+    Value<double>? amount,
+    Value<bool>? isCredit,
+    Value<String>? category,
+    Value<String>? source,
+    Value<bool>? isFlaggedFee,
+    Value<String>? flagReason,
+    Value<bool>? isEmiInstallment,
+    Value<DateTime>? createdAt,
+  }) {
+    return CardTransactionsCompanion(
+      id: id ?? this.id,
+      cardId: cardId ?? this.cardId,
+      statementId: statementId ?? this.statementId,
+      txDate: txDate ?? this.txDate,
+      merchant: merchant ?? this.merchant,
+      amount: amount ?? this.amount,
+      isCredit: isCredit ?? this.isCredit,
+      category: category ?? this.category,
+      source: source ?? this.source,
+      isFlaggedFee: isFlaggedFee ?? this.isFlaggedFee,
+      flagReason: flagReason ?? this.flagReason,
+      isEmiInstallment: isEmiInstallment ?? this.isEmiInstallment,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (cardId.present) {
+      map['card_id'] = Variable<int>(cardId.value);
+    }
+    if (statementId.present) {
+      map['statement_id'] = Variable<int>(statementId.value);
+    }
+    if (txDate.present) {
+      map['tx_date'] = Variable<DateTime>(txDate.value);
+    }
+    if (merchant.present) {
+      map['merchant'] = Variable<String>(merchant.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<double>(amount.value);
+    }
+    if (isCredit.present) {
+      map['is_credit'] = Variable<bool>(isCredit.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(category.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (isFlaggedFee.present) {
+      map['is_flagged_fee'] = Variable<bool>(isFlaggedFee.value);
+    }
+    if (flagReason.present) {
+      map['flag_reason'] = Variable<String>(flagReason.value);
+    }
+    if (isEmiInstallment.present) {
+      map['is_emi_installment'] = Variable<bool>(isEmiInstallment.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CardTransactionsCompanion(')
+          ..write('id: $id, ')
+          ..write('cardId: $cardId, ')
+          ..write('statementId: $statementId, ')
+          ..write('txDate: $txDate, ')
+          ..write('merchant: $merchant, ')
+          ..write('amount: $amount, ')
+          ..write('isCredit: $isCredit, ')
+          ..write('category: $category, ')
+          ..write('source: $source, ')
+          ..write('isFlaggedFee: $isFlaggedFee, ')
+          ..write('flagReason: $flagReason, ')
+          ..write('isEmiInstallment: $isEmiInstallment, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $AiMessagesTable extends AiMessages
     with TableInfo<$AiMessagesTable, AiMessageEntry> {
   @override
@@ -4522,6 +5958,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $StatementsTable statements = $StatementsTable(this);
   late final $StatementTransactionsTable statementTransactions =
       $StatementTransactionsTable(this);
+  late final $CardTransactionsTable cardTransactions = $CardTransactionsTable(
+    this,
+  );
   late final $AiMessagesTable aiMessages = $AiMessagesTable(this);
   late final $SmsSyncCheckpointsTable smsSyncCheckpoints =
       $SmsSyncCheckpointsTable(this);
@@ -4536,6 +5975,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     paymentHistory,
     statements,
     statementTransactions,
+    cardTransactions,
     aiMessages,
     smsSyncCheckpoints,
   ];
@@ -4569,6 +6009,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       ),
       result: [TableUpdate('statement_transactions', kind: UpdateKind.delete)],
     ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'credit_cards',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('card_transactions', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'statements',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('card_transactions', kind: UpdateKind.update)],
+    ),
   ]);
 }
 
@@ -4580,6 +6034,9 @@ typedef $$CreditCardsTableCreateCompanionBuilder =
       Value<String> network,
       required String last4,
       Value<double> creditLimit,
+      Value<double?> availableLimit,
+      Value<double?> cashLimit,
+      Value<DateTime?> limitUpdatedAt,
       required int statementDay,
       required int dueDay,
       Value<double> totalDue,
@@ -4601,6 +6058,9 @@ typedef $$CreditCardsTableUpdateCompanionBuilder =
       Value<String> network,
       Value<String> last4,
       Value<double> creditLimit,
+      Value<double?> availableLimit,
+      Value<double?> cashLimit,
+      Value<DateTime?> limitUpdatedAt,
       Value<int> statementDay,
       Value<int> dueDay,
       Value<double> totalDue,
@@ -4661,6 +6121,26 @@ final class $$CreditCardsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$CardTransactionsTable, List<CardTransactionEntry>>
+  _cardTransactionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.cardTransactions,
+    aliasName: 'credit_cards__id__card_transactions__card_id',
+  );
+
+  $$CardTransactionsTableProcessedTableManager get cardTransactionsRefs {
+    final manager = $$CardTransactionsTableTableManager(
+      $_db,
+      $_db.cardTransactions,
+    ).filter((f) => f.cardId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _cardTransactionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$CreditCardsTableFilterComposer
@@ -4699,6 +6179,21 @@ class $$CreditCardsTableFilterComposer
 
   ColumnFilters<double> get creditLimit => $composableBuilder(
     column: $table.creditLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get availableLimit => $composableBuilder(
+    column: $table.availableLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cashLimit => $composableBuilder(
+    column: $table.cashLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get limitUpdatedAt => $composableBuilder(
+    column: $table.limitUpdatedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4812,6 +6307,31 @@ class $$CreditCardsTableFilterComposer
         );
     return f(composer);
   }
+
+  Expression<bool> cardTransactionsRefs(
+    Expression<bool> Function($$CardTransactionsTableFilterComposer f) f,
+  ) {
+    final $$CardTransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cardTransactions,
+      getReferencedColumn: (t) => t.cardId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardTransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.cardTransactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CreditCardsTableOrderingComposer
@@ -4850,6 +6370,21 @@ class $$CreditCardsTableOrderingComposer
 
   ColumnOrderings<double> get creditLimit => $composableBuilder(
     column: $table.creditLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get availableLimit => $composableBuilder(
+    column: $table.availableLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get cashLimit => $composableBuilder(
+    column: $table.cashLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get limitUpdatedAt => $composableBuilder(
+    column: $table.limitUpdatedAt,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -4940,6 +6475,19 @@ class $$CreditCardsTableAnnotationComposer
 
   GeneratedColumn<double> get creditLimit => $composableBuilder(
     column: $table.creditLimit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get availableLimit => $composableBuilder(
+    column: $table.availableLimit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get cashLimit =>
+      $composableBuilder(column: $table.cashLimit, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get limitUpdatedAt => $composableBuilder(
+    column: $table.limitUpdatedAt,
     builder: (column) => column,
   );
 
@@ -5041,6 +6589,31 @@ class $$CreditCardsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> cardTransactionsRefs<T extends Object>(
+    Expression<T> Function($$CardTransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$CardTransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cardTransactions,
+      getReferencedColumn: (t) => t.cardId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardTransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.cardTransactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CreditCardsTableTableManager
@@ -5059,6 +6632,7 @@ class $$CreditCardsTableTableManager
           PrefetchHooks Function({
             bool statementsRefs,
             bool statementTransactionsRefs,
+            bool cardTransactionsRefs,
           })
         > {
   $$CreditCardsTableTableManager(_$AppDatabase db, $CreditCardsTable table)
@@ -5080,6 +6654,9 @@ class $$CreditCardsTableTableManager
                 Value<String> network = const Value.absent(),
                 Value<String> last4 = const Value.absent(),
                 Value<double> creditLimit = const Value.absent(),
+                Value<double?> availableLimit = const Value.absent(),
+                Value<double?> cashLimit = const Value.absent(),
+                Value<DateTime?> limitUpdatedAt = const Value.absent(),
                 Value<int> statementDay = const Value.absent(),
                 Value<int> dueDay = const Value.absent(),
                 Value<double> totalDue = const Value.absent(),
@@ -5099,6 +6676,9 @@ class $$CreditCardsTableTableManager
                 network: network,
                 last4: last4,
                 creditLimit: creditLimit,
+                availableLimit: availableLimit,
+                cashLimit: cashLimit,
+                limitUpdatedAt: limitUpdatedAt,
                 statementDay: statementDay,
                 dueDay: dueDay,
                 totalDue: totalDue,
@@ -5120,6 +6700,9 @@ class $$CreditCardsTableTableManager
                 Value<String> network = const Value.absent(),
                 required String last4,
                 Value<double> creditLimit = const Value.absent(),
+                Value<double?> availableLimit = const Value.absent(),
+                Value<double?> cashLimit = const Value.absent(),
+                Value<DateTime?> limitUpdatedAt = const Value.absent(),
                 required int statementDay,
                 required int dueDay,
                 Value<double> totalDue = const Value.absent(),
@@ -5139,6 +6722,9 @@ class $$CreditCardsTableTableManager
                 network: network,
                 last4: last4,
                 creditLimit: creditLimit,
+                availableLimit: availableLimit,
+                cashLimit: cashLimit,
+                limitUpdatedAt: limitUpdatedAt,
                 statementDay: statementDay,
                 dueDay: dueDay,
                 totalDue: totalDue,
@@ -5161,12 +6747,17 @@ class $$CreditCardsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({statementsRefs = false, statementTransactionsRefs = false}) {
+              ({
+                statementsRefs = false,
+                statementTransactionsRefs = false,
+                cardTransactionsRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (statementsRefs) db.statements,
                     if (statementTransactionsRefs) db.statementTransactions,
+                    if (cardTransactionsRefs) db.cardTransactions,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -5211,6 +6802,26 @@ class $$CreditCardsTableTableManager
                           referencedColumn: 'card_id',
                           typedResults: items,
                         ),
+                      if (cardTransactionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CreditCardEntry,
+                          $CreditCardsTable,
+                          CardTransactionEntry,
+                          $CardTransactionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CreditCardsTableReferences
+                              ._cardTransactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CreditCardsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).cardTransactionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'card_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -5234,6 +6845,7 @@ typedef $$CreditCardsTableProcessedTableManager =
       PrefetchHooks Function({
         bool statementsRefs,
         bool statementTransactionsRefs,
+        bool cardTransactionsRefs,
       })
     >;
 typedef $$BankAccountsTableCreateCompanionBuilder =
@@ -6280,11 +7892,20 @@ typedef $$StatementsTableCreateCompanionBuilder = StatementsCompanion Function({
   required String billingMonth,
   required DateTime statementDate,
   required DateTime dueDate,
+  Value<DateTime?> billingPeriodStart,
+  Value<DateTime?> billingPeriodEnd,
   Value<double> totalDue,
   Value<double> minDue,
   Value<double> totalSpend,
   Value<double> totalCredits,
   Value<double> totalFees,
+  Value<double?> previousDues,
+  Value<double?> paymentsCredits,
+  Value<double?> purchasesDebit,
+  Value<double?> financeCharges,
+  Value<double?> availableCreditLimit,
+  Value<double?> availableCashLimit,
+  Value<int?> rewardPoints,
   Value<DateTime> parsedAt,
 });
 typedef $$StatementsTableUpdateCompanionBuilder = StatementsCompanion Function({
@@ -6293,11 +7914,20 @@ typedef $$StatementsTableUpdateCompanionBuilder = StatementsCompanion Function({
   Value<String> billingMonth,
   Value<DateTime> statementDate,
   Value<DateTime> dueDate,
+  Value<DateTime?> billingPeriodStart,
+  Value<DateTime?> billingPeriodEnd,
   Value<double> totalDue,
   Value<double> minDue,
   Value<double> totalSpend,
   Value<double> totalCredits,
   Value<double> totalFees,
+  Value<double?> previousDues,
+  Value<double?> paymentsCredits,
+  Value<double?> purchasesDebit,
+  Value<double?> financeCharges,
+  Value<double?> availableCreditLimit,
+  Value<double?> availableCashLimit,
+  Value<int?> rewardPoints,
   Value<DateTime> parsedAt,
 });
 
@@ -6346,6 +7976,26 @@ final class $$StatementsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$CardTransactionsTable, List<CardTransactionEntry>>
+  _cardTransactionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.cardTransactions,
+    aliasName: 'statements__id__card_transactions__statement_id',
+  );
+
+  $$CardTransactionsTableProcessedTableManager get cardTransactionsRefs {
+    final manager = $$CardTransactionsTableTableManager(
+      $_db,
+      $_db.cardTransactions,
+    ).filter((f) => f.statementId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _cardTransactionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$StatementsTableFilterComposer
@@ -6377,6 +8027,16 @@ class $$StatementsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get billingPeriodStart => $composableBuilder(
+    column: $table.billingPeriodStart,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get billingPeriodEnd => $composableBuilder(
+    column: $table.billingPeriodEnd,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<double> get totalDue => $composableBuilder(
     column: $table.totalDue,
     builder: (column) => ColumnFilters(column),
@@ -6399,6 +8059,41 @@ class $$StatementsTableFilterComposer
 
   ColumnFilters<double> get totalFees => $composableBuilder(
     column: $table.totalFees,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get previousDues => $composableBuilder(
+    column: $table.previousDues,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get paymentsCredits => $composableBuilder(
+    column: $table.paymentsCredits,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get purchasesDebit => $composableBuilder(
+    column: $table.purchasesDebit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get financeCharges => $composableBuilder(
+    column: $table.financeCharges,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get availableCreditLimit => $composableBuilder(
+    column: $table.availableCreditLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get availableCashLimit => $composableBuilder(
+    column: $table.availableCashLimit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get rewardPoints => $composableBuilder(
+    column: $table.rewardPoints,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6455,6 +8150,31 @@ class $$StatementsTableFilterComposer
         );
     return f(composer);
   }
+
+  Expression<bool> cardTransactionsRefs(
+    Expression<bool> Function($$CardTransactionsTableFilterComposer f) f,
+  ) {
+    final $$CardTransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cardTransactions,
+      getReferencedColumn: (t) => t.statementId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardTransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.cardTransactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$StatementsTableOrderingComposer
@@ -6486,6 +8206,16 @@ class $$StatementsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get billingPeriodStart => $composableBuilder(
+    column: $table.billingPeriodStart,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get billingPeriodEnd => $composableBuilder(
+    column: $table.billingPeriodEnd,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get totalDue => $composableBuilder(
     column: $table.totalDue,
     builder: (column) => ColumnOrderings(column),
@@ -6508,6 +8238,41 @@ class $$StatementsTableOrderingComposer
 
   ColumnOrderings<double> get totalFees => $composableBuilder(
     column: $table.totalFees,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get previousDues => $composableBuilder(
+    column: $table.previousDues,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get paymentsCredits => $composableBuilder(
+    column: $table.paymentsCredits,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get purchasesDebit => $composableBuilder(
+    column: $table.purchasesDebit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get financeCharges => $composableBuilder(
+    column: $table.financeCharges,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get availableCreditLimit => $composableBuilder(
+    column: $table.availableCreditLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get availableCashLimit => $composableBuilder(
+    column: $table.availableCashLimit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get rewardPoints => $composableBuilder(
+    column: $table.rewardPoints,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -6565,6 +8330,16 @@ class $$StatementsTableAnnotationComposer
   GeneratedColumn<DateTime> get dueDate =>
       $composableBuilder(column: $table.dueDate, builder: (column) => column);
 
+  GeneratedColumn<DateTime> get billingPeriodStart => $composableBuilder(
+    column: $table.billingPeriodStart,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get billingPeriodEnd => $composableBuilder(
+    column: $table.billingPeriodEnd,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get totalDue =>
       $composableBuilder(column: $table.totalDue, builder: (column) => column);
 
@@ -6583,6 +8358,41 @@ class $$StatementsTableAnnotationComposer
 
   GeneratedColumn<double> get totalFees =>
       $composableBuilder(column: $table.totalFees, builder: (column) => column);
+
+  GeneratedColumn<double> get previousDues => $composableBuilder(
+    column: $table.previousDues,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get paymentsCredits => $composableBuilder(
+    column: $table.paymentsCredits,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get purchasesDebit => $composableBuilder(
+    column: $table.purchasesDebit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get financeCharges => $composableBuilder(
+    column: $table.financeCharges,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get availableCreditLimit => $composableBuilder(
+    column: $table.availableCreditLimit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get availableCashLimit => $composableBuilder(
+    column: $table.availableCashLimit,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get rewardPoints => $composableBuilder(
+    column: $table.rewardPoints,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get parsedAt =>
       $composableBuilder(column: $table.parsedAt, builder: (column) => column);
@@ -6635,6 +8445,31 @@ class $$StatementsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> cardTransactionsRefs<T extends Object>(
+    Expression<T> Function($$CardTransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$CardTransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.cardTransactions,
+      getReferencedColumn: (t) => t.statementId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CardTransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.cardTransactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$StatementsTableTableManager
@@ -6650,7 +8485,11 @@ class $$StatementsTableTableManager
           $$StatementsTableUpdateCompanionBuilder,
           (StatementEntry, $$StatementsTableReferences),
           StatementEntry,
-          PrefetchHooks Function({bool cardId, bool statementTransactionsRefs})
+          PrefetchHooks Function({
+            bool cardId,
+            bool statementTransactionsRefs,
+            bool cardTransactionsRefs,
+          })
         > {
   $$StatementsTableTableManager(_$AppDatabase db, $StatementsTable table)
     : super(
@@ -6670,11 +8509,20 @@ class $$StatementsTableTableManager
                 Value<String> billingMonth = const Value.absent(),
                 Value<DateTime> statementDate = const Value.absent(),
                 Value<DateTime> dueDate = const Value.absent(),
+                Value<DateTime?> billingPeriodStart = const Value.absent(),
+                Value<DateTime?> billingPeriodEnd = const Value.absent(),
                 Value<double> totalDue = const Value.absent(),
                 Value<double> minDue = const Value.absent(),
                 Value<double> totalSpend = const Value.absent(),
                 Value<double> totalCredits = const Value.absent(),
                 Value<double> totalFees = const Value.absent(),
+                Value<double?> previousDues = const Value.absent(),
+                Value<double?> paymentsCredits = const Value.absent(),
+                Value<double?> purchasesDebit = const Value.absent(),
+                Value<double?> financeCharges = const Value.absent(),
+                Value<double?> availableCreditLimit = const Value.absent(),
+                Value<double?> availableCashLimit = const Value.absent(),
+                Value<int?> rewardPoints = const Value.absent(),
                 Value<DateTime> parsedAt = const Value.absent(),
               }) => StatementsCompanion(
                 id: id,
@@ -6682,11 +8530,20 @@ class $$StatementsTableTableManager
                 billingMonth: billingMonth,
                 statementDate: statementDate,
                 dueDate: dueDate,
+                billingPeriodStart: billingPeriodStart,
+                billingPeriodEnd: billingPeriodEnd,
                 totalDue: totalDue,
                 minDue: minDue,
                 totalSpend: totalSpend,
                 totalCredits: totalCredits,
                 totalFees: totalFees,
+                previousDues: previousDues,
+                paymentsCredits: paymentsCredits,
+                purchasesDebit: purchasesDebit,
+                financeCharges: financeCharges,
+                availableCreditLimit: availableCreditLimit,
+                availableCashLimit: availableCashLimit,
+                rewardPoints: rewardPoints,
                 parsedAt: parsedAt,
               ),
           createCompanionCallback:
@@ -6696,11 +8553,20 @@ class $$StatementsTableTableManager
                 required String billingMonth,
                 required DateTime statementDate,
                 required DateTime dueDate,
+                Value<DateTime?> billingPeriodStart = const Value.absent(),
+                Value<DateTime?> billingPeriodEnd = const Value.absent(),
                 Value<double> totalDue = const Value.absent(),
                 Value<double> minDue = const Value.absent(),
                 Value<double> totalSpend = const Value.absent(),
                 Value<double> totalCredits = const Value.absent(),
                 Value<double> totalFees = const Value.absent(),
+                Value<double?> previousDues = const Value.absent(),
+                Value<double?> paymentsCredits = const Value.absent(),
+                Value<double?> purchasesDebit = const Value.absent(),
+                Value<double?> financeCharges = const Value.absent(),
+                Value<double?> availableCreditLimit = const Value.absent(),
+                Value<double?> availableCashLimit = const Value.absent(),
+                Value<int?> rewardPoints = const Value.absent(),
                 Value<DateTime> parsedAt = const Value.absent(),
               }) => StatementsCompanion.insert(
                 id: id,
@@ -6708,11 +8574,20 @@ class $$StatementsTableTableManager
                 billingMonth: billingMonth,
                 statementDate: statementDate,
                 dueDate: dueDate,
+                billingPeriodStart: billingPeriodStart,
+                billingPeriodEnd: billingPeriodEnd,
                 totalDue: totalDue,
                 minDue: minDue,
                 totalSpend: totalSpend,
                 totalCredits: totalCredits,
                 totalFees: totalFees,
+                previousDues: previousDues,
+                paymentsCredits: paymentsCredits,
+                purchasesDebit: purchasesDebit,
+                financeCharges: financeCharges,
+                availableCreditLimit: availableCreditLimit,
+                availableCashLimit: availableCashLimit,
+                rewardPoints: rewardPoints,
                 parsedAt: parsedAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -6724,11 +8599,16 @@ class $$StatementsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({cardId = false, statementTransactionsRefs = false}) {
+              ({
+                cardId = false,
+                statementTransactionsRefs = false,
+                cardTransactionsRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (statementTransactionsRefs) db.statementTransactions,
+                    if (cardTransactionsRefs) db.cardTransactions,
                   ],
                   addJoins:
                       <
@@ -6782,6 +8662,26 @@ class $$StatementsTableTableManager
                           referencedColumn: 'statement_id',
                           typedResults: items,
                         ),
+                      if (cardTransactionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          StatementEntry,
+                          $StatementsTable,
+                          CardTransactionEntry,
+                          $CardTransactionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$StatementsTableReferences
+                              ._cardTransactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$StatementsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).cardTransactionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'statement_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -6802,7 +8702,11 @@ typedef $$StatementsTableProcessedTableManager =
       $$StatementsTableUpdateCompanionBuilder,
       (StatementEntry, $$StatementsTableReferences),
       StatementEntry,
-      PrefetchHooks Function({bool cardId, bool statementTransactionsRefs})
+      PrefetchHooks Function({
+        bool cardId,
+        bool statementTransactionsRefs,
+        bool cardTransactionsRefs,
+      })
     >;
 typedef $$StatementTransactionsTableCreateCompanionBuilder =
     StatementTransactionsCompanion Function({
@@ -7319,6 +9223,570 @@ typedef $$StatementTransactionsTableProcessedTableManager =
       StatementTransactionEntry,
       PrefetchHooks Function({bool statementId, bool cardId})
     >;
+typedef $$CardTransactionsTableCreateCompanionBuilder =
+    CardTransactionsCompanion Function({
+      Value<int> id,
+      required int cardId,
+      Value<int?> statementId,
+      required DateTime txDate,
+      required String merchant,
+      required double amount,
+      Value<bool> isCredit,
+      Value<String> category,
+      Value<String> source,
+      Value<bool> isFlaggedFee,
+      Value<String> flagReason,
+      Value<bool> isEmiInstallment,
+      Value<DateTime> createdAt,
+    });
+typedef $$CardTransactionsTableUpdateCompanionBuilder =
+    CardTransactionsCompanion Function({
+      Value<int> id,
+      Value<int> cardId,
+      Value<int?> statementId,
+      Value<DateTime> txDate,
+      Value<String> merchant,
+      Value<double> amount,
+      Value<bool> isCredit,
+      Value<String> category,
+      Value<String> source,
+      Value<bool> isFlaggedFee,
+      Value<String> flagReason,
+      Value<bool> isEmiInstallment,
+      Value<DateTime> createdAt,
+    });
+
+final class $$CardTransactionsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $CardTransactionsTable,
+          CardTransactionEntry
+        > {
+  $$CardTransactionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CreditCardsTable _cardIdTable(_$AppDatabase db) => db.creditCards
+      .createAlias('card_transactions__card_id__credit_cards__id');
+
+  $$CreditCardsTableProcessedTableManager get cardId {
+    final $_column = $_itemColumn<int>('card_id')!;
+
+    final manager = $$CreditCardsTableTableManager(
+      $_db,
+      $_db.creditCards,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_cardIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $StatementsTable _statementIdTable(_$AppDatabase db) => db.statements
+      .createAlias('card_transactions__statement_id__statements__id');
+
+  $$StatementsTableProcessedTableManager? get statementId {
+    final $_column = $_itemColumn<int>('statement_id');
+    if ($_column == null) return null;
+    final manager = $$StatementsTableTableManager(
+      $_db,
+      $_db.statements,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_statementIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$CardTransactionsTableFilterComposer
+    extends Composer<_$AppDatabase, $CardTransactionsTable> {
+  $$CardTransactionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get txDate => $composableBuilder(
+    column: $table.txDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get merchant => $composableBuilder(
+    column: $table.merchant,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isCredit => $composableBuilder(
+    column: $table.isCredit,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isFlaggedFee => $composableBuilder(
+    column: $table.isFlaggedFee,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get flagReason => $composableBuilder(
+    column: $table.flagReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isEmiInstallment => $composableBuilder(
+    column: $table.isEmiInstallment,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CreditCardsTableFilterComposer get cardId {
+    final $$CreditCardsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableFilterComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StatementsTableFilterComposer get statementId {
+    final $$StatementsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.statementId,
+      referencedTable: $db.statements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StatementsTableFilterComposer(
+            $db: $db,
+            $table: $db.statements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CardTransactionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CardTransactionsTable> {
+  $$CardTransactionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get txDate => $composableBuilder(
+    column: $table.txDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get merchant => $composableBuilder(
+    column: $table.merchant,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isCredit => $composableBuilder(
+    column: $table.isCredit,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isFlaggedFee => $composableBuilder(
+    column: $table.isFlaggedFee,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get flagReason => $composableBuilder(
+    column: $table.flagReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isEmiInstallment => $composableBuilder(
+    column: $table.isEmiInstallment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CreditCardsTableOrderingComposer get cardId {
+    final $$CreditCardsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableOrderingComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StatementsTableOrderingComposer get statementId {
+    final $$StatementsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.statementId,
+      referencedTable: $db.statements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StatementsTableOrderingComposer(
+            $db: $db,
+            $table: $db.statements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CardTransactionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CardTransactionsTable> {
+  $$CardTransactionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get txDate =>
+      $composableBuilder(column: $table.txDate, builder: (column) => column);
+
+  GeneratedColumn<String> get merchant =>
+      $composableBuilder(column: $table.merchant, builder: (column) => column);
+
+  GeneratedColumn<double> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<bool> get isCredit =>
+      $composableBuilder(column: $table.isCredit, builder: (column) => column);
+
+  GeneratedColumn<String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<bool> get isFlaggedFee => $composableBuilder(
+    column: $table.isFlaggedFee,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get flagReason => $composableBuilder(
+    column: $table.flagReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isEmiInstallment => $composableBuilder(
+    column: $table.isEmiInstallment,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$CreditCardsTableAnnotationComposer get cardId {
+    final $$CreditCardsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$StatementsTableAnnotationComposer get statementId {
+    final $$StatementsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.statementId,
+      referencedTable: $db.statements,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$StatementsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.statements,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CardTransactionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CardTransactionsTable,
+          CardTransactionEntry,
+          $$CardTransactionsTableFilterComposer,
+          $$CardTransactionsTableOrderingComposer,
+          $$CardTransactionsTableAnnotationComposer,
+          $$CardTransactionsTableCreateCompanionBuilder,
+          $$CardTransactionsTableUpdateCompanionBuilder,
+          (CardTransactionEntry, $$CardTransactionsTableReferences),
+          CardTransactionEntry,
+          PrefetchHooks Function({bool cardId, bool statementId})
+        > {
+  $$CardTransactionsTableTableManager(
+    _$AppDatabase db,
+    $CardTransactionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CardTransactionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CardTransactionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CardTransactionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> cardId = const Value.absent(),
+                Value<int?> statementId = const Value.absent(),
+                Value<DateTime> txDate = const Value.absent(),
+                Value<String> merchant = const Value.absent(),
+                Value<double> amount = const Value.absent(),
+                Value<bool> isCredit = const Value.absent(),
+                Value<String> category = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<bool> isFlaggedFee = const Value.absent(),
+                Value<String> flagReason = const Value.absent(),
+                Value<bool> isEmiInstallment = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => CardTransactionsCompanion(
+                id: id,
+                cardId: cardId,
+                statementId: statementId,
+                txDate: txDate,
+                merchant: merchant,
+                amount: amount,
+                isCredit: isCredit,
+                category: category,
+                source: source,
+                isFlaggedFee: isFlaggedFee,
+                flagReason: flagReason,
+                isEmiInstallment: isEmiInstallment,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int cardId,
+                Value<int?> statementId = const Value.absent(),
+                required DateTime txDate,
+                required String merchant,
+                required double amount,
+                Value<bool> isCredit = const Value.absent(),
+                Value<String> category = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<bool> isFlaggedFee = const Value.absent(),
+                Value<String> flagReason = const Value.absent(),
+                Value<bool> isEmiInstallment = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => CardTransactionsCompanion.insert(
+                id: id,
+                cardId: cardId,
+                statementId: statementId,
+                txDate: txDate,
+                merchant: merchant,
+                amount: amount,
+                isCredit: isCredit,
+                category: category,
+                source: source,
+                isFlaggedFee: isFlaggedFee,
+                flagReason: flagReason,
+                isEmiInstallment: isEmiInstallment,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CardTransactionsTable, CardTransactionEntry>(
+                    table,
+                  ),
+                  $$CardTransactionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({cardId = false, statementId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (cardId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.cardId,
+                        referencedTable: $$CardTransactionsTableReferences
+                            ._cardIdTable(db),
+                        referencedColumn: $$CardTransactionsTableReferences
+                            ._cardIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+                    if (statementId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.statementId,
+                        referencedTable: $$CardTransactionsTableReferences
+                            ._statementIdTable(db),
+                        referencedColumn: $$CardTransactionsTableReferences
+                            ._statementIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$CardTransactionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CardTransactionsTable,
+      CardTransactionEntry,
+      $$CardTransactionsTableFilterComposer,
+      $$CardTransactionsTableOrderingComposer,
+      $$CardTransactionsTableAnnotationComposer,
+      $$CardTransactionsTableCreateCompanionBuilder,
+      $$CardTransactionsTableUpdateCompanionBuilder,
+      (CardTransactionEntry, $$CardTransactionsTableReferences),
+      CardTransactionEntry,
+      PrefetchHooks Function({bool cardId, bool statementId})
+    >;
 typedef $$AiMessagesTableCreateCompanionBuilder = AiMessagesCompanion Function({
   Value<int> id,
   required String role,
@@ -7718,6 +10186,8 @@ class $AppDatabaseManager {
       $$StatementsTableTableManager(_db, _db.statements);
   $$StatementTransactionsTableTableManager get statementTransactions =>
       $$StatementTransactionsTableTableManager(_db, _db.statementTransactions);
+  $$CardTransactionsTableTableManager get cardTransactions =>
+      $$CardTransactionsTableTableManager(_db, _db.cardTransactions);
   $$AiMessagesTableTableManager get aiMessages =>
       $$AiMessagesTableTableManager(_db, _db.aiMessages);
   $$SmsSyncCheckpointsTableTableManager get smsSyncCheckpoints =>

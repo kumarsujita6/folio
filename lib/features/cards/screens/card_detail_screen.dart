@@ -12,9 +12,11 @@ import '../../../data/providers/folio_providers.dart';
 import '../../statements/parser/statement_text_utils.dart';
 import '../../statements/screens/statement_overview_screen.dart';
 import '../../statements/statement_import_coordinator.dart';
+import '../domain/billing_cycle_utils.dart';
 import '../skins/procedural_card_widget.dart';
 import '../skins/tilt_card_wrapper.dart';
 import '../widgets/card_form_sheet.dart';
+import '../widgets/log_spend_sheet.dart';
 import '../widgets/upi_pay_sheet.dart';
 
 /// Hero-expanded credit card detail view with utilization bar, billing cycle
@@ -44,13 +46,31 @@ class CardDetailScreen extends ConsumerWidget {
       paymentHistoryProvider((entityType: 'card', entityId: card.id)),
     );
     final statementsAsync = ref.watch(cardStatementsProvider(card.id));
+    final cardTxs = ref.watch(cardTransactionsProvider(card.id)).value ?? const [];
+    final unbilledTxs = cardTxs.where((t) => t.statementId == null).toList();
+    final unbilledTotal = unbilledTxs
+        .fold<double>(0, (s, t) => s + (t.isCredit ? -t.amount : t.amount))
+        .clamp(0.0, double.infinity);
 
+    final cycle = BillingCycleUtils.compute(
+      statementDay: card.statementDay,
+      dueDay: card.dueDay,
+    );
     final remaining = card.isPaidThisCycle
         ? 0.0
         : (card.totalDue - card.paidAmount).clamp(0.0, double.infinity);
+    final hasLiveLimit = card.availableLimit != null && card.creditLimit > 0;
+    final blockedLimit = hasLiveLimit
+        ? (card.creditLimit - card.availableLimit!).clamp(0.0, card.creditLimit)
+        : (remaining + unbilledTotal);
+    final includesEmiPrincipal =
+        hasLiveLimit && blockedLimit > (remaining + unbilledTotal + 100);
     final utilization = card.creditLimit > 0
-        ? (remaining / card.creditLimit).clamp(0.0, 1.0)
+        ? (blockedLimit / card.creditLimit).clamp(0.0, 1.0)
         : 0.0;
+    final utilColor = utilization > 0.7
+        ? FolioColors.crimson
+        : (utilization >= 0.3 ? FolioColors.amber : FolioColors.emerald);
     final dueDate = DueDateUtils.nextDueDate(card.dueDay);
     final stmtDate = DueDateUtils.nextStatementDate(card.statementDay);
 
@@ -105,7 +125,7 @@ class CardDetailScreen extends ConsumerWidget {
             children: [
               Expanded(
                 child: _StatTile(
-                  label: 'REMAINING DUE',
+                  label: 'BILLED DUE',
                   value: CurrencyFormatter.formatInr(remaining),
                   valueColor:
                       card.isPaidThisCycle ? FolioColors.emerald : null,
@@ -114,8 +134,27 @@ class CardDetailScreen extends ConsumerWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: _StatTile(
+                  label: 'UNBILLED THIS CYCLE',
+                  value: CurrencyFormatter.formatInr(unbilledTotal),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _StatTile(
                   label: 'MINIMUM DUE',
                   value: CurrencyFormatter.formatInr(card.minDue),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _StatTile(
+                  label: 'NEXT BILL',
+                  value:
+                      'In ${cycle.daysUntilNextStatement} day${cycle.daysUntilNextStatement == 1 ? '' : 's'}',
                 ),
               ),
             ],
@@ -140,7 +179,7 @@ class CardDetailScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
 
-          // Credit utilization card
+          // Total Blocked Limit & Credit utilization card
           if (card.creditLimit > 0)
             Container(
               padding: const EdgeInsets.all(16),
@@ -154,21 +193,47 @@ class CardDetailScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        'UTILIZATION',
-                        style: Theme.of(context).textTheme.labelSmall,
+                      Expanded(
+                        child: Text(
+                          'TOTAL BLOCKED LIMIT',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Text(
                         '${(utilization * 100).toStringAsFixed(1)}% of ${CurrencyFormatter.formatCompact(card.creditLimit)}',
                         style: TextStyle(
-                          color: utilization > 0.3
-                              ? FolioColors.amber
-                              : FolioColors.emerald,
+                          color: utilColor,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          CurrencyFormatter.formatInr(blockedLimit),
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      if (card.availableLimit != null)
+                        Text(
+                          'Avl ${CurrencyFormatter.formatInr(card.availableLimit!)}',
+                          style: TextStyle(
+                            color: context.folioTextSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -178,15 +243,19 @@ class CardDetailScreen extends ConsumerWidget {
                       value: utilization,
                       minHeight: 7,
                       backgroundColor: context.folioElevated,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        utilization > 0.7
-                            ? FolioColors.crimson
-                            : (utilization > 0.3
-                                ? FolioColors.amber
-                                : FolioColors.emerald),
-                      ),
+                      valueColor: AlwaysStoppedAnimation<Color>(utilColor),
                     ),
                   ),
+                  if (includesEmiPrincipal) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Blocked limit exceeds Billed + Unbilled \u2014 likely includes active EMI principal.',
+                      style: TextStyle(
+                        color: context.folioTextMuted,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -251,10 +320,27 @@ class CardDetailScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
 
-          // UPI Quick-Pay & Import Statement PDF quick actions
+          // Log Spend, UPI Quick-Pay & Import Statement PDF quick actions
           Row(
             children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    LogSpendSheet.show(context, card: card);
+                  },
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Log Spend'),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
               if (!card.isPaidThisCycle && remaining > 0) ...[
+                const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton.tonalIcon(
                     onPressed: () {
@@ -275,8 +361,8 @@ class CardDetailScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
               ],
+              const SizedBox(width: 8),
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: () {
@@ -288,7 +374,7 @@ class CardDetailScreen extends ConsumerWidget {
                     );
                   },
                   icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                  label: const Text('Import PDF'),
+                  label: const Text('PDF'),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 13),
                     shape: RoundedRectangleBorder(
@@ -299,6 +385,61 @@ class CardDetailScreen extends ConsumerWidget {
               ),
             ],
           ),
+
+          if (unbilledTxs.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            Text(
+              'UNBILLED SPENDS (${unbilledTxs.length})',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    letterSpacing: 1.2,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            for (final tx in unbilledTxs)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  color: context.folioSurface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: context.folioBorder),
+                ),
+                child: ListTile(
+                  dense: true,
+                  title: Text(
+                    tx.merchant,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    '${DueDateUtils.formatShort(tx.txDate)} \u00B7 ${tx.category} \u00B7 ${tx.source.toUpperCase()}',
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${tx.isCredit ? '+' : ''}${CurrencyFormatter.formatInr(tx.amount)}',
+                        style: TextStyle(
+                          color: tx.isCredit
+                              ? FolioColors.emerald
+                              : context.folioTextPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Delete',
+                        icon: const Icon(Icons.close_rounded, size: 16),
+                        onPressed: () => ref
+                            .read(folioRepositoryProvider)
+                            .deleteCardTransaction(tx.id),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
 
           if (card.pdfPassword != null && card.pdfPassword!.isNotEmpty) ...[
             const SizedBox(height: 6),

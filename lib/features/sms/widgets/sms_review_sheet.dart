@@ -5,11 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../../cards/domain/billing_cycle_utils.dart';
+import '../../statements/parser/statement_models.dart';
+import '../../statements/parser/transaction_categorizer.dart';
 import '../parser/sms_models.dart';
 
-/// Review-First batch confirmation sheet for on-device parsed SMS alerts.
-/// Raw SMS bodies are never stored and are never passed to the AI assistant.
+/// Review-First batch confirmation sheet for on-device parsed SMS & IMAP alerts.
+/// Raw message bodies are never stored and are never passed to the AI assistant.
 class SmsReviewSheet extends ConsumerStatefulWidget {
   const SmsReviewSheet({super.key, required this.updates});
 
@@ -63,7 +67,54 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                 dueDay: u.dueDay,
                 remindersEnabled: reminders,
               );
+              if (u.availableLimit != null) {
+                await repo.updateCardAvailableLimit(
+                  cardId: card.id,
+                  availableLimit: u.availableLimit!,
+                );
+              }
               appliedCount++;
+            }
+          case SmsUpdateType.cardSpend:
+            final card = _matchCard(cards, u.bankName, u.last4);
+            if (card != null) {
+              final txDate =
+                  u.txDate ?? DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
+              final cycle = BillingCycleUtils.compute(
+                statementDay: card.statementDay,
+                dueDay: card.dueDay,
+              );
+              // Only track spends occurring after last closed statement date as Unbilled.
+              if (cycle.isUnbilledDate(txDate) ||
+                  txDate.isAfter(cycle.lastStatementDate)) {
+                final merchant = u.merchant ?? '${u.bankName} Card Spend';
+                final cat = TransactionCategorizer.categorize(
+                  ParsedTransaction(
+                    date: txDate,
+                    merchant: merchant,
+                    amount: u.amount,
+                    isCredit: u.isCredit,
+                    rawLine: merchant,
+                  ),
+                );
+                await repo.logCardTransaction(
+                  cardId: card.id,
+                  txDate: DateTime(txDate.year, txDate.month, txDate.day),
+                  merchant: merchant,
+                  amount: u.amount,
+                  isCredit: u.isCredit,
+                  category: cat,
+                  source: u.source,
+                  updatedAvailableLimit: u.availableLimit,
+                );
+                appliedCount++;
+              } else if (u.availableLimit != null) {
+                await repo.updateCardAvailableLimit(
+                  cardId: card.id,
+                  availableLimit: u.availableLimit!,
+                );
+                appliedCount++;
+              }
             }
           case SmsUpdateType.paymentConfirmation:
             final card = _matchCard(cards, u.bankName, u.last4);
@@ -72,7 +123,9 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                 card,
                 markPaid: true,
                 remindersEnabled: reminders,
-                note: 'Confirmed via on-device SMS sync',
+                note: u.source == 'imap'
+                    ? 'Confirmed via IMAP email alert'
+                    : 'Confirmed via on-device SMS sync',
               );
               appliedCount++;
             }
@@ -96,7 +149,7 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
           SnackBar(
             content: Text(
               appliedCount > 0
-                  ? 'Applied $appliedCount SMS update${appliedCount == 1 ? '' : 's'} locally.'
+                  ? 'Applied $appliedCount alert update${appliedCount == 1 ? '' : 's'} locally.'
                   : 'Checkpoint saved. No matching accounts needed updates.',
             ),
           ),
@@ -108,24 +161,32 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
     }
   }
 
-  T? _matchCard<T>(List<dynamic> cards, String bank, String? last4) {
+  CreditCardEntry? _matchCard(
+    List<CreditCardEntry> cards,
+    String bank,
+    String? last4,
+  ) {
     final bLower = bank.toLowerCase();
     for (final c in cards) {
-      if (last4 != null && c.last4 == last4) return c as T;
+      if (last4 != null && c.last4 == last4) return c;
     }
     for (final c in cards) {
-      if ((c.bankName as String).toLowerCase().contains(bLower)) return c as T;
+      if (c.bankName.toLowerCase().contains(bLower)) return c;
     }
     return null;
   }
 
-  T? _matchBank<T>(List<dynamic> banks, String bank, String? last4) {
+  BankAccountEntry? _matchBank(
+    List<BankAccountEntry> banks,
+    String bank,
+    String? last4,
+  ) {
     final bLower = bank.toLowerCase();
     for (final b in banks) {
-      if (last4 != null && b.last4 == last4) return b as T;
+      if (last4 != null && b.last4 == last4) return b;
     }
     for (final b in banks) {
-      if ((b.bankName as String).toLowerCase().contains(bLower)) return b as T;
+      if (b.bankName.toLowerCase().contains(bLower)) return b;
     }
     return null;
   }
@@ -151,17 +212,17 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Review SMS Updates (${widget.updates.length})',
+              'Review Alerts (${widget.updates.length})',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 4),
             Text(
-              'Parsed strictly on-device. Raw SMS text is never stored or sent to AI.',
+              'Parsed strictly on-device. Raw SMS/email bodies are never stored or sent to AI.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 320),
+              constraints: const BoxConstraints(maxHeight: 340),
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: widget.updates.length,
@@ -171,14 +232,20 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                   final checked = _selectedIndices.contains(idx);
                   final icon = switch (u.type) {
                     SmsUpdateType.cardBillDue => Icons.credit_card_rounded,
+                    SmsUpdateType.cardSpend => Icons.receipt_long_rounded,
                     SmsUpdateType.paymentConfirmation =>
                       Icons.check_circle_rounded,
                     SmsUpdateType.loanEmiDue => Icons.event_repeat_rounded,
                     SmsUpdateType.bankBalance => Icons.account_balance_rounded,
                   };
-                  final color = u.type == SmsUpdateType.paymentConfirmation
+                  final color = u.type == SmsUpdateType.paymentConfirmation ||
+                          u.isCredit
                       ? FolioColors.emerald
                       : context.folioAccent;
+                  final sourceBadge = u.source == 'imap' ? 'IMAP' : 'SMS';
+                  final avlText = u.availableLimit != null
+                      ? ' \u00B7 Avl Lmt ${CurrencyFormatter.formatCompact(u.availableLimit!)}'
+                      : '';
                   return Container(
                     decoration: BoxDecoration(
                       color: context.folioSurface,
@@ -206,7 +273,7 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                         ),
                       ),
                       subtitle: Text(
-                        CurrencyFormatter.formatInr(u.amount),
+                        '$sourceBadge \u00B7 ${CurrencyFormatter.formatInr(u.amount)}$avlText',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),

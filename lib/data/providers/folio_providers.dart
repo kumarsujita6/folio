@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/network/ai_http_guard.dart';
+import '../../core/network/network_policy_guard.dart';
 import '../../core/services/backup_crypto_service.dart';
 import '../../core/services/biometric_lock_service.dart';
 import '../../core/services/notification_service.dart';
@@ -10,6 +11,7 @@ import '../../core/services/settings_service.dart';
 import '../../core/utils/cash_flow_utils.dart';
 import '../../features/cards/nfc/nfc_card_reader_service.dart';
 import '../../features/cards/upi/upi_quick_pay_service.dart';
+import '../../features/imap/imap_sync_service.dart';
 import '../../features/sms/parser/sms_models.dart';
 import '../../features/sms/parser/sms_parser.dart';
 import '../db/app_database.dart';
@@ -48,8 +50,16 @@ final upiQuickPayServiceProvider = Provider<UpiQuickPayService>(
   (ref) => UpiQuickPayService(platform: ref.watch(platformChannelProvider)),
 );
 
+final networkPolicyGuardProvider = Provider<NetworkPolicyGuard>(
+  (ref) => NetworkPolicyGuard(),
+);
+
 final aiHttpGuardProvider = Provider<AiHttpGuard>(
-  (ref) => AiHttpGuard(),
+  (ref) => AiHttpGuard(policyGuard: ref.watch(networkPolicyGuardProvider)),
+);
+
+final imapSyncServiceProvider = Provider<ImapSyncService>(
+  (ref) => ImapSyncService(policyGuard: ref.watch(networkPolicyGuardProvider)),
 );
 
 final folioRepositoryProvider = Provider<FolioRepository>((ref) {
@@ -108,6 +118,18 @@ final statementTransactionsProvider =
   },
 );
 
+// --- Unified Card Transactions (Schema v4: Unbilled + Billed) ---
+
+final unbilledTransactionsProvider =
+    StreamProvider<List<CardTransactionEntry>>((ref) {
+  return ref.watch(folioRepositoryProvider).watchUnbilledTransactions();
+});
+
+final cardTransactionsProvider =
+    StreamProvider.family<List<CardTransactionEntry>, int>((ref, cardId) {
+  return ref.watch(folioRepositoryProvider).watchCardTransactions(cardId);
+});
+
 // --- AI Messages (Schema v3) ---
 
 final aiMessagesProvider = StreamProvider<List<AiMessageEntry>>((ref) {
@@ -154,6 +176,11 @@ class AppSettingsState {
     this.geminiModel = SettingsService.defaultGeminiModel,
     this.persistAiChat = false,
     this.smsSyncEnabled = false,
+    this.imapEnabled = false,
+    this.imapHost = SettingsService.defaultImapHost,
+    this.hasImapCredentials = false,
+    this.imapEmailMasked,
+    this.imapLastSyncAt,
     this.loaded = false,
   });
 
@@ -166,6 +193,11 @@ class AppSettingsState {
   final String geminiModel;
   final bool persistAiChat;
   final bool smsSyncEnabled;
+  final bool imapEnabled;
+  final String imapHost;
+  final bool hasImapCredentials;
+  final String? imapEmailMasked;
+  final DateTime? imapLastSyncAt;
   final bool loaded;
 
   AppSettingsState copyWith({
@@ -178,6 +210,11 @@ class AppSettingsState {
     String? geminiModel,
     bool? persistAiChat,
     bool? smsSyncEnabled,
+    bool? imapEnabled,
+    String? imapHost,
+    bool? hasImapCredentials,
+    String? imapEmailMasked,
+    DateTime? imapLastSyncAt,
     bool? loaded,
   }) {
     return AppSettingsState(
@@ -190,6 +227,11 @@ class AppSettingsState {
       geminiModel: geminiModel ?? this.geminiModel,
       persistAiChat: persistAiChat ?? this.persistAiChat,
       smsSyncEnabled: smsSyncEnabled ?? this.smsSyncEnabled,
+      imapEnabled: imapEnabled ?? this.imapEnabled,
+      imapHost: imapHost ?? this.imapHost,
+      hasImapCredentials: hasImapCredentials ?? this.hasImapCredentials,
+      imapEmailMasked: imapEmailMasked ?? this.imapEmailMasked,
+      imapLastSyncAt: imapLastSyncAt ?? this.imapLastSyncAt,
       loaded: loaded ?? this.loaded,
     );
   }
@@ -200,6 +242,14 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
   AppSettingsState build() {
     Future.microtask(_load);
     return const AppSettingsState();
+  }
+
+  static String? _maskEmail(String? email) {
+    if (email == null || !email.contains('@')) return null;
+    final parts = email.split('@');
+    final local = parts.first;
+    final shown = local.length <= 2 ? local : local.substring(0, 2);
+    return '$shown\u2022\u2022\u2022@${parts.last}';
   }
 
   Future<void> _load() async {
@@ -214,6 +264,11 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
     final geminiModel = await settings.readGeminiModel();
     final persistAiChat = await settings.readPersistAiChat();
     final smsSyncEnabled = await settings.readSmsSyncEnabled();
+    final imapEnabled = await settings.readImapEnabled();
+    final imapHost = await settings.readImapHost();
+    final imapEmail = await settings.readImapEmail();
+    final imapPass = await settings.readImapAppPassword();
+    final imapLastSyncAt = await settings.readImapLastSyncAt();
     state = AppSettingsState(
       themeMode: themeMode,
       biometricEnabled: biometricEnabled,
@@ -224,6 +279,11 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
       geminiModel: geminiModel,
       persistAiChat: persistAiChat,
       smsSyncEnabled: smsSyncEnabled,
+      imapEnabled: imapEnabled,
+      imapHost: imapHost,
+      hasImapCredentials: imapEmail != null && imapPass != null,
+      imapEmailMasked: _maskEmail(imapEmail),
+      imapLastSyncAt: imapLastSyncAt,
       loaded: true,
     );
   }
@@ -284,6 +344,48 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
   Future<void> setSmsSyncEnabled(bool enabled) async {
     state = state.copyWith(smsSyncEnabled: enabled);
     await ref.read(settingsServiceProvider).writeSmsSyncEnabled(enabled);
+  }
+
+  Future<void> setImapEnabled(bool enabled) async {
+    state = state.copyWith(imapEnabled: enabled);
+    await ref.read(settingsServiceProvider).writeImapEnabled(enabled);
+  }
+
+  Future<void> setImapHost(String host) async {
+    final clean = host.trim().isEmpty
+        ? SettingsService.defaultImapHost
+        : host.trim();
+    state = state.copyWith(imapHost: clean);
+    await ref.read(settingsServiceProvider).writeImapHost(clean);
+  }
+
+  Future<void> setImapCredentials({
+    required String email,
+    required String appPassword,
+  }) async {
+    final settings = ref.read(settingsServiceProvider);
+    await settings.writeImapEmail(email);
+    await settings.writeImapAppPassword(appPassword);
+    state = state.copyWith(
+      hasImapCredentials:
+          email.trim().isNotEmpty && appPassword.replaceAll(' ', '').isNotEmpty,
+      imapEmailMasked: _maskEmail(email.trim()),
+    );
+  }
+
+  Future<void> deleteImapCredentials() async {
+    await ref.read(settingsServiceProvider).deleteImapCredentials();
+    state = state.copyWith(
+      imapEnabled: false,
+      hasImapCredentials: false,
+      imapEmailMasked: null,
+    );
+    await ref.read(settingsServiceProvider).writeImapEnabled(false);
+  }
+
+  Future<void> recordImapSync(DateTime dt) async {
+    await ref.read(settingsServiceProvider).writeImapLastSyncAt(dt);
+    state = state.copyWith(imapLastSyncAt: dt);
   }
 }
 
@@ -386,6 +488,16 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
     }
   }
 
+  void queueExternalUpdates(List<SmsParsedUpdate> incoming) {
+    if (incoming.isEmpty) return;
+    state = PendingSmsUpdatesState(
+      updates: [...state.updates, ...incoming],
+      latestDateMs: state.latestDateMs,
+      latestId: state.latestId,
+      scanning: false,
+    );
+  }
+
   Future<void> dismissAllAndAdvanceCheckpoint() async {
     if (state.latestDateMs > 0 || state.latestId > 0) {
       await ref.read(folioRepositoryProvider).saveSmsCheckpoint(
@@ -416,7 +528,7 @@ final selectedTabProvider = NotifierProvider<SelectedTabNotifier, int>(
 
 // --- Active Card Deck Filter & Selected Card ---
 
-enum CardsFilterMode { totalDue, allAccounts }
+enum CardsFilterMode { totalDue, unbilledSpends, allAccounts }
 
 class CardsFilterNotifier extends Notifier<CardsFilterMode> {
   @override

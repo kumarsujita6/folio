@@ -67,6 +67,7 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
   late DateTime _statementDate;
   late DateTime _dueDate;
   bool _saving = false;
+  bool _showDiagnostic = false;
 
   @override
   void initState() {
@@ -129,6 +130,7 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
       final billingMonth = StatementTextUtils.billingMonthOf(_statementDate);
       final remindersEnabled = ref.read(appSettingsProvider).remindersEnabled;
 
+      final h = widget.result.header;
       final stmtId = await ref
           .read(folioRepositoryProvider)
           .saveParsedStatementAndUpdateCard(
@@ -136,11 +138,21 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
             billingMonth: billingMonth,
             statementDate: _statementDate,
             dueDate: _dueDate,
+            billingPeriodStart: h.billingPeriodStart,
+            billingPeriodEnd: h.billingPeriodEnd,
             totalDue: totalDue,
             minDue: minDue,
             totalSpend: widget.result.totalSpend,
             totalCredits: widget.result.totalCredits,
             totalFees: widget.result.totalFees,
+            previousDues: h.previousDues,
+            paymentsCredits: h.paymentsCredits,
+            purchasesDebit: h.purchasesDebit,
+            financeCharges: h.financeCharges,
+            availableCreditLimit: h.availableCreditLimit,
+            availableCashLimit: h.availableCashLimit,
+            rewardPoints: h.rewardPoints,
+            creditLimitFromStatement: h.creditLimit,
             transactions: widget.result.transactions,
             savePdfPassword: widget.passwordToSave,
             remindersEnabled: remindersEnabled,
@@ -251,6 +263,102 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                       ),
                     ),
                     const SizedBox(height: 14),
+
+                    // Reconciliation badge against header PURCHASES/DEBIT
+                    if (result.header.purchasesDebit != null) ...[
+                      _ReconciliationBadge(result: result),
+                      const SizedBox(height: 10),
+                    ],
+
+                    // Hidden GST / EMI interest warning when header FINANCE CHARGES is 0.00
+                    if (result.hasHiddenEmiOrGstCharges) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: FolioColors.amber.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: FolioColors.amber.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline_rounded,
+                              size: 17,
+                              color: FolioColors.amber,
+                            ),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Header Finance Charges show \u20B90.00, but line-item EMI interest or GST charges were found below.',
+                                style: TextStyle(
+                                  color: FolioColors.amber,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+
+                    // Extended HDFC summary fields preview
+                    if (result.header.previousDues != null ||
+                        result.header.availableCreditLimit != null ||
+                        result.header.rewardPoints != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: context.folioSurface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: context.folioBorder),
+                        ),
+                        child: Wrap(
+                          spacing: 14,
+                          runSpacing: 8,
+                          children: [
+                            if (result.header.previousDues != null)
+                              _SummaryChip(
+                                label: 'Prev Dues',
+                                value: CurrencyFormatter.formatInr(
+                                  result.header.previousDues!,
+                                ),
+                              ),
+                            if (result.header.paymentsCredits != null)
+                              _SummaryChip(
+                                label: 'Payments',
+                                value: CurrencyFormatter.formatInr(
+                                  result.header.paymentsCredits!,
+                                ),
+                              ),
+                            if (result.header.purchasesDebit != null)
+                              _SummaryChip(
+                                label: 'Purchases',
+                                value: CurrencyFormatter.formatInr(
+                                  result.header.purchasesDebit!,
+                                ),
+                              ),
+                            if (result.header.availableCreditLimit != null)
+                              _SummaryChip(
+                                label: 'Avl Limit',
+                                value: CurrencyFormatter.formatCompact(
+                                  result.header.availableCreditLimit!,
+                                ),
+                              ),
+                            if (result.header.rewardPoints != null)
+                              _SummaryChip(
+                                label: 'Rewards',
+                                value: '${result.header.rewardPoints} pts',
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
 
                     if (hasAlerts) ...[
                       Container(
@@ -400,6 +508,139 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                     ),
                     const SizedBox(height: 22),
 
+                    const SizedBox(height: 14),
+
+                    // Collapsible RAM-only diagnostic viewer (never persisted)
+                    if (result.diagnosticPreview != null) ...[
+                      Container(
+                        decoration: BoxDecoration(
+                          color: context.folioSurface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: context.folioBorder),
+                        ),
+                        child: Column(
+                          children: [
+                            InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(
+                                  () => _showDiagnostic = !_showDiagnostic,
+                                );
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 11,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.terminal_rounded,
+                                      size: 16,
+                                      color: context.folioTextSecondary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Inspect Parsed Text (RAM Only)',
+                                        style: TextStyle(
+                                          color: context.folioTextPrimary,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    Icon(
+                                      _showDiagnostic
+                                          ? Icons.expand_less_rounded
+                                          : Icons.expand_more_rounded,
+                                      size: 18,
+                                      color: context.folioTextSecondary,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (_showDiagnostic)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${result.pageCount}p \u00B7 ${result.charCount} chars \u00B7 mode: ${result.extractionMode}',
+                                            style: TextStyle(
+                                              color: context.folioTextMuted,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        TextButton.icon(
+                                          onPressed: () async {
+                                            await Clipboard.setData(
+                                              ClipboardData(
+                                                text: result.diagnosticPreview!,
+                                              ),
+                                            );
+                                            HapticFeedback.lightImpact();
+                                            if (context.mounted) {
+                                              ScaffoldMessenger.of(context)
+                                                  .showSnackBar(
+                                                const SnackBar(
+                                                  content: Text(
+                                                    'Diagnostic preview copied to clipboard.',
+                                                  ),
+                                                ),
+                                              );
+                                            }
+                                          },
+                                          icon: const Icon(
+                                            Icons.copy_rounded,
+                                            size: 14,
+                                          ),
+                                          label: const Text('Copy'),
+                                          style: TextButton.styleFrom(
+                                            visualDensity: VisualDensity.compact,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Container(
+                                      width: double.infinity,
+                                      constraints: const BoxConstraints(
+                                        maxHeight: 200,
+                                      ),
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: context.folioElevated,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: SingleChildScrollView(
+                                        child: SelectableText(
+                                          result.diagnosticPreview!,
+                                          style: TextStyle(
+                                            color: context.folioTextSecondary,
+                                            fontSize: 10.5,
+                                            fontFamily: 'monospace',
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+
                     FilledButton.icon(
                       onPressed:
                           (_saving || _selectedCardId == null) ? null : _save,
@@ -437,6 +678,83 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ReconciliationBadge extends StatelessWidget {
+  const _ReconciliationBadge({required this.result});
+  final ParsedStatementResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final reconciled = result.isReconciled;
+    final delta = result.purchasesDelta ?? 0;
+    final color = reconciled ? FolioColors.emerald : FolioColors.amber;
+    final label = reconciled
+        ? 'Reconciled with Purchases/Debit (${CurrencyFormatter.formatInr(result.header.purchasesDebit!)})'
+        : 'Purchases/Debit mismatch by ${CurrencyFormatter.formatInr(delta.abs())} \u2014 a row may have been missed';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            reconciled ? Icons.verified_rounded : Icons.warning_amber_rounded,
+            size: 16,
+            color: color,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryChip extends StatelessWidget {
+  const _SummaryChip({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label.toUpperCase(),
+          style: TextStyle(
+            color: context.folioTextMuted,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            color: context.folioTextPrimary,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
     );
   }
 }

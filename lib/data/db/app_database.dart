@@ -19,6 +19,7 @@ part 'app_database.g.dart';
     PaymentHistory,
     Statements,
     StatementTransactions,
+    CardTransactions,
     AiMessages,
     SmsSyncCheckpoints,
   ],
@@ -56,7 +57,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -65,19 +66,95 @@ class AppDatabase extends _$AppDatabase {
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
-            await m.addColumn(creditCards, creditCards.pdfPassword);
+            await _addColumnIfMissing(m, creditCards, creditCards.pdfPassword);
             await m.createTable(statements);
             await m.createTable(statementTransactions);
           }
           if (from < 3) {
-            await m.addColumn(creditCards, creditCards.billPayVpa);
-            await m.addColumn(creditCards, creditCards.preferredUpiPackage);
+            await _addColumnIfMissing(m, creditCards, creditCards.billPayVpa);
+            await _addColumnIfMissing(
+              m,
+              creditCards,
+              creditCards.preferredUpiPackage,
+            );
             await m.createTable(aiMessages);
             await m.createTable(smsSyncCheckpoints);
+          }
+          if (from < 4) {
+            await _addColumnIfMissing(
+              m,
+              creditCards,
+              creditCards.availableLimit,
+            );
+            await _addColumnIfMissing(m, creditCards, creditCards.cashLimit);
+            await _addColumnIfMissing(
+              m,
+              creditCards,
+              creditCards.limitUpdatedAt,
+            );
+
+            await _addColumnIfMissing(
+              m,
+              statements,
+              statements.billingPeriodStart,
+            );
+            await _addColumnIfMissing(
+              m,
+              statements,
+              statements.billingPeriodEnd,
+            );
+            await _addColumnIfMissing(m, statements, statements.previousDues);
+            await _addColumnIfMissing(
+              m,
+              statements,
+              statements.paymentsCredits,
+            );
+            await _addColumnIfMissing(m, statements, statements.purchasesDebit);
+            await _addColumnIfMissing(m, statements, statements.financeCharges);
+            await _addColumnIfMissing(
+              m,
+              statements,
+              statements.availableCreditLimit,
+            );
+            await _addColumnIfMissing(
+              m,
+              statements,
+              statements.availableCashLimit,
+            );
+            await _addColumnIfMissing(m, statements, statements.rewardPoints);
+
+            await m.createTable(cardTransactions);
+
+            // Backfill unified ledger from existing statement_transactions rows
+            // so historical parsed PDFs remain intact and visible.
+            await customStatement('''
+              INSERT INTO card_transactions (
+                card_id, statement_id, tx_date, merchant, amount, is_credit,
+                category, source, is_flagged_fee, flag_reason, is_emi_installment
+              )
+              SELECT
+                card_id, statement_id, tx_date, merchant, amount, is_credit,
+                category, 'pdf', is_flagged_fee, flag_reason, 0
+              FROM statement_transactions;
+            ''');
           }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
+
+  Future<void> _addColumnIfMissing(
+    Migrator m,
+    TableInfo<Table, dynamic> table,
+    GeneratedColumn<Object> column,
+  ) async {
+    final rows = await customSelect(
+      'PRAGMA table_info("${table.actualTableName}");',
+    ).get();
+    final exists = rows.any((row) => row.read<String>('name') == column.name);
+    if (!exists) {
+      await m.addColumn(table, column);
+    }
+  }
 }

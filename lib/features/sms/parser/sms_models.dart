@@ -1,7 +1,8 @@
-/// Parsed update derived from an incoming Indian bank SMS alert.
-/// Strictly NEVER stores or retains the raw SMS message body.
+/// Parsed update derived from an incoming Indian bank SMS or IMAP alert.
+/// Strictly NEVER stores or retains the raw message body.
 enum SmsUpdateType {
   cardBillDue,
+  cardSpend,
   paymentConfirmation,
   loanEmiDue,
   bankBalance,
@@ -18,6 +19,11 @@ class SmsParsedUpdate {
     this.minDue,
     this.dueDay,
     this.availableBalance,
+    this.availableLimit,
+    this.merchant,
+    this.txDate,
+    this.isCredit = false,
+    this.source = 'sms',
     required this.summary,
   });
 
@@ -30,5 +36,10 @@ class SmsParsedUpdate {
   final double? minDue;
   final int? dueDay;
   final double? availableBalance;
+  final double? availableLimit;
+  final String? merchant;
+  final DateTime? txDate;
+  final bool isCredit;
+  final String source; // 'sms' | 'imap'
   final String summary;
 }

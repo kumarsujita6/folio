@@ -1,6 +1,7 @@
 import 'statement_models.dart';
 
-/// Shared date and INR amount parsing utilities for Indian bank statements.
+/// Shared date, INR amount, issuer, fee, and EMI detection helpers for Indian
+/// bank credit card statements.
 abstract final class StatementTextUtils {
   static const Map<String, int> _months = {
     'jan': 1,
@@ -30,7 +31,7 @@ abstract final class StatementTextUtils {
   };
 
   /// Parses Indian/international formatted currency strings like `1,24,500.00`,
-  /// `Rs. 14,320.50`, `INR 9,850`, or `450.00`.
+  /// `Rs. 14,320.50`, `INR 9,850`, `\u20B9 91.26`, or `450.00`.
   static double? parseAmount(String? raw) {
     if (raw == null) return null;
     final cleaned = raw
@@ -38,6 +39,7 @@ abstract final class StatementTextUtils {
         .replaceAll(RegExp(r'\b(?:INR|Rs\.?)\b', caseSensitive: false), '')
         .replaceAll(',', '')
         .replaceAll(RegExp(r'\s+'), '')
+        .replaceAll(RegExp(r'^[+-]'), '')
         .replaceAll(RegExp(r'(?:CR|DR)$', caseSensitive: false), '')
         .trim();
     if (cleaned.isEmpty) return null;
@@ -182,17 +184,18 @@ abstract final class StatementTextUtils {
   }
 
   /// Extracts a plausible masked last-4 card suffix from statement headers.
+  /// Supports `00001111XXXX9999`, `4375 XXXX XXXX 4682`, `**** 8823`, and `XX5510`.
   static String? extractLast4(String text) {
     final patterns = <RegExp>[
       RegExp(
-        r'(?:card\s*(?:no|number|ending(?:\s+in)?)[^\n\d]{0,20}(?:[xX*' '\u2022' r'\s-]{4,18}))(\d{4})\b',
+        r'card\s*(?:no\.?|number|ending(?:\s+in)?)[^\n]{0,20}?[xX*\u2022]{2,12}[\s-]?(\d{4})\b',
         caseSensitive: false,
       ),
       RegExp(
-        r'\b(?:\d{4}[\s-]?[xX*' '\u2022' r']{4}[\s-]?[xX*' '\u2022' r']{4}[\s-]?|[xX*' '\u2022' r']{4}[\s-]?[xX*' '\u2022' r']{4}[\s-]?[xX*' '\u2022' r']{4}[\s-]?)(\d{4})\b',
+        r'\b(?:\d{4}[\s-]?){0,2}[xX*\u2022]{4,12}[\s-]?(\d{4})\b',
       ),
       RegExp(
-        r'\b[xX*' '\u2022' r']{2,6}[\s-]?(\d{4})\b',
+        r'\b[xX*\u2022]{2,6}[\s-]?(\d{4})\b',
       ),
     ];
     for (final pattern in patterns) {
@@ -204,10 +207,56 @@ abstract final class StatementTextUtils {
     return null;
   }
 
+  /// True when a description represents an active EMI principal installment
+  /// (e.g., `P:03`, `MER EMI` without `INT NBR`, or `EMI`).
+  static bool isEmiInstallmentMerchant(String merchant) {
+    final upper = merchant.toUpperCase();
+    // Interest lines are flagged as Fees & Interest instead of principal installments.
+    if (upper.contains('INT NBR') ||
+        upper.contains('INT:') ||
+        upper.contains('EMI INT') ||
+        upper.contains('PROCESSING FEE')) {
+      return false;
+    }
+    if (RegExp(r'\bP:\d{2}\b').hasMatch(upper)) return true;
+    if (upper.contains('MER EMI')) return true;
+    if (RegExp(r'\bEMI\b').hasMatch(upper) &&
+        !upper.contains('IGST') &&
+        !upper.contains('CGST') &&
+        !upper.contains('SGST')) {
+      return true;
+    }
+    return false;
+  }
+
+  /// True when a description represents a credit card bill payment received.
+  static bool isBillPaymentMerchant(String merchant) {
+    final lower = merchant.toLowerCase();
+    return lower.contains('bppy pymt') ||
+        lower.contains('bppy credit') ||
+        lower.contains('bbps') ||
+        lower.contains('payment received') ||
+        lower.contains('autopay payment');
+  }
+
   /// Checks whether a transaction description strongly represents a card fee
   /// or interest/GST penalty charge.
   static String? matchFeeReason(String merchant) {
     final lower = merchant.toLowerCase();
+    final upper = merchant.toUpperCase();
+
+    if (upper.contains('MER EMI') && upper.contains('INT NBR')) {
+      return 'EMI interest charge';
+    }
+    if (upper.contains('INT NBR:') || upper.contains('EMI INT')) {
+      return 'EMI interest charge';
+    }
+    if (upper.startsWith('IGST-') ||
+        upper.startsWith('CGST-') ||
+        upper.startsWith('SGST-') ||
+        RegExp(r'\b(IGST|CGST|SGST)-').hasMatch(upper)) {
+      return 'GST on charges/EMI interest';
+    }
     if (lower.contains('late payment') || lower.contains('late fee')) {
       return 'Late payment fee';
     }
@@ -235,7 +284,7 @@ abstract final class StatementTextUtils {
             lower.contains('charge') ||
             lower.contains('gst @') ||
             lower.contains('tax on'))) {
-      return 'GST / tax on card fee or interest';
+      return 'GST on charges/EMI interest';
     }
     if (lower.contains('annual fee') ||
         lower.contains('renewal fee') ||
@@ -253,7 +302,6 @@ abstract final class StatementTextUtils {
     return null;
   }
 
-  /// Maps a card match score label helper.
   static String? inferCategoryOverride(ParsedTransaction tx) {
     if (tx.isFlaggedFee) return StatementCategories.feesInterest;
     return null;

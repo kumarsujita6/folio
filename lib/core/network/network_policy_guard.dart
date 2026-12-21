@@ -1,0 +1,169 @@
+import 'dart:convert';
+import 'dart:io';
+
+/// The SINGLE authorized outbound network gateway in the entire Folio codebase.
+///
+/// Security contract (enforced here and checked by test/security_guards_test.dart):
+/// 1. Disabled by default: refuses every connection unless the respective
+///    feature toggle (`aiEnabled` or `imapEnabled`) is explicitly true.
+/// 2. Gemini HTTPS requests: hardcoded allowlist `generativelanguage.googleapis.com`
+///    and path `/v1beta/models/<model>:generateContent` only.
+/// 3. IMAP TLS sockets: port 993 SSL/TLS only, strictly matching the
+///    user-configured IMAP host (default `imap.gmail.com`).
+/// 4. Zero background telemetry, zero analytics, zero remote fonts or assets.
+class NetworkPolicyGuard {
+  static const String allowedGeminiHost = 'generativelanguage.googleapis.com';
+  static const String defaultImapHost = 'imap.gmail.com';
+  static const int imapTlsPort = 993;
+
+  static final RegExp _validHost = RegExp(
+    r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$',
+  );
+  static final RegExp _validModel = RegExp(r'^[a-zA-Z0-9._-]+$');
+
+  /// Validates that [uri] strictly matches the hardcoded Gemini HTTPS endpoint.
+  static void validateGeminiEndpoint(Uri uri) {
+    if (uri.scheme != 'https') {
+      throw const NetworkPolicyException('Only HTTPS requests are permitted.');
+    }
+    if (uri.host != allowedGeminiHost) {
+      throw NetworkPolicyException(
+        'Blocked host "${uri.host}". Only $allowedGeminiHost is allowlisted.',
+      );
+    }
+    if (!uri.path.startsWith('/v1beta/models/') ||
+        !uri.path.endsWith(':generateContent')) {
+      throw const NetworkPolicyException('Blocked endpoint path.');
+    }
+  }
+
+  /// Validates that an IMAP connection uses SSL/TLS port 993 and matches the
+  /// user-configured hostname cleanly.
+  static String validateImapTarget({
+    required bool imapEnabled,
+    required String configuredHost,
+    required String targetHost,
+    required int port,
+  }) {
+    if (!imapEnabled) {
+      throw const NetworkPolicyException(
+        'IMAP Email Sync is disabled. Enable it in Settings first.',
+      );
+    }
+    if (port != imapTlsPort) {
+      throw NetworkPolicyException(
+        'Blocked IMAP port $port. Only TLS port $imapTlsPort is permitted.',
+      );
+    }
+    final cleanConfigured = configuredHost.trim().toLowerCase();
+    final cleanTarget = targetHost.trim().toLowerCase();
+    if (!_validHost.hasMatch(cleanConfigured)) {
+      throw const NetworkPolicyException('Invalid IMAP server hostname.');
+    }
+    if (cleanTarget != cleanConfigured) {
+      throw NetworkPolicyException(
+        'Blocked IMAP host "$cleanTarget". Only configured host "$cleanConfigured" is permitted.',
+      );
+    }
+    return cleanTarget;
+  }
+
+  /// Sends a single user-triggered, anonymized Gemini request using the user's
+  /// BYOK API key stored in Android Keystore.
+  Future<String> postGeminiJson({
+    required bool aiEnabled,
+    required String apiKey,
+    required String model,
+    required Map<String, dynamic> payload,
+  }) async {
+    if (!aiEnabled) {
+      throw const NetworkPolicyException(
+        'AI Assistant is disabled. Enable it in Settings to send requests.',
+      );
+    }
+    final cleanKey = apiKey.trim();
+    if (cleanKey.isEmpty) {
+      throw const NetworkPolicyException(
+        'Add your Gemini API key in Settings -> AI Assistant first.',
+      );
+    }
+    final cleanModel = model.trim();
+    if (!_validModel.hasMatch(cleanModel)) {
+      throw const NetworkPolicyException('Invalid Gemini model name.');
+    }
+
+    final uri = Uri(
+      scheme: 'https',
+      host: allowedGeminiHost,
+      path: '/v1beta/models/$cleanModel:generateContent',
+    );
+    validateGeminiEndpoint(uri);
+
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    try {
+      final req = await client.postUrl(uri);
+      req.headers.set(
+        HttpHeaders.contentTypeHeader,
+        'application/json; charset=utf-8',
+      );
+      req.headers.set('x-goog-api-key', cleanKey);
+      req.add(utf8.encode(jsonEncode(payload)));
+
+      final res = await req.close().timeout(const Duration(seconds: 40));
+      final raw = await res.transform(utf8.decoder).join();
+
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        throw NetworkPolicyException(_friendlyHttpError(res.statusCode, raw));
+      }
+      return raw;
+    } on SocketException {
+      throw const NetworkPolicyException(
+        'No internet connection. AI features require connectivity; the rest of Folio works offline.',
+      );
+    } on NetworkPolicyException {
+      rethrow;
+    } catch (e) {
+      throw NetworkPolicyException('AI request failed: $e');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  /// Opens a TLS socket strictly to the user's configured IMAP host on port 993.
+  Future<SecureSocket> connectImapTls({
+    required bool imapEnabled,
+    required String configuredHost,
+    String? targetHost,
+    int port = imapTlsPort,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final host = validateImapTarget(
+      imapEnabled: imapEnabled,
+      configuredHost: configuredHost,
+      targetHost: targetHost ?? configuredHost,
+      port: port,
+    );
+    return SecureSocket.connect(host, port, timeout: timeout);
+  }
+
+  String _friendlyHttpError(int statusCode, String raw) {
+    if (statusCode == 400 || statusCode == 403) {
+      return 'Gemini rejected the request ($statusCode). Check your API key and model name.';
+    }
+    if (statusCode == 404) {
+      return 'Model not found (404). Try updating the model name in Settings -> AI Assistant.';
+    }
+    if (statusCode == 429) {
+      return 'Rate limit reached (429). Wait a moment and try again.';
+    }
+    return 'Gemini API error ($statusCode). ${raw.length > 140 ? raw.substring(0, 140) : raw}';
+  }
+}
+
+class NetworkPolicyException implements Exception {
+  const NetworkPolicyException(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}

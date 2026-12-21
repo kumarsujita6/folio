@@ -1,8 +1,9 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:material_ui/material_ui.dart';
 
-/// Persists Folio's local preferences and BYOK Gemini API key inside Android
-/// Keystore-backed encrypted storage (`flutter_secure_storage`).
+/// Persists Folio's local preferences, BYOK Gemini API key, and optional IMAP
+/// credentials inside Android Keystore-backed encrypted storage
+/// (`flutter_secure_storage`).
 class SettingsService {
   SettingsService({FlutterSecureStorage? storage})
       : _storage = storage ??
@@ -23,7 +24,16 @@ class SettingsService {
   static const _kPersistAiChat = 'folio_persist_ai_chat';
   static const _kSmsSyncEnabled = 'folio_sms_sync_enabled';
 
+  // Phase 4: Optional IMAP Email Sync (OFF by default)
+  static const _kImapEnabled = 'folio_imap_enabled';
+  static const _kImapHost = 'folio_imap_host';
+  static const _kImapEmail = 'folio_imap_email';
+  static const _kImapAppPassword = 'folio_imap_app_password';
+  static const _kImapLastUid = 'folio_imap_last_uid';
+  static const _kImapLastSyncAt = 'folio_imap_last_sync_at';
+
   static const String defaultGeminiModel = 'gemini-2.5-flash';
+  static const String defaultImapHost = 'imap.gmail.com';
 
   final FlutterSecureStorage _storage;
 
@@ -122,5 +132,85 @@ class SettingsService {
 
   Future<void> writeSmsSyncEnabled(bool enabled) async {
     await _storage.write(key: _kSmsSyncEnabled, value: enabled.toString());
+  }
+
+  // --- Phase 4: Optional IMAP Email Statement Sync (OFF by default) ---
+
+  Future<bool> readImapEnabled() async {
+    final value = await _storage.read(key: _kImapEnabled);
+    return value == 'true';
+  }
+
+  Future<void> writeImapEnabled(bool enabled) async {
+    await _storage.write(key: _kImapEnabled, value: enabled.toString());
+  }
+
+  Future<String> readImapHost() async {
+    final value = await _storage.read(key: _kImapHost);
+    if (value == null || value.trim().isEmpty) return defaultImapHost;
+    return value.trim();
+  }
+
+  Future<void> writeImapHost(String host) async {
+    final trimmed = host.trim();
+    await _storage.write(
+      key: _kImapHost,
+      value: trimmed.isEmpty ? defaultImapHost : trimmed,
+    );
+  }
+
+  Future<String?> readImapEmail() async {
+    final value = await _storage.read(key: _kImapEmail);
+    if (value == null || value.trim().isEmpty) return null;
+    return value.trim();
+  }
+
+  Future<void> writeImapEmail(String email) async {
+    final trimmed = email.trim();
+    if (trimmed.isEmpty) {
+      await _storage.delete(key: _kImapEmail);
+    } else {
+      await _storage.write(key: _kImapEmail, value: trimmed);
+    }
+  }
+
+  Future<String?> readImapAppPassword() async {
+    final value = await _storage.read(key: _kImapAppPassword);
+    if (value == null || value.trim().isEmpty) return null;
+    return value.trim();
+  }
+
+  Future<void> writeImapAppPassword(String password) async {
+    final trimmed = password.replaceAll(' ', '').trim();
+    if (trimmed.isEmpty) {
+      await _storage.delete(key: _kImapAppPassword);
+    } else {
+      await _storage.write(key: _kImapAppPassword, value: trimmed);
+    }
+  }
+
+  Future<void> deleteImapCredentials() async {
+    await _storage.delete(key: _kImapEmail);
+    await _storage.delete(key: _kImapAppPassword);
+    await _storage.delete(key: _kImapLastUid);
+    await _storage.delete(key: _kImapLastSyncAt);
+  }
+
+  Future<int> readImapLastUid() async {
+    final value = await _storage.read(key: _kImapLastUid);
+    return int.tryParse(value ?? '') ?? 0;
+  }
+
+  Future<void> writeImapLastUid(int uid) async {
+    await _storage.write(key: _kImapLastUid, value: uid.toString());
+  }
+
+  Future<DateTime?> readImapLastSyncAt() async {
+    final value = await _storage.read(key: _kImapLastSyncAt);
+    return value != null ? DateTime.tryParse(value) : null;
+  }
+
+  Future<void> writeImapLastSyncAt(DateTime dt) async {
+    await _storage.write(key: _kImapLastSyncAt, value: dt.toIso8601String());
   }
 }

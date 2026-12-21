@@ -82,7 +82,7 @@ Domestic Transactions
       expect(result.transactions[5].category, StatementCategories.health);
       expect(result.transactions[6].category, StatementCategories.travelFuel);
       expect(result.transactions[7].isCredit, isTrue);
-      expect(result.transactions[7].category, StatementCategories.transfers);
+      expect(result.transactions[7].category, StatementCategories.paymentsCredits);
       expect(result.transactions[8].category, StatementCategories.feesInterest);
 
       // Duplicate Swiggy on 01/12/2026 flagged

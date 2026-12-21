@@ -26,6 +26,19 @@ abstract final class TransactionCategorizer {
       'gst@',
       'processing fee',
     ],
+    StatementCategories.insurance: [
+      'policy bazaar',
+      'policybazaar',
+      'insurance',
+      'lic ',
+      'lic-',
+      'hdfc ergo',
+      'icici lombard',
+      'star health',
+      'niva bupa',
+      'max life',
+      'bajaj allianz',
+    ],
     StatementCategories.foodDining: [
       'swiggy',
       'zomato',
@@ -121,10 +134,7 @@ abstract final class TransactionCategorizer {
       'indane',
       'hp gas',
       'water bill',
-      'insurance',
-      'lic ',
       'utility',
-      'bbps',
       'recharge',
       'dth',
       'tata sky',
@@ -148,9 +158,6 @@ abstract final class TransactionCategorizer {
       'dental',
     ],
     StatementCategories.transfers: [
-      'payment received',
-      'autopay',
-      'bppy',
       'cred ',
       'neft',
       'imps',
@@ -185,7 +192,10 @@ abstract final class TransactionCategorizer {
   };
 
   static String categorize(ParsedTransaction tx) {
-    if (StatementTextUtils.matchFeeReason(tx.merchant) != null) {
+    if (StatementTextUtils.isBillPaymentMerchant(tx.merchant)) {
+      return StatementCategories.paymentsCredits;
+    }
+    if (!tx.isCredit && StatementTextUtils.matchFeeReason(tx.merchant) != null) {
       return StatementCategories.feesInterest;
     }
     final lower = '${tx.merchant} '.toLowerCase();
