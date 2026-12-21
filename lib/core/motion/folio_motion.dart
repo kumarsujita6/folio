@@ -11,13 +11,23 @@ abstract final class FolioMotion {
     damping: 32.0,
   );
 
+  /// Primary Samsung Wallet-style cascade stack spring (snappy, zero wobble).
+  static const SpringDescription cascadeSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 360.0,
+    damping: 30.0,
+  );
+
   static const Duration fast = Duration(milliseconds: 200);
   static const Duration standard = Duration(milliseconds: 300);
   static const Duration weighted = Duration(milliseconds: 380);
   static const Duration staggerStep = Duration(milliseconds: 35);
+  static const Duration entryDuration = Duration(milliseconds: 480);
+  static const Duration trayDuration = Duration(milliseconds: 220);
 
   static const Curve easeOut = Curves.easeOutCubic;
   static const Curve easeInOut = Curves.easeInOutQuart;
+  static const Curve cascadeCurve = Curves.easeOutQuart;
 
   static Duration durationOf(BuildContext context, Duration target) {
     return MediaQuery.disableAnimationsOf(context) ? Duration.zero : target;

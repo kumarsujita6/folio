@@ -20,6 +20,8 @@ class ProceduralCardWidget extends StatelessWidget {
     this.network = 'Visa',
     this.badgeText,
     this.badgeColor,
+    this.peekHeaderRight,
+    this.showTopScrim = false,
     this.footerRight,
     this.showChip = true,
     this.isContactless = true,
@@ -36,6 +38,14 @@ class ProceduralCardWidget extends StatelessWidget {
   final String network;
   final String? badgeText;
   final Color? badgeColor;
+
+  /// Optional crisp amount displayed in the top-right peeking strip (e.g. inside
+  /// the expanded vertical cascade stack).
+  final String? peekHeaderRight;
+
+  /// Adds a subtle top dark gradient scrim inside the card bounds so peeking
+  /// header text stays legible on lighter skins.
+  final bool showTopScrim;
   final Widget? footerRight;
   final bool showChip;
   final bool isContactless;
@@ -79,11 +89,35 @@ class ProceduralCardWidget extends StatelessWidget {
                 cornerRadius: cornerRadius,
                 isCompact: compact,
               ),
-              child: Padding(
-                padding: compact
-                    ? const EdgeInsets.symmetric(horizontal: 7, vertical: 6)
-                    : const EdgeInsets.all(18),
-                child: compact ? _buildCompact(skin) : _buildFull(skin),
+              child: Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  if (showTopScrim && !compact)
+                    Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: 62,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withValues(alpha: 0.34),
+                              Colors.black.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: compact
+                        ? const EdgeInsets.symmetric(horizontal: 7, vertical: 6)
+                        : const EdgeInsets.all(18),
+                    child: compact ? _buildCompact(skin) : _buildFull(skin),
+                  ),
+                ],
               ),
             ),
           ),
@@ -186,35 +220,67 @@ class ProceduralCardWidget extends StatelessWidget {
                 ],
               ),
             ),
-            if (badgeText != null) ...[
+            if (badgeText != null || peekHeaderRight != null) ...[
               const SizedBox(width: 8),
               Flexible(
                 fit: FlexFit.loose,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                  decoration: BoxDecoration(
-                    color:
-                        (badgeColor ?? skin.accentColor).withValues(alpha: 0.22),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(
-                      color: (badgeColor ?? skin.accentColor)
-                          .withValues(alpha: 0.5),
-                      width: 0.8,
-                    ),
-                  ),
-                  child: Text(
-                    badgeText!,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: skin.textColor,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.4,
-                    ),
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (peekHeaderRight != null)
+                      Flexible(
+                        child: Text(
+                          peekHeaderRight!,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: showTopScrim
+                                ? Colors.white
+                                : skin.textColor,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    if (peekHeaderRight != null && badgeText != null)
+                      const SizedBox(width: 6),
+                    if (badgeText != null)
+                      Flexible(
+                        fit: FlexFit.loose,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (badgeColor ?? skin.accentColor)
+                                .withValues(alpha: 0.24),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: (badgeColor ?? skin.accentColor)
+                                  .withValues(alpha: 0.55),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Text(
+                            badgeText!,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: showTopScrim
+                                  ? Colors.white
+                                  : skin.textColor,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.4,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ],

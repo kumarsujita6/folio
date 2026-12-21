@@ -556,3 +556,21 @@ final selectedCardIdProvider =
     NotifierProvider<SelectedCardIdNotifier, int?>(
   SelectedCardIdNotifier.new,
 );
+
+// --- Wallet Cascade Stack Progress (0.0 focused -> 1.0 expanded) ---
+
+class WalletCascadeProgressNotifier extends Notifier<double> {
+  @override
+  double build() => 0.0;
+  void setProgress(double value) {
+    final next = value.clamp(0.0, 1.0);
+    if ((next - state).abs() > 0.005 || next == 0.0 || next == 1.0) {
+      state = next;
+    }
+  }
+}
+
+final walletCascadeProgressProvider =
+    NotifierProvider<WalletCascadeProgressNotifier, double>(
+  WalletCascadeProgressNotifier.new,
+);

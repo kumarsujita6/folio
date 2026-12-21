@@ -17,8 +17,13 @@ class HomeShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tabIndex = ref.watch(selectedTabProvider);
     final summary = ref.watch(cashFlowSummaryProvider);
+    final cascadeProgress = ref.watch(walletCascadeProgressProvider);
+    final navOpacity = tabIndex == 0
+        ? (1.0 - (cascadeProgress / 0.35)).clamp(0.0, 1.0)
+        : 1.0;
 
     return Scaffold(
+      extendBody: navOpacity < 0.99,
       body: IndexedStack(
         index: tabIndex,
         children: const [
@@ -28,7 +33,13 @@ class HomeShell extends ConsumerWidget {
           SettingsScreen(),
         ],
       ),
-      bottomNavigationBar: Container(
+      bottomNavigationBar: navOpacity <= 0.01
+          ? const SizedBox.shrink()
+          : IgnorePointer(
+              ignoring: navOpacity < 0.08,
+              child: Opacity(
+                opacity: navOpacity,
+                child: Container(
         decoration: BoxDecoration(
           color: context.folioSurface,
           border: Border(top: BorderSide(color: context.folioBorder)),
@@ -92,6 +103,8 @@ class HomeShell extends ConsumerWidget {
           ],
         ),
       ),
+              ),
+            ),
     );
   }
 }

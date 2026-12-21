@@ -11,17 +11,17 @@ import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
 import '../../ai/screens/ai_brainstorm_screen.dart';
 import '../../sms/widgets/sms_review_sheet.dart';
-import '../../statements/parser/statement_text_utils.dart';
 import '../../statements/screens/statement_overview_screen.dart';
 import '../../statements/statement_import_coordinator.dart';
 import '../domain/billing_cycle_utils.dart';
-import '../widgets/card_action_bar.dart';
+import '../wallet_deck/folio_wallet_deck.dart';
+import '../wallet_deck/wallet_cascade_overlay.dart';
+import '../wallet_deck/wallet_deck_controller.dart';
 import '../widgets/card_dock.dart';
 import '../widgets/card_form_sheet.dart';
 import '../widgets/cash_flow_pill.dart';
 import '../widgets/log_spend_sheet.dart';
 import '../widgets/odometer_amount.dart';
-import '../widgets/stacked_card_deck.dart';
 import '../widgets/upi_pay_sheet.dart';
 import 'card_detail_screen.dart';
 
@@ -36,9 +36,14 @@ class CardsHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   final ScrollController _scrollCtrl = ScrollController();
+  late final WalletDeckController _deckCtrl;
   double _headerCollapse = 0.0;
+  bool _lastOverlayVisible = false;
+  bool _lastDragging = false;
+  bool _syncScheduled = false;
+  int _lastCardCount = -1;
 
   // Advisory UPI return confirmation (never blindly auto-marking Paid)
   CreditCardEntry? _pendingUpiCard;
@@ -50,6 +55,28 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scrollCtrl.addListener(_onScroll);
+    _deckCtrl = WalletDeckController(vsync: this)..addListener(_onDeckChanged);
+  }
+
+  void _onDeckChanged() {
+    if (!mounted) return;
+    final overlayVis = _deckCtrl.isOverlayVisible;
+    final dragging = _deckCtrl.isDragging;
+    if (overlayVis != _lastOverlayVisible || dragging != _lastDragging) {
+      _lastOverlayVisible = overlayVis;
+      _lastDragging = dragging;
+      setState(() {});
+    }
+
+    if (!_syncScheduled) {
+      _syncScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _syncScheduled = false;
+        if (!mounted) return;
+        final p = (1.0 - _deckCtrl.chromeOpacity).clamp(0.0, 1.0);
+        ref.read(walletCascadeProgressProvider.notifier).setProgress(p);
+      });
+    }
   }
 
   void _onScroll() {
@@ -63,7 +90,61 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _scrollCtrl.dispose();
+    _deckCtrl.removeListener(_onDeckChanged);
+    _deckCtrl.dispose();
     super.dispose();
+  }
+
+  void _handleCascadeSelect(
+    int tappedId, {
+    required CardsFilterMode filter,
+    required List<CreditCardEntry> effectiveCards,
+  }) {
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    _deckCtrl.collapseWithSelection(
+      selectedCardId: tappedId,
+      disableAnimations: disableAnim,
+      onPromote: () {
+        final inDeckFilter = filter != CardsFilterMode.unbilledSpends &&
+            effectiveCards.any((c) => c.id == tappedId);
+        if (!inDeckFilter) {
+          ref
+              .read(cardsFilterProvider.notifier)
+              .setMode(CardsFilterMode.allAccounts);
+        }
+        ref.read(selectedCardIdProvider.notifier).select(tappedId);
+        if (_scrollCtrl.hasClients && _scrollCtrl.offset > 1) {
+          _scrollCtrl.jumpTo(0);
+        }
+      },
+    );
+  }
+
+  void _handleCascadeClose({int? activeCardId}) {
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    _deckCtrl.collapseWithSelection(
+      selectedCardId: activeCardId,
+      disableAnimations: disableAnim,
+      onPromote: () {},
+    );
+  }
+
+  void _maybeTriggerEntryReveal(List<CreditCardEntry> allCards) {
+    if (_lastCardCount == allCards.length) return;
+    final prev = _lastCardCount;
+    _lastCardCount = allCards.length;
+    final shouldReveal = (prev == -1 &&
+            allCards.isNotEmpty &&
+            !_deckCtrl.hasPlayedInitialEntry) ||
+        (prev >= 0 && allCards.length > prev);
+    if (shouldReveal) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _deckCtrl.isOverlayVisible) return;
+        _deckCtrl.triggerEntryReveal(
+          disableAnimations: MediaQuery.disableAnimationsOf(context),
+        );
+      });
+    }
   }
 
   @override
@@ -162,357 +243,438 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
     }
     if (totalUnbilled < 0) totalUnbilled = 0.0;
 
-    return Scaffold(
-      body: SafeArea(
-        child: cardsAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (err, _) => Center(
+    return cardsAsync.when(
+      loading: () => const Scaffold(
+        body: SafeArea(
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ),
+      error: (err, _) => Scaffold(
+        body: SafeArea(
+          child: Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Text('Unable to unlock vault: $err'),
             ),
           ),
-          data: (allCards) {
-            final visibleCards = filter == CardsFilterMode.totalDue
-                ? allCards.where((c) {
-                    final rem = c.isPaidThisCycle
-                        ? 0.0
-                        : (c.totalDue - c.paidAmount)
-                            .clamp(0.0, double.infinity);
-                    return !c.isPaidThisCycle && rem > 0;
-                  }).toList()
-                : allCards;
+        ),
+      ),
+      data: (allCards) {
+        _maybeTriggerEntryReveal(allCards);
 
-            final effectiveCards =
-                visibleCards.isNotEmpty ? visibleCards : allCards;
+        final visibleCards = filter == CardsFilterMode.totalDue
+            ? allCards.where((c) {
+                final rem = c.isPaidThisCycle
+                    ? 0.0
+                    : (c.totalDue - c.paidAmount).clamp(0.0, double.infinity);
+                return !c.isPaidThisCycle && rem > 0;
+              }).toList()
+            : allCards;
 
-            final activeCard = effectiveCards.isEmpty
-                ? null
-                : effectiveCards.firstWhere(
-                    (c) => c.id == selectedId,
-                    orElse: () => effectiveCards.first,
-                  );
+        final effectiveCards =
+            visibleCards.isNotEmpty ? visibleCards : allCards;
 
-            final heroScale = 1.0 - (_headerCollapse * 0.045);
-            final heroOpacity = (1.0 - (_headerCollapse * 0.28)).clamp(0.72, 1.0);
+        final activeCard = effectiveCards.isEmpty
+            ? null
+            : effectiveCards.firstWhere(
+                (c) => c.id == selectedId,
+                orElse: () => effectiveCards.first,
+              );
 
-            return Column(
+        final heroScale = 1.0 - (_headerCollapse * 0.045);
+        final heroOpacity = (1.0 - (_headerCollapse * 0.28)).clamp(0.72, 1.0);
+
+        return PopScope(
+          canPop: !_deckCtrl.isOverlayVisible,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _deckCtrl.isOverlayVisible) {
+              _handleCascadeClose(activeCardId: activeCard?.id);
+            }
+          },
+          child: Scaffold(
+            body: Stack(
               children: [
-                Expanded(
-                  child: ListView(
-                    controller: _scrollCtrl,
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-                    physics: const BouncingScrollPhysics(
-                      parent: AlwaysScrollableScrollPhysics(),
-                    ),
+                SafeArea(
+                  child: Column(
                     children: [
-                      // Header + AI Insights + PDF Import + Add
-                      Row(
-                        children: [
-                          Text(
-                            'Folio',
-                            style: TextStyle(
-                              color: context.folioTextPrimary,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.8,
-                            ),
-                          ),
-                          const Spacer(),
-                          IconButton.filledTonal(
-                            onPressed: () {
-                              HapticFeedback.lightImpact();
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const AiBrainstormScreen(),
+                      Expanded(
+                        child: ListView(
+                          controller: _scrollCtrl,
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                          physics: _deckCtrl.isDragging
+                              ? const NeverScrollableScrollPhysics()
+                              : const BouncingScrollPhysics(
+                                  parent: AlwaysScrollableScrollPhysics(),
                                 ),
-                              );
-                            },
-                            icon: const Icon(Icons.auto_awesome_outlined, size: 20),
-                            tooltip: 'AI Insights',
-                          ),
-                          const SizedBox(width: 6),
-                          IconButton.filledTonal(
-                            onPressed: () {
-                              HapticFeedback.lightImpact();
-                              StatementImportCoordinator.pickAndImport(
-                                context,
-                                ref,
-                              );
-                            },
-                            icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
-                            tooltip: 'Import Statement PDF',
-                          ),
-                          const SizedBox(width: 6),
-                          IconButton.filledTonal(
-                            onPressed: () {
-                              HapticFeedback.lightImpact();
-                              CardFormSheet.show(context);
-                            },
-                            icon: const Icon(Icons.add_rounded, size: 22),
-                            tooltip: 'Add Credit Card',
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Optional SMS Review Banner Pill
-                      if (pendingSms.updates.isNotEmpty) ...[
-                        _SmsUpdatesBanner(
-                          count: pendingSms.updates.length,
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            SmsReviewSheet.show(
-                              context,
-                              updates: pendingSms.updates,
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // Spring-sliding 3-mode segmented pill switcher
-                      _SlidingSegmentedSwitcher(
-                        filter: filter,
-                        unpaidCount: summary.unpaidCardCount,
-                        unbilledCount: unbilledTxs.length,
-                        onChanged: (next) {
-                          HapticFeedback.selectionClick();
-                          ref.read(cardsFilterProvider.notifier).setMode(next);
-                        },
-                      ),
-                      const SizedBox(height: 18),
-
-                      if (filter == CardsFilterMode.unbilledSpends) ...[
-                        _UnbilledCycleSection(
-                          cards: allCards,
-                          unbilledTxs: unbilledTxs,
-                          unbilledByCard: unbilledByCard,
-                          totalUnbilled: totalUnbilled,
-                          onLogSpend: (card) {
-                            HapticFeedback.lightImpact();
-                            LogSpendSheet.show(context, card: card);
-                          },
-                          onDeleteTx: (id) async {
-                            HapticFeedback.lightImpact();
-                            await ref
-                                .read(folioRepositoryProvider)
-                                .deleteCardTransaction(id);
-                          },
-                          onOpenCard: (card) => _openDetail(context, card),
-                        ),
-                      ] else ...[
-                        // Scroll-linked Hero Summary
-                        Opacity(
-                          opacity: heroOpacity,
-                          child: Transform.scale(
-                            scale: heroScale,
-                            alignment: Alignment.topCenter,
-                            child: FolioStaggerEntrance(
-                              index: 0,
-                              child: _HeroSummaryCard(
-                                summary: summary,
-                                onTapCashFlow: () {
-                                  HapticFeedback.lightImpact();
-                                  ref.read(selectedTabProvider.notifier).setTab(2);
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-
-                        if (allCards.isEmpty)
-                          FolioStaggerEntrance(
-                            index: 1,
-                            child: _EmptyCardsState(
-                              onAdd: () => CardFormSheet.show(context),
-                              onLoadSample: () async {
-                                HapticFeedback.mediumImpact();
-                                await ref
-                                    .read(folioRepositoryProvider)
-                                    .loadSampleData(
-                                      remindersEnabled: remindersEnabled,
-                                    );
-                              },
-                            ),
-                          )
-                        else ...[
-                          if (filter == CardsFilterMode.totalDue &&
-                              visibleCards.isEmpty)
-                            Container(
-                              margin: const EdgeInsets.only(bottom: 14),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color:
-                                    FolioColors.emerald.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: FolioColors.emerald
-                                      .withValues(alpha: 0.3),
-                                ),
-                              ),
-                              child: const Row(
+                          children: [
+                            _CascadeChromeFade(
+                              controller: _deckCtrl,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Icon(
-                                    Icons.celebration_rounded,
-                                    size: 18,
-                                    color: FolioColors.emerald,
-                                  ),
-                                  SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      'All credit card bills are paid this cycle! Showing all cards below.',
-                                      style: TextStyle(
-                                        color: FolioColors.emerald,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
+                                  // Header + AI Insights + PDF Import + Add
+                                  Row(
+                                    children: [
+                                      Text(
+                                        'Folio',
+                                        style: TextStyle(
+                                          color: context.folioTextPrimary,
+                                          fontSize: 26,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.8,
+                                        ),
                                       ),
-                                    ),
+                                      const Spacer(),
+                                      IconButton.filledTonal(
+                                        onPressed: () {
+                                          HapticFeedback.lightImpact();
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  const AiBrainstormScreen(),
+                                            ),
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.auto_awesome_outlined,
+                                          size: 20,
+                                        ),
+                                        tooltip: 'AI Insights',
+                                      ),
+                                      const SizedBox(width: 6),
+                                      IconButton.filledTonal(
+                                        onPressed: () {
+                                          HapticFeedback.lightImpact();
+                                          StatementImportCoordinator
+                                              .pickAndImport(
+                                            context,
+                                            ref,
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.picture_as_pdf_outlined,
+                                          size: 20,
+                                        ),
+                                        tooltip: 'Import Statement PDF',
+                                      ),
+                                      const SizedBox(width: 6),
+                                      IconButton.filledTonal(
+                                        onPressed: () {
+                                          HapticFeedback.lightImpact();
+                                          CardFormSheet.show(context);
+                                        },
+                                        icon: const Icon(
+                                          Icons.add_rounded,
+                                          size: 22,
+                                        ),
+                                        tooltip: 'Add Credit Card',
+                                      ),
+                                    ],
                                   ),
+                                  const SizedBox(height: 14),
+
+                                  // Optional SMS Review Banner Pill
+                                  if (pendingSms.updates.isNotEmpty) ...[
+                                    _SmsUpdatesBanner(
+                                      count: pendingSms.updates.length,
+                                      onTap: () {
+                                        HapticFeedback.lightImpact();
+                                        SmsReviewSheet.show(
+                                          context,
+                                          updates: pendingSms.updates,
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(height: 12),
+                                  ],
+
+                                  // Spring-sliding 3-mode segmented pill switcher
+                                  _SlidingSegmentedSwitcher(
+                                    filter: filter,
+                                    unpaidCount: summary.unpaidCardCount,
+                                    unbilledCount: unbilledTxs.length,
+                                    onChanged: (next) {
+                                      HapticFeedback.selectionClick();
+                                      ref
+                                          .read(cardsFilterProvider.notifier)
+                                          .setMode(next);
+                                    },
+                                  ),
+                                  const SizedBox(height: 18),
                                 ],
                               ),
                             ),
-                          if (activeCard != null) ...[
-                            FolioStaggerEntrance(
-                              index: 1,
-                              child: StackedCardDeck(
-                                cards: effectiveCards,
-                                activeCardId: activeCard.id,
-                                onSelectCard: (id) {
-                                  ref
-                                      .read(selectedCardIdProvider.notifier)
-                                      .select(id);
+
+                            if (filter == CardsFilterMode.unbilledSpends) ...[
+                              _UnbilledCycleSection(
+                                cards: allCards,
+                                unbilledTxs: unbilledTxs,
+                                unbilledByCard: unbilledByCard,
+                                totalUnbilled: totalUnbilled,
+                                onLogSpend: (card) {
+                                  HapticFeedback.lightImpact();
+                                  LogSpendSheet.show(context, card: card);
                                 },
-                                onOpenDetail: (card) =>
+                                onDeleteTx: (id) async {
+                                  HapticFeedback.lightImpact();
+                                  await ref
+                                      .read(folioRepositoryProvider)
+                                      .deleteCardTransaction(id);
+                                },
+                                onOpenCard: (card) =>
                                     _openDetail(context, card),
                               ),
-                            ),
-                            if (latestStatements[activeCard.id] != null) ...[
-                              const SizedBox(height: 12),
-                              _StatementReadyPill(
-                                statement: latestStatements[activeCard.id]!,
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  final stmt = latestStatements[activeCard.id]!;
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) => StatementOverviewScreen(
-                                        statementId: stmt.id,
-                                        cardId: activeCard.id,
+                            ] else ...[
+                              // Scroll-linked Hero Summary
+                              _CascadeChromeFade(
+                                controller: _deckCtrl,
+                                child: Opacity(
+                                  opacity: heroOpacity,
+                                  child: Transform.scale(
+                                    scale: heroScale,
+                                    alignment: Alignment.topCenter,
+                                    child: FolioStaggerEntrance(
+                                      index: 0,
+                                      child: _HeroSummaryCard(
+                                        summary: summary,
+                                        onTapCashFlow: () {
+                                          HapticFeedback.lightImpact();
+                                          ref
+                                              .read(selectedTabProvider
+                                                  .notifier)
+                                              .setTab(2);
+                                        },
                                       ),
                                     ),
-                                  );
-                                },
+                                  ),
+                                ),
                               ),
+                              const SizedBox(height: 18),
+
+                              if (allCards.isEmpty)
+                                FolioStaggerEntrance(
+                                  index: 1,
+                                  child: _EmptyCardsState(
+                                    onAdd: () => CardFormSheet.show(context),
+                                    onLoadSample: () async {
+                                      HapticFeedback.mediumImpact();
+                                      await ref
+                                          .read(folioRepositoryProvider)
+                                          .loadSampleData(
+                                            remindersEnabled: remindersEnabled,
+                                          );
+                                    },
+                                  ),
+                                )
+                              else ...[
+                                if (filter == CardsFilterMode.totalDue &&
+                                    visibleCards.isEmpty)
+                                  _CascadeChromeFade(
+                                    controller: _deckCtrl,
+                                    child: Container(
+                                      margin: const EdgeInsets.only(bottom: 14),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: FolioColors.emerald
+                                            .withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: FolioColors.emerald
+                                              .withValues(alpha: 0.3),
+                                        ),
+                                      ),
+                                      child: const Row(
+                                        children: [
+                                          Icon(
+                                            Icons.celebration_rounded,
+                                            size: 18,
+                                            color: FolioColors.emerald,
+                                          ),
+                                          SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              'All credit card bills are paid this cycle! Showing all cards below.',
+                                              style: TextStyle(
+                                                color: FolioColors.emerald,
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                if (activeCard != null)
+                                  FolioWalletDeck(
+                                    controller: _deckCtrl,
+                                    allCards: allCards,
+                                    cycleCards: effectiveCards,
+                                    activeCard: activeCard,
+                                    latestStatement:
+                                        latestStatements[activeCard.id],
+                                    unbilledTotal:
+                                        (unbilledByCard[activeCard.id] ?? 0.0)
+                                            .clamp(0.0, double.infinity),
+                                    scrollController: _scrollCtrl,
+                                    onOpenCascade: () {
+                                      _deckCtrl.openExpandedStack(
+                                        disableAnimations:
+                                            MediaQuery.disableAnimationsOf(
+                                          context,
+                                        ),
+                                      );
+                                    },
+                                    onSelectCard: (id) {
+                                      ref
+                                          .read(selectedCardIdProvider.notifier)
+                                          .select(id);
+                                    },
+                                    onOpenDetail: (card) =>
+                                        _openDetail(context, card),
+                                    onPayTap: () => _openUpiPay(activeCard),
+                                    onTogglePaid: () {
+                                      ref
+                                          .read(folioRepositoryProvider)
+                                          .toggleCardPaid(
+                                            activeCard,
+                                            markPaid:
+                                                !activeCard.isPaidThisCycle,
+                                            remindersEnabled: remindersEnabled,
+                                          );
+                                    },
+                                    onLogSpend: () {
+                                      LogSpendSheet.show(
+                                        context,
+                                        card: activeCard,
+                                      );
+                                    },
+                                    onOpenUnbilled: () {
+                                      HapticFeedback.selectionClick();
+                                      ref
+                                          .read(cardsFilterProvider.notifier)
+                                          .setMode(
+                                            CardsFilterMode.unbilledSpends,
+                                          );
+                                    },
+                                    onOpenStatement:
+                                        latestStatements[activeCard.id] == null
+                                            ? null
+                                            : () {
+                                                HapticFeedback.selectionClick();
+                                                final stmt = latestStatements[
+                                                    activeCard.id]!;
+                                                Navigator.of(context).push(
+                                                  MaterialPageRoute<void>(
+                                                    builder: (_) =>
+                                                        StatementOverviewScreen(
+                                                      statementId: stmt.id,
+                                                      cardId: activeCard.id,
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                  ),
+                              ],
                             ],
-                            const SizedBox(height: 10),
-                            _UnbilledStripPill(
-                              card: activeCard,
-                              unbilledTotal:
-                                  (unbilledByCard[activeCard.id] ?? 0.0)
-                                      .clamp(0.0, double.infinity),
-                              onLogSpend: () {
-                                HapticFeedback.lightImpact();
-                                LogSpendSheet.show(context, card: activeCard);
-                              },
-                              onTapCard: () {
-                                HapticFeedback.selectionClick();
+                          ],
+                        ),
+                      ),
+
+                      if (allCards.isNotEmpty)
+                        _CascadeChromeFade(
+                          controller: _deckCtrl,
+                          child: CardDock(
+                            cards: allCards,
+                            activeCardId:
+                                filter == CardsFilterMode.unbilledSpends
+                                    ? null
+                                    : activeCard?.id,
+                            filteredCardIds: switch (filter) {
+                              CardsFilterMode.totalDue => {
+                                  for (final c in effectiveCards) c.id,
+                                },
+                              CardsFilterMode.unbilledSpends => {
+                                  for (final c in allCards)
+                                    if ((unbilledByCard[c.id] ?? 0.0) > 0) c.id,
+                                },
+                              CardsFilterMode.allAccounts => {
+                                  for (final c in allCards) c.id,
+                                },
+                            },
+                            onSelectCard: (tappedId) {
+                              final inDeckFilter = filter !=
+                                      CardsFilterMode.unbilledSpends &&
+                                  effectiveCards.any((c) => c.id == tappedId);
+                              final isAlreadyActiveHero = filter !=
+                                      CardsFilterMode.unbilledSpends &&
+                                  activeCard?.id == tappedId;
+
+                              if (isAlreadyActiveHero) {
+                                _openDetail(context, activeCard!);
+                                return;
+                              }
+
+                              if (!inDeckFilter) {
                                 ref
                                     .read(cardsFilterProvider.notifier)
-                                    .setMode(CardsFilterMode.unbilledSpends);
-                              },
-                            ),
-                            const SizedBox(height: 12),
-                            FolioStaggerEntrance(
-                              index: 2,
-                              child: CardActionBar(
-                                card: activeCard,
-                                onPayTap: () => _openUpiPay(activeCard),
-                                onTogglePaid: () {
-                                  ref
-                                      .read(folioRepositoryProvider)
-                                      .toggleCardPaid(
-                                        activeCard,
-                                        markPaid: !activeCard.isPaidThisCycle,
-                                        remindersEnabled: remindersEnabled,
-                                      );
-                                },
-                                onOpenDetail: () =>
-                                    _openDetail(context, activeCard),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ],
+                                    .setMode(CardsFilterMode.allAccounts);
+                              }
+                              ref
+                                  .read(selectedCardIdProvider.notifier)
+                                  .select(tappedId);
+
+                              if (_scrollCtrl.hasClients &&
+                                  _scrollCtrl.offset > 100) {
+                                _scrollCtrl.animateTo(
+                                  0,
+                                  duration: FolioMotion.durationOf(
+                                    context,
+                                    FolioMotion.standard,
+                                  ),
+                                  curve: FolioMotion.curveOf(
+                                    context,
+                                    Curves.easeOutCubic,
+                                  ),
+                                );
+                              }
+                            },
+                            onAddCard: () => CardFormSheet.show(context),
+                          ),
+                        ),
                     ],
                   ),
                 ),
 
-                if (allCards.isNotEmpty)
-                  CardDock(
+                if (allCards.isNotEmpty && activeCard != null)
+                  WalletCascadeOverlay(
+                    controller: _deckCtrl,
                     cards: allCards,
-                    activeCardId: filter == CardsFilterMode.unbilledSpends
-                        ? null
-                        : activeCard?.id,
-                    filteredCardIds: switch (filter) {
-                      CardsFilterMode.totalDue => {
-                          for (final c in effectiveCards) c.id,
-                        },
-                      CardsFilterMode.unbilledSpends => {
-                          for (final c in allCards)
-                            if ((unbilledByCard[c.id] ?? 0.0) > 0) c.id,
-                        },
-                      CardsFilterMode.allAccounts => {
-                          for (final c in allCards) c.id,
-                        },
+                    activeCardId: activeCard.id,
+                    onSelectAndCollapse: (tappedId) => _handleCascadeSelect(
+                      tappedId,
+                      filter: filter,
+                      effectiveCards: effectiveCards,
+                    ),
+                    onClose: () =>
+                        _handleCascadeClose(activeCardId: activeCard.id),
+                    onManageAddCard: () {
+                      _deckCtrl.collapseWithSelection(
+                        selectedCardId: activeCard.id,
+                        disableAnimations: true,
+                        onPromote: () {},
+                      );
+                      CardFormSheet.show(context);
                     },
-                    onSelectCard: (tappedId) {
-                      final inDeckFilter = filter !=
-                              CardsFilterMode.unbilledSpends &&
-                          effectiveCards.any((c) => c.id == tappedId);
-                      final isAlreadyActiveHero =
-                          filter != CardsFilterMode.unbilledSpends &&
-                          activeCard?.id == tappedId;
-
-                      if (isAlreadyActiveHero) {
-                        _openDetail(context, activeCard!);
-                        return;
-                      }
-
-                      if (!inDeckFilter) {
-                        ref
-                            .read(cardsFilterProvider.notifier)
-                            .setMode(CardsFilterMode.allAccounts);
-                      }
-                      ref
-                          .read(selectedCardIdProvider.notifier)
-                          .select(tappedId);
-
-                      if (_scrollCtrl.hasClients && _scrollCtrl.offset > 100) {
-                        _scrollCtrl.animateTo(
-                          0,
-                          duration: FolioMotion.durationOf(
-                            context,
-                            FolioMotion.standard,
-                          ),
-                          curve: FolioMotion.curveOf(
-                            context,
-                            Curves.easeOutCubic,
-                          ),
-                        );
-                      }
-                    },
-                    onAddCard: () => CardFormSheet.show(context),
                   ),
               ],
-            );
-          },
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -685,79 +847,27 @@ class _SegmentTabButton extends StatelessWidget {
   }
 }
 
-class _UnbilledStripPill extends StatelessWidget {
-  const _UnbilledStripPill({
-    required this.card,
-    required this.unbilledTotal,
-    required this.onLogSpend,
-    required this.onTapCard,
+class _CascadeChromeFade extends StatelessWidget {
+  const _CascadeChromeFade({
+    required this.controller,
+    required this.child,
   });
 
-  final CreditCardEntry card;
-  final double unbilledTotal;
-  final VoidCallback onLogSpend;
-  final VoidCallback onTapCard;
+  final WalletDeckController controller;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final cycle = BillingCycleUtils.compute(
-      statementDay: card.statementDay,
-      dueDay: card.dueDay,
-    );
-    return Container(
-      padding: const EdgeInsets.fromLTRB(13, 9, 8, 9),
-      decoration: BoxDecoration(
-        color: context.folioSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.folioBorder),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: InkWell(
-              onTap: onTapCard,
-              borderRadius: BorderRadius.circular(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'UNBILLED \u00B7 ${CurrencyFormatter.formatInr(unbilledTotal)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.folioTextPrimary,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                  Text(
-                    'Next bill in ${cycle.daysUntilNextStatement} day${cycle.daysUntilNextStatement == 1 ? '' : 's'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.folioTextMuted,
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          TextButton.icon(
-            onPressed: onLogSpend,
-            icon: const Icon(Icons.add_rounded, size: 16),
-            label: const Text('Log'),
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-          ),
-        ],
-      ),
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, child) {
+        final alpha = controller.chromeOpacity;
+        return IgnorePointer(
+          ignoring: controller.isOverlayVisible || alpha < 0.08,
+          child: Opacity(opacity: alpha, child: child),
+        );
+      },
+      child: child,
     );
   }
 }
@@ -1263,66 +1373,7 @@ class _HeroSummaryCard extends StatelessWidget {
   }
 }
 
-class _StatementReadyPill extends StatelessWidget {
-  const _StatementReadyPill({
-    required this.statement,
-    required this.onTap,
-  });
 
-  final StatementEntry statement;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final month =
-        StatementTextUtils.monthNameFromBillingMonth(statement.billingMonth);
-    final hasFees = statement.totalFees > 0;
-    final accent = hasFees ? FolioColors.amber : FolioColors.emerald;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: accent.withValues(alpha: 0.35)),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                hasFees
-                    ? Icons.warning_amber_rounded
-                    : Icons.auto_awesome_rounded,
-                size: 16,
-                color: accent,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  hasFees
-                      ? '$month statement ready \u00B7 fees detected'
-                      : '$month statement ready',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, size: 18, color: accent),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 class _EmptyCardsState extends StatelessWidget {
   const _EmptyCardsState({
