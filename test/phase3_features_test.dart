@@ -238,7 +238,7 @@ void main() {
         sender: 'VM-HDFCBK',
         body:
             'Your HDFC Bank Credit Card ending 4682 statement is generated. Total Amount Due: Rs. 48,250.00. Min Amt Due: Rs. 2,410.00. Due on 04/01/2027.',
-        dateMs: 1700000000000,
+        dateMs: DateTime(2026, 12, 16, 10, 0).millisecondsSinceEpoch,
       );
       expect(update, isNotNull);
       expect(update!.type, SmsUpdateType.cardBillDue);
@@ -264,17 +264,25 @@ void main() {
       expect(update.amount, 26800.0);
     });
 
-    test('parses SBI loan EMI alert and ICICI balance alert while skipping OTPs', () {
-      final emi = BankSmsParser.parse(
+    test('ignores future EMI mandate SMS while parsing executed EMI & ICICI snapshot alerts and skipping OTPs', () {
+      final futureMandate = BankSmsParser.parse(
         id: 12,
         sender: 'VK-SBILN',
         body:
             'Dear customer, EMI of Rs 18,900.00 will be debited via NACH on 10/01/2027.',
         dateMs: 1700000002000,
       );
-      expect(emi, isNotNull);
-      expect(emi!.type, SmsUpdateType.loanEmiDue);
-      expect(emi.amount, 18900.0);
+      expect(futureMandate, isNull);
+
+      final executedEmi = BankSmsParser.parse(
+        id: 15,
+        sender: 'VK-SBILN',
+        body: 'Dear customer, EMI of Rs 18,900.00 debited via NACH today.',
+        dateMs: 1700000002500,
+      );
+      expect(executedEmi, isNotNull);
+      expect(executedEmi!.type, SmsUpdateType.loanEmiDue);
+      expect(executedEmi.amount, 18900.0);
 
       final bal = BankSmsParser.parse(
         id: 13,

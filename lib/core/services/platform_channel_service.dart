@@ -365,4 +365,34 @@ class PlatformChannelService {
       return const [];
     }
   }
+
+  /// Reads the latest [limit] inbox SMS strictly in RAM for the Settings
+  /// SMS Parser Debugger. Raw bodies are never persisted to disk or DB.
+  Future<List<RawSmsEnvelope>> readRecentInboxSms({int limit = 40}) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return const [];
+    }
+    try {
+      final raw = await _channel.invokeListMethod<dynamic>(
+        'readRecentInboxSms',
+        {'limit': limit.clamp(1, 100)},
+      );
+      if (raw == null) return const [];
+      return raw
+          .whereType<Map>()
+          .map(
+            (m) => RawSmsEnvelope(
+              id: (m['id'] as num?)?.toInt() ?? 0,
+              sender: (m['sender'] as String?) ?? '',
+              body: (m['body'] as String?) ?? '',
+              dateMs: (m['dateMs'] as num?)?.toInt() ?? 0,
+            ),
+          )
+          .toList();
+    } on PlatformException {
+      return const [];
+    } on MissingPluginException {
+      return const [];
+    }
+  }
 }

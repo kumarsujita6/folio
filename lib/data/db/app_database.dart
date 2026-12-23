@@ -15,6 +15,7 @@ part 'app_database.g.dart';
   tables: [
     CreditCards,
     BankAccounts,
+    BankTransactions,
     Loans,
     PaymentHistory,
     Statements,
@@ -56,7 +57,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -141,21 +142,95 @@ class AppDatabase extends _$AppDatabase {
             // financial records, statements, transactions, and sync checkpoints.
             await customStatement('DROP TABLE IF EXISTS ai_messages;');
           }
+          if (from < 6) {
+            // Bank balance snapshot+delta metadata (use constant default in ALTER
+            // TABLE to satisfy SQLite, then backfill from updated_at).
+            final hadBalanceUpdatedAt = await _columnExists(
+              bankAccounts.actualTableName,
+              'balance_updated_at',
+            );
+            if (!hadBalanceUpdatedAt) {
+              await customStatement(
+                'ALTER TABLE bank_accounts ADD COLUMN balance_updated_at INTEGER NOT NULL DEFAULT 0;',
+              );
+              await customStatement(
+                "UPDATE bank_accounts SET balance_updated_at = COALESCE(NULLIF(updated_at, 0), CAST(strftime('%s', 'now') AS INTEGER));",
+              );
+            }
+            await _addColumnIfMissing(
+              m,
+              bankAccounts,
+              bankAccounts.lastBalanceSource,
+            );
+
+            await m.createTable(bankTransactions);
+
+            // Credit card cycle-lock & source-priority columns.
+            await _addColumnIfMissing(
+              m,
+              creditCards,
+              creditCards.activeStatementDate,
+            );
+            await _addColumnIfMissing(
+              m,
+              creditCards,
+              creditCards.activeDueDate,
+            );
+            await _addColumnIfMissing(m, creditCards, creditCards.billSource);
+            await _addColumnIfMissing(
+              m,
+              creditCards,
+              creditCards.lastPaidCycleDate,
+            );
+
+            // Backfill cycle state from latest imported PDF statement per card.
+            await customStatement('''
+              UPDATE credit_cards
+              SET
+                active_statement_date = (
+                  SELECT s.statement_date FROM statements s
+                  WHERE s.card_id = credit_cards.id
+                  ORDER BY s.statement_date DESC, s.id DESC
+                  LIMIT 1
+                ),
+                active_due_date = (
+                  SELECT s.due_date FROM statements s
+                  WHERE s.card_id = credit_cards.id
+                  ORDER BY s.statement_date DESC, s.id DESC
+                  LIMIT 1
+                ),
+                bill_source = 'pdf',
+                last_paid_cycle_date = CASE
+                  WHEN is_paid_this_cycle = 1 THEN (
+                    SELECT s.statement_date FROM statements s
+                    WHERE s.card_id = credit_cards.id
+                    ORDER BY s.statement_date DESC, s.id DESC
+                    LIMIT 1
+                  )
+                  ELSE last_paid_cycle_date
+                END
+              WHERE EXISTS (
+                SELECT 1 FROM statements s WHERE s.card_id = credit_cards.id
+              );
+            ''');
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
 
+  Future<bool> _columnExists(String tableName, String columnName) async {
+    final rows = await customSelect('PRAGMA table_info("$tableName");').get();
+    return rows.any((row) => row.read<String>('name') == columnName);
+  }
+
   Future<void> _addColumnIfMissing(
     Migrator m,
     TableInfo<Table, dynamic> table,
     GeneratedColumn<Object> column,
   ) async {
-    final rows = await customSelect(
-      'PRAGMA table_info("${table.actualTableName}");',
-    ).get();
-    final exists = rows.any((row) => row.read<String>('name') == column.name);
+    final exists = await _columnExists(table.actualTableName, column.name);
     if (!exists) {
       await m.addColumn(table, column);
     }

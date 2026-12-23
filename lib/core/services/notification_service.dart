@@ -4,6 +4,7 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../data/db/app_database.dart';
+import '../../features/cards/domain/billing_cycle_utils.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/due_date_utils.dart';
 
@@ -138,8 +139,9 @@ class NotificationService {
     if (remaining <= 0) return;
 
     final now = DateTime.now();
-    final slots = DueDateUtils.buildReminderSlots(
-      dueDay: card.dueDay,
+    final cycle = BillingCycleUtils.resolveCardCycle(card, now: now);
+    final slots = DueDateUtils.buildReminderSlotsForDate(
+      dueDate: cycle.dueDate,
       now: now,
     );
     final amountStr = CurrencyFormatter.formatInr(remaining);

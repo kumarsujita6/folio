@@ -11,6 +11,7 @@ import '../../core/utils/cash_flow_utils.dart';
 import '../../features/cards/nfc/nfc_card_reader_service.dart';
 import '../../features/cards/upi/upi_quick_pay_service.dart';
 import '../../features/imap/imap_sync_service.dart';
+import '../../features/sms/domain/sms_apply_service.dart';
 import '../../features/sms/parser/sms_models.dart';
 import '../../features/sms/parser/sms_parser.dart';
 import '../../features/updates/app_update_service.dart';
@@ -81,6 +82,11 @@ final loansProvider = StreamProvider<List<LoanEntry>>((ref) {
 
 final bankAccountsProvider = StreamProvider<List<BankAccountEntry>>((ref) {
   return ref.watch(folioRepositoryProvider).watchBankAccounts();
+});
+
+final bankTransactionsProvider =
+    StreamProvider.family<List<BankTransactionEntry>, int>((ref, accountId) {
+  return ref.watch(folioRepositoryProvider).watchBankTransactions(accountId);
 });
 
 typedef HistoryKey = ({String entityType, int entityId});
@@ -166,6 +172,8 @@ class AppSettingsState {
     this.allowScreenshots = false,
     this.remindersEnabled = true,
     this.smsSyncEnabled = false,
+    this.smsAutoScanOnOpen = false,
+    this.smsAutoApplyUpdates = false,
     this.imapEnabled = false,
     this.imapHost = SettingsService.defaultImapHost,
     this.hasImapCredentials = false,
@@ -179,6 +187,8 @@ class AppSettingsState {
   final bool allowScreenshots;
   final bool remindersEnabled;
   final bool smsSyncEnabled;
+  final bool smsAutoScanOnOpen;
+  final bool smsAutoApplyUpdates;
   final bool imapEnabled;
   final String imapHost;
   final bool hasImapCredentials;
@@ -192,6 +202,8 @@ class AppSettingsState {
     bool? allowScreenshots,
     bool? remindersEnabled,
     bool? smsSyncEnabled,
+    bool? smsAutoScanOnOpen,
+    bool? smsAutoApplyUpdates,
     bool? imapEnabled,
     String? imapHost,
     bool? hasImapCredentials,
@@ -205,6 +217,8 @@ class AppSettingsState {
       allowScreenshots: allowScreenshots ?? this.allowScreenshots,
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
       smsSyncEnabled: smsSyncEnabled ?? this.smsSyncEnabled,
+      smsAutoScanOnOpen: smsAutoScanOnOpen ?? this.smsAutoScanOnOpen,
+      smsAutoApplyUpdates: smsAutoApplyUpdates ?? this.smsAutoApplyUpdates,
       imapEnabled: imapEnabled ?? this.imapEnabled,
       imapHost: imapHost ?? this.imapHost,
       hasImapCredentials: hasImapCredentials ?? this.hasImapCredentials,
@@ -238,6 +252,8 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
     final remindersEnabled = await settings.readRemindersEnabled();
     final allowScreenshots = await platform.getAllowScreenshots();
     final smsSyncEnabled = await settings.readSmsSyncEnabled();
+    final smsAutoScanOnOpen = await settings.readSmsAutoScanOnOpen();
+    final smsAutoApplyUpdates = await settings.readSmsAutoApplyUpdates();
     final imapEnabled = await settings.readImapEnabled();
     final imapHost = await settings.readImapHost();
     final imapEmail = await settings.readImapEmail();
@@ -249,6 +265,8 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
       allowScreenshots: allowScreenshots,
       remindersEnabled: remindersEnabled,
       smsSyncEnabled: smsSyncEnabled,
+      smsAutoScanOnOpen: smsAutoScanOnOpen,
+      smsAutoApplyUpdates: smsAutoApplyUpdates,
       imapEnabled: imapEnabled,
       imapHost: imapHost,
       hasImapCredentials: imapEmail != null && imapPass != null,
@@ -286,6 +304,16 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
   Future<void> setSmsSyncEnabled(bool enabled) async {
     state = state.copyWith(smsSyncEnabled: enabled);
     await ref.read(settingsServiceProvider).writeSmsSyncEnabled(enabled);
+  }
+
+  Future<void> setSmsAutoScanOnOpen(bool enabled) async {
+    state = state.copyWith(smsAutoScanOnOpen: enabled);
+    await ref.read(settingsServiceProvider).writeSmsAutoScanOnOpen(enabled);
+  }
+
+  Future<void> setSmsAutoApplyUpdates(bool enabled) async {
+    state = state.copyWith(smsAutoApplyUpdates: enabled);
+    await ref.read(settingsServiceProvider).writeSmsAutoApplyUpdates(enabled);
   }
 
   Future<void> setImapEnabled(bool enabled) async {
@@ -338,6 +366,16 @@ final appSettingsProvider =
 
 // --- Pending In-Memory SMS Updates (Zero Raw SMS Storage) ---
 
+class PendingSmsScanResult {
+  const PendingSmsScanResult({
+    required this.pendingCount,
+    this.autoAppliedMessage,
+  });
+
+  final int pendingCount;
+  final String? autoAppliedMessage;
+}
+
 class PendingSmsUpdatesState {
   const PendingSmsUpdatesState({
     this.updates = const [],
@@ -357,12 +395,40 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
   PendingSmsUpdatesState build() => const PendingSmsUpdatesState();
 
   Future<int> scanInbox() async {
-    final settings = ref.read(appSettingsProvider);
-    if (!settings.smsSyncEnabled) return 0;
+    final result = await scanInboxWithResult(forceManual: true);
+    return result.pendingCount;
+  }
+
+  Future<PendingSmsScanResult> scanInboxWithResult({
+    bool forceManual = false,
+  }) async {
+    final settingsService = ref.read(settingsServiceProvider);
+    final enabled = ref.read(appSettingsProvider).loaded
+        ? ref.read(appSettingsProvider).smsSyncEnabled
+        : await settingsService.readSmsSyncEnabled();
+    if (!enabled) {
+      return const PendingSmsScanResult(pendingCount: 0);
+    }
+
+    if (!forceManual) {
+      final autoScan = ref.read(appSettingsProvider).loaded
+          ? ref.read(appSettingsProvider).smsAutoScanOnOpen
+          : await settingsService.readSmsAutoScanOnOpen();
+      if (!autoScan) {
+        return const PendingSmsScanResult(pendingCount: 0);
+      }
+    }
+
+    final autoApply = ref.read(appSettingsProvider).loaded
+        ? ref.read(appSettingsProvider).smsAutoApplyUpdates
+        : await settingsService.readSmsAutoApplyUpdates();
+    final reminders = ref.read(appSettingsProvider).loaded
+        ? ref.read(appSettingsProvider).remindersEnabled
+        : await settingsService.readRemindersEnabled();
 
     final platform = ref.read(platformChannelProvider);
     final hasPerm = await platform.hasSmsPermission();
-    if (!hasPerm) return 0;
+    if (!hasPerm) return const PendingSmsScanResult(pendingCount: 0);
 
     state = PendingSmsUpdatesState(
       updates: state.updates,
@@ -385,7 +451,7 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
           latestId: checkpoint.lastId,
           scanning: false,
         );
-        return 0;
+        return const PendingSmsScanResult(pendingCount: 0);
       }
 
       var maxDate = checkpoint.lastDateMs;
@@ -410,6 +476,38 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
       // Raw SMS bodies go out of scope immediately above and are never stored.
       if (parsed.isEmpty) {
         await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
+        state = PendingSmsUpdatesState(
+          updates: const [],
+          latestDateMs: maxDate,
+          latestId: maxId,
+          scanning: false,
+        );
+        return const PendingSmsScanResult(pendingCount: 0);
+      }
+
+      if (autoApply) {
+        final db = ref.read(appDatabaseProvider);
+        final cards = await db.select(db.creditCards).get();
+        final banks = await db.select(db.bankAccounts).get();
+        final applyResult = await SmsApplyService.applyUpdates(
+          repo: repo,
+          updates: parsed,
+          cards: cards,
+          banks: banks,
+          remindersEnabled: reminders,
+        );
+        await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
+        state = PendingSmsUpdatesState(
+          updates: const [],
+          latestDateMs: maxDate,
+          latestId: maxId,
+          scanning: false,
+        );
+        return PendingSmsScanResult(
+          pendingCount: 0,
+          autoAppliedMessage:
+              applyResult.totalApplied > 0 ? applyResult.toToastMessage() : null,
+        );
       }
 
       state = PendingSmsUpdatesState(
@@ -418,7 +516,7 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
         latestId: maxId,
         scanning: false,
       );
-      return parsed.length;
+      return PendingSmsScanResult(pendingCount: parsed.length);
     } catch (_) {
       state = PendingSmsUpdatesState(
         updates: state.updates,
@@ -426,7 +524,7 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
         latestId: state.latestId,
         scanning: false,
       );
-      return 0;
+      return const PendingSmsScanResult(pendingCount: 0);
     }
   }
 

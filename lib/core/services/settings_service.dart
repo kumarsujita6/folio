@@ -18,6 +18,8 @@ class SettingsService {
   static const _kBiometricEnabled = 'folio_biometric_enabled';
   static const _kRemindersEnabled = 'folio_reminders_enabled';
   static const _kSmsSyncEnabled = 'folio_sms_sync_enabled';
+  static const _kSmsAutoScanOnOpen = 'folio_sms_auto_scan_on_open';
+  static const _kSmsAutoApplyUpdates = 'folio_sms_auto_apply_updates';
   static const _kLegacyAiCleaned = 'folio_legacy_ai_cleaned_v1';
 
   /// Obsolete preference and credential keys from pre-v0.5.1 builds, deleted
@@ -97,6 +99,24 @@ class SettingsService {
 
   Future<void> writeSmsSyncEnabled(bool enabled) async {
     await _storage.write(key: _kSmsSyncEnabled, value: enabled.toString());
+  }
+
+  Future<bool> readSmsAutoScanOnOpen() async {
+    final value = await _storage.read(key: _kSmsAutoScanOnOpen);
+    return value == 'true';
+  }
+
+  Future<void> writeSmsAutoScanOnOpen(bool enabled) async {
+    await _storage.write(key: _kSmsAutoScanOnOpen, value: enabled.toString());
+  }
+
+  Future<bool> readSmsAutoApplyUpdates() async {
+    final value = await _storage.read(key: _kSmsAutoApplyUpdates);
+    return value == 'true';
+  }
+
+  Future<void> writeSmsAutoApplyUpdates(bool enabled) async {
+    await _storage.write(key: _kSmsAutoApplyUpdates, value: enabled.toString());
   }
 
   // --- Phase 4: Optional IMAP Email Statement Sync (OFF by default) ---

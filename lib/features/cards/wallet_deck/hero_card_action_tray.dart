@@ -153,6 +153,7 @@ class HeroCardActionTray extends StatelessWidget {
                   const SizedBox(height: FolioSpacing.sm),
                   CardActionBar(
                     card: card,
+                    latestStatement: latestStatement,
                     onPayTap: onPayTap,
                     onTogglePaid: onTogglePaid,
                     onOpenDetail: onOpenDetail,

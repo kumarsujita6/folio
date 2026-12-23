@@ -33,6 +33,11 @@ class CreditCards extends Table {
   TextColumn get pdfPassword => text().nullable()();
   TextColumn get billPayVpa => text().nullable()();
   TextColumn get preferredUpiPackage => text().nullable()();
+  DateTimeColumn get activeStatementDate => dateTime().nullable()();
+  DateTimeColumn get activeDueDate => dateTime().nullable()();
+  TextColumn get billSource =>
+      text().withDefault(const Constant('none'))(); // 'pdf' | 'sms' | 'manual' | 'none'
+  DateTimeColumn get lastPaidCycleDate => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -49,9 +54,41 @@ class BankAccounts extends Table {
       text().withDefault(const Constant('Savings'))();
   TextColumn get last4 => text().withLength(min: 4, max: 4)();
   RealColumn get currentBalance => real().withDefault(const Constant(0))();
+  DateTimeColumn get balanceUpdatedAt =>
+      dateTime().withDefault(currentDateAndTime)();
+  TextColumn get lastBalanceSource => text().withDefault(
+        const Constant('manual'),
+      )(); // 'manual' | 'sms_snapshot' | 'sms_delta' | 'imap'
   TextColumn get skinId =>
       text().withDefault(const Constant('oceanic_slate'))();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// Auditable per-account bank transaction ledger (schema v6) preventing
+/// double-counting across SMS snapshots, deltas, IMAP alerts, and manual edits.
+@DataClassName('BankTransactionEntry')
+class BankTransactions extends Table {
+  @override
+  String get tableName => 'bank_transactions';
+
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get accountId =>
+      integer().references(BankAccounts, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get txDate => dateTime()();
+  RealColumn get amount => real()();
+  TextColumn get direction => text()(); // 'debit' | 'credit'
+  TextColumn get counterparty => text().withDefault(const Constant(''))();
+  TextColumn get paymentMode => text().withDefault(
+        const Constant('OTHER'),
+      )(); // 'UPI' | 'IMPS' | 'NEFT' | 'ATM' | 'CARD' | 'OTHER'
+  TextColumn get referenceId => text().nullable()();
+  RealColumn get balanceAfter => real().nullable()();
+  TextColumn get source =>
+      text().withDefault(const Constant('sms'))(); // 'sms' | 'manual' | 'imap'
+  TextColumn get transferTag =>
+      text().nullable()(); // 'Transfer' | 'CC Bill Settlement'
+  TextColumn get dedupeKey => text().unique()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
 /// Loans and EMIs table with optional foreign key to [BankAccounts].

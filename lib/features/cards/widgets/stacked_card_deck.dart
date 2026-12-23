@@ -7,6 +7,7 @@ import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
+import '../domain/billing_cycle_utils.dart';
 import '../skins/procedural_card_widget.dart';
 import '../skins/tilt_card_wrapper.dart';
 
@@ -177,25 +178,18 @@ class StackedCardDeck extends StatelessWidget {
   }
 
   ({String? label, Color? color}) _badgeFor(CreditCardEntry card) {
-    final rem = card.isPaidThisCycle
-        ? 0.0
-        : (card.totalDue - card.paidAmount).clamp(0.0, double.infinity);
-    if (card.isPaidThisCycle || rem <= 0) {
+    final status = BillingCycleUtils.resolveCardCycle(card);
+    if (status.isPaid) {
       return (label: 'PAID', color: FolioColors.emerald);
     }
-    final urgency = DueDateUtils.urgencyFor(
-      dueDay: card.dueDay,
-      isPaid: false,
-    );
-    final days = DueDateUtils.daysUntilDue(card.dueDay);
-    if (urgency == DueUrgency.critical) {
+    if (status.urgency == DueUrgency.critical) {
       return (
-        label: days == 0 ? 'DUE TODAY' : '${days}D LEFT',
+        label: status.badgeLabel ?? 'DUE TODAY',
         color: FolioColors.crimson,
       );
     }
-    if (urgency == DueUrgency.warning) {
-      return (label: '${days}D LEFT', color: FolioColors.amber);
+    if (status.urgency == DueUrgency.warning) {
+      return (label: status.badgeLabel, color: FolioColors.amber);
     }
     return (label: null, color: null);
   }

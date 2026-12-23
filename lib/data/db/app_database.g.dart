@@ -247,6 +247,53 @@ class $CreditCardsTable extends CreditCards
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _activeStatementDateMeta =
+      const VerificationMeta('activeStatementDate');
+  @override
+  late final GeneratedColumn<DateTime> activeStatementDate =
+      GeneratedColumn<DateTime>(
+        'active_statement_date',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _activeDueDateMeta = const VerificationMeta(
+    'activeDueDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> activeDueDate =
+      GeneratedColumn<DateTime>(
+        'active_due_date',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _billSourceMeta = const VerificationMeta(
+    'billSource',
+  );
+  @override
+  late final GeneratedColumn<String> billSource = GeneratedColumn<String>(
+    'bill_source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('none'),
+  );
+  static const VerificationMeta _lastPaidCycleDateMeta = const VerificationMeta(
+    'lastPaidCycleDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastPaidCycleDate =
+      GeneratedColumn<DateTime>(
+        'last_paid_cycle_date',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -281,6 +328,10 @@ class $CreditCardsTable extends CreditCards
     pdfPassword,
     billPayVpa,
     preferredUpiPackage,
+    activeStatementDate,
+    activeDueDate,
+    billSource,
+    lastPaidCycleDate,
     createdAt,
   ];
   @override
@@ -446,6 +497,39 @@ class $CreditCardsTable extends CreditCards
         ),
       );
     }
+    if (data.containsKey('active_statement_date')) {
+      context.handle(
+        _activeStatementDateMeta,
+        activeStatementDate.isAcceptableOrUnknown(
+          data['active_statement_date']!,
+          _activeStatementDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('active_due_date')) {
+      context.handle(
+        _activeDueDateMeta,
+        activeDueDate.isAcceptableOrUnknown(
+          data['active_due_date']!,
+          _activeDueDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('bill_source')) {
+      context.handle(
+        _billSourceMeta,
+        billSource.isAcceptableOrUnknown(data['bill_source']!, _billSourceMeta),
+      );
+    }
+    if (data.containsKey('last_paid_cycle_date')) {
+      context.handle(
+        _lastPaidCycleDateMeta,
+        lastPaidCycleDate.isAcceptableOrUnknown(
+          data['last_paid_cycle_date']!,
+          _lastPaidCycleDateMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -541,6 +625,22 @@ class $CreditCardsTable extends CreditCards
         DriftSqlType.string,
         data['${effectivePrefix}preferred_upi_package'],
       ),
+      activeStatementDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}active_statement_date'],
+      ),
+      activeDueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}active_due_date'],
+      ),
+      billSource: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}bill_source'],
+      )!,
+      lastPaidCycleDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_paid_cycle_date'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -575,6 +675,10 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
   final String? pdfPassword;
   final String? billPayVpa;
   final String? preferredUpiPackage;
+  final DateTime? activeStatementDate;
+  final DateTime? activeDueDate;
+  final String billSource;
+  final DateTime? lastPaidCycleDate;
   final DateTime createdAt;
   const CreditCardEntry({
     required this.id,
@@ -597,6 +701,10 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     this.pdfPassword,
     this.billPayVpa,
     this.preferredUpiPackage,
+    this.activeStatementDate,
+    this.activeDueDate,
+    required this.billSource,
+    this.lastPaidCycleDate,
     required this.createdAt,
   });
   @override
@@ -633,6 +741,16 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     }
     if (!nullToAbsent || preferredUpiPackage != null) {
       map['preferred_upi_package'] = Variable<String>(preferredUpiPackage);
+    }
+    if (!nullToAbsent || activeStatementDate != null) {
+      map['active_statement_date'] = Variable<DateTime>(activeStatementDate);
+    }
+    if (!nullToAbsent || activeDueDate != null) {
+      map['active_due_date'] = Variable<DateTime>(activeDueDate);
+    }
+    map['bill_source'] = Variable<String>(billSource);
+    if (!nullToAbsent || lastPaidCycleDate != null) {
+      map['last_paid_cycle_date'] = Variable<DateTime>(lastPaidCycleDate);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -672,6 +790,16 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       preferredUpiPackage: preferredUpiPackage == null && nullToAbsent
           ? const Value.absent()
           : Value(preferredUpiPackage),
+      activeStatementDate: activeStatementDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(activeStatementDate),
+      activeDueDate: activeDueDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(activeDueDate),
+      billSource: Value(billSource),
+      lastPaidCycleDate: lastPaidCycleDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastPaidCycleDate),
       createdAt: Value(createdAt),
     );
   }
@@ -704,6 +832,14 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       preferredUpiPackage: serializer.fromJson<String?>(
         json['preferredUpiPackage'],
       ),
+      activeStatementDate: serializer.fromJson<DateTime?>(
+        json['activeStatementDate'],
+      ),
+      activeDueDate: serializer.fromJson<DateTime?>(json['activeDueDate']),
+      billSource: serializer.fromJson<String>(json['billSource']),
+      lastPaidCycleDate: serializer.fromJson<DateTime?>(
+        json['lastPaidCycleDate'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -731,6 +867,10 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       'pdfPassword': serializer.toJson<String?>(pdfPassword),
       'billPayVpa': serializer.toJson<String?>(billPayVpa),
       'preferredUpiPackage': serializer.toJson<String?>(preferredUpiPackage),
+      'activeStatementDate': serializer.toJson<DateTime?>(activeStatementDate),
+      'activeDueDate': serializer.toJson<DateTime?>(activeDueDate),
+      'billSource': serializer.toJson<String>(billSource),
+      'lastPaidCycleDate': serializer.toJson<DateTime?>(lastPaidCycleDate),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -756,6 +896,10 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     Value<String?> pdfPassword = const Value.absent(),
     Value<String?> billPayVpa = const Value.absent(),
     Value<String?> preferredUpiPackage = const Value.absent(),
+    Value<DateTime?> activeStatementDate = const Value.absent(),
+    Value<DateTime?> activeDueDate = const Value.absent(),
+    String? billSource,
+    Value<DateTime?> lastPaidCycleDate = const Value.absent(),
     DateTime? createdAt,
   }) => CreditCardEntry(
     id: id ?? this.id,
@@ -784,6 +928,16 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     preferredUpiPackage: preferredUpiPackage.present
         ? preferredUpiPackage.value
         : this.preferredUpiPackage,
+    activeStatementDate: activeStatementDate.present
+        ? activeStatementDate.value
+        : this.activeStatementDate,
+    activeDueDate: activeDueDate.present
+        ? activeDueDate.value
+        : this.activeDueDate,
+    billSource: billSource ?? this.billSource,
+    lastPaidCycleDate: lastPaidCycleDate.present
+        ? lastPaidCycleDate.value
+        : this.lastPaidCycleDate,
     createdAt: createdAt ?? this.createdAt,
   );
   CreditCardEntry copyWithCompanion(CreditCardsCompanion data) {
@@ -826,6 +980,18 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       preferredUpiPackage: data.preferredUpiPackage.present
           ? data.preferredUpiPackage.value
           : this.preferredUpiPackage,
+      activeStatementDate: data.activeStatementDate.present
+          ? data.activeStatementDate.value
+          : this.activeStatementDate,
+      activeDueDate: data.activeDueDate.present
+          ? data.activeDueDate.value
+          : this.activeDueDate,
+      billSource: data.billSource.present
+          ? data.billSource.value
+          : this.billSource,
+      lastPaidCycleDate: data.lastPaidCycleDate.present
+          ? data.lastPaidCycleDate.value
+          : this.lastPaidCycleDate,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -853,6 +1019,10 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           ..write('pdfPassword: $pdfPassword, ')
           ..write('billPayVpa: $billPayVpa, ')
           ..write('preferredUpiPackage: $preferredUpiPackage, ')
+          ..write('activeStatementDate: $activeStatementDate, ')
+          ..write('activeDueDate: $activeDueDate, ')
+          ..write('billSource: $billSource, ')
+          ..write('lastPaidCycleDate: $lastPaidCycleDate, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -880,6 +1050,10 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     pdfPassword,
     billPayVpa,
     preferredUpiPackage,
+    activeStatementDate,
+    activeDueDate,
+    billSource,
+    lastPaidCycleDate,
     createdAt,
   ]);
   @override
@@ -906,6 +1080,10 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           other.pdfPassword == this.pdfPassword &&
           other.billPayVpa == this.billPayVpa &&
           other.preferredUpiPackage == this.preferredUpiPackage &&
+          other.activeStatementDate == this.activeStatementDate &&
+          other.activeDueDate == this.activeDueDate &&
+          other.billSource == this.billSource &&
+          other.lastPaidCycleDate == this.lastPaidCycleDate &&
           other.createdAt == this.createdAt);
 }
 
@@ -930,6 +1108,10 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
   final Value<String?> pdfPassword;
   final Value<String?> billPayVpa;
   final Value<String?> preferredUpiPackage;
+  final Value<DateTime?> activeStatementDate;
+  final Value<DateTime?> activeDueDate;
+  final Value<String> billSource;
+  final Value<DateTime?> lastPaidCycleDate;
   final Value<DateTime> createdAt;
   const CreditCardsCompanion({
     this.id = const Value.absent(),
@@ -952,6 +1134,10 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     this.pdfPassword = const Value.absent(),
     this.billPayVpa = const Value.absent(),
     this.preferredUpiPackage = const Value.absent(),
+    this.activeStatementDate = const Value.absent(),
+    this.activeDueDate = const Value.absent(),
+    this.billSource = const Value.absent(),
+    this.lastPaidCycleDate = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   CreditCardsCompanion.insert({
@@ -975,6 +1161,10 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     this.pdfPassword = const Value.absent(),
     this.billPayVpa = const Value.absent(),
     this.preferredUpiPackage = const Value.absent(),
+    this.activeStatementDate = const Value.absent(),
+    this.activeDueDate = const Value.absent(),
+    this.billSource = const Value.absent(),
+    this.lastPaidCycleDate = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : bankName = Value(bankName),
        cardName = Value(cardName),
@@ -1002,6 +1192,10 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     Expression<String>? pdfPassword,
     Expression<String>? billPayVpa,
     Expression<String>? preferredUpiPackage,
+    Expression<DateTime>? activeStatementDate,
+    Expression<DateTime>? activeDueDate,
+    Expression<String>? billSource,
+    Expression<DateTime>? lastPaidCycleDate,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -1026,6 +1220,11 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
       if (billPayVpa != null) 'bill_pay_vpa': billPayVpa,
       if (preferredUpiPackage != null)
         'preferred_upi_package': preferredUpiPackage,
+      if (activeStatementDate != null)
+        'active_statement_date': activeStatementDate,
+      if (activeDueDate != null) 'active_due_date': activeDueDate,
+      if (billSource != null) 'bill_source': billSource,
+      if (lastPaidCycleDate != null) 'last_paid_cycle_date': lastPaidCycleDate,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -1051,6 +1250,10 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     Value<String?>? pdfPassword,
     Value<String?>? billPayVpa,
     Value<String?>? preferredUpiPackage,
+    Value<DateTime?>? activeStatementDate,
+    Value<DateTime?>? activeDueDate,
+    Value<String>? billSource,
+    Value<DateTime?>? lastPaidCycleDate,
     Value<DateTime>? createdAt,
   }) {
     return CreditCardsCompanion(
@@ -1074,6 +1277,10 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
       pdfPassword: pdfPassword ?? this.pdfPassword,
       billPayVpa: billPayVpa ?? this.billPayVpa,
       preferredUpiPackage: preferredUpiPackage ?? this.preferredUpiPackage,
+      activeStatementDate: activeStatementDate ?? this.activeStatementDate,
+      activeDueDate: activeDueDate ?? this.activeDueDate,
+      billSource: billSource ?? this.billSource,
+      lastPaidCycleDate: lastPaidCycleDate ?? this.lastPaidCycleDate,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -1143,6 +1350,20 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
         preferredUpiPackage.value,
       );
     }
+    if (activeStatementDate.present) {
+      map['active_statement_date'] = Variable<DateTime>(
+        activeStatementDate.value,
+      );
+    }
+    if (activeDueDate.present) {
+      map['active_due_date'] = Variable<DateTime>(activeDueDate.value);
+    }
+    if (billSource.present) {
+      map['bill_source'] = Variable<String>(billSource.value);
+    }
+    if (lastPaidCycleDate.present) {
+      map['last_paid_cycle_date'] = Variable<DateTime>(lastPaidCycleDate.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1172,6 +1393,10 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
           ..write('pdfPassword: $pdfPassword, ')
           ..write('billPayVpa: $billPayVpa, ')
           ..write('preferredUpiPackage: $preferredUpiPackage, ')
+          ..write('activeStatementDate: $activeStatementDate, ')
+          ..write('activeDueDate: $activeDueDate, ')
+          ..write('billSource: $billSource, ')
+          ..write('lastPaidCycleDate: $lastPaidCycleDate, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -1264,6 +1489,32 @@ class $BankAccountsTable extends BankAccounts
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _balanceUpdatedAtMeta = const VerificationMeta(
+    'balanceUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> balanceUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'balance_updated_at',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+        defaultValue: currentDateAndTime,
+      );
+  static const VerificationMeta _lastBalanceSourceMeta = const VerificationMeta(
+    'lastBalanceSource',
+  );
+  @override
+  late final GeneratedColumn<String> lastBalanceSource =
+      GeneratedColumn<String>(
+        'last_balance_source',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('manual'),
+      );
   static const VerificationMeta _skinIdMeta = const VerificationMeta('skinId');
   @override
   late final GeneratedColumn<String> skinId = GeneratedColumn<String>(
@@ -1294,6 +1545,8 @@ class $BankAccountsTable extends BankAccounts
     accountType,
     last4,
     currentBalance,
+    balanceUpdatedAt,
+    lastBalanceSource,
     skinId,
     updatedAt,
   ];
@@ -1357,6 +1610,24 @@ class $BankAccountsTable extends BankAccounts
         ),
       );
     }
+    if (data.containsKey('balance_updated_at')) {
+      context.handle(
+        _balanceUpdatedAtMeta,
+        balanceUpdatedAt.isAcceptableOrUnknown(
+          data['balance_updated_at']!,
+          _balanceUpdatedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_balance_source')) {
+      context.handle(
+        _lastBalanceSourceMeta,
+        lastBalanceSource.isAcceptableOrUnknown(
+          data['last_balance_source']!,
+          _lastBalanceSourceMeta,
+        ),
+      );
+    }
     if (data.containsKey('skin_id')) {
       context.handle(
         _skinIdMeta,
@@ -1402,6 +1673,14 @@ class $BankAccountsTable extends BankAccounts
         DriftSqlType.double,
         data['${effectivePrefix}current_balance'],
       )!,
+      balanceUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}balance_updated_at'],
+      )!,
+      lastBalanceSource: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_balance_source'],
+      )!,
       skinId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}skin_id'],
@@ -1427,6 +1706,8 @@ class BankAccountEntry extends DataClass
   final String accountType;
   final String last4;
   final double currentBalance;
+  final DateTime balanceUpdatedAt;
+  final String lastBalanceSource;
   final String skinId;
   final DateTime updatedAt;
   const BankAccountEntry({
@@ -1436,6 +1717,8 @@ class BankAccountEntry extends DataClass
     required this.accountType,
     required this.last4,
     required this.currentBalance,
+    required this.balanceUpdatedAt,
+    required this.lastBalanceSource,
     required this.skinId,
     required this.updatedAt,
   });
@@ -1448,6 +1731,8 @@ class BankAccountEntry extends DataClass
     map['account_type'] = Variable<String>(accountType);
     map['last4'] = Variable<String>(last4);
     map['current_balance'] = Variable<double>(currentBalance);
+    map['balance_updated_at'] = Variable<DateTime>(balanceUpdatedAt);
+    map['last_balance_source'] = Variable<String>(lastBalanceSource);
     map['skin_id'] = Variable<String>(skinId);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -1461,6 +1746,8 @@ class BankAccountEntry extends DataClass
       accountType: Value(accountType),
       last4: Value(last4),
       currentBalance: Value(currentBalance),
+      balanceUpdatedAt: Value(balanceUpdatedAt),
+      lastBalanceSource: Value(lastBalanceSource),
       skinId: Value(skinId),
       updatedAt: Value(updatedAt),
     );
@@ -1478,6 +1765,8 @@ class BankAccountEntry extends DataClass
       accountType: serializer.fromJson<String>(json['accountType']),
       last4: serializer.fromJson<String>(json['last4']),
       currentBalance: serializer.fromJson<double>(json['currentBalance']),
+      balanceUpdatedAt: serializer.fromJson<DateTime>(json['balanceUpdatedAt']),
+      lastBalanceSource: serializer.fromJson<String>(json['lastBalanceSource']),
       skinId: serializer.fromJson<String>(json['skinId']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -1492,6 +1781,8 @@ class BankAccountEntry extends DataClass
       'accountType': serializer.toJson<String>(accountType),
       'last4': serializer.toJson<String>(last4),
       'currentBalance': serializer.toJson<double>(currentBalance),
+      'balanceUpdatedAt': serializer.toJson<DateTime>(balanceUpdatedAt),
+      'lastBalanceSource': serializer.toJson<String>(lastBalanceSource),
       'skinId': serializer.toJson<String>(skinId),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -1504,6 +1795,8 @@ class BankAccountEntry extends DataClass
     String? accountType,
     String? last4,
     double? currentBalance,
+    DateTime? balanceUpdatedAt,
+    String? lastBalanceSource,
     String? skinId,
     DateTime? updatedAt,
   }) => BankAccountEntry(
@@ -1513,6 +1806,8 @@ class BankAccountEntry extends DataClass
     accountType: accountType ?? this.accountType,
     last4: last4 ?? this.last4,
     currentBalance: currentBalance ?? this.currentBalance,
+    balanceUpdatedAt: balanceUpdatedAt ?? this.balanceUpdatedAt,
+    lastBalanceSource: lastBalanceSource ?? this.lastBalanceSource,
     skinId: skinId ?? this.skinId,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -1530,6 +1825,12 @@ class BankAccountEntry extends DataClass
       currentBalance: data.currentBalance.present
           ? data.currentBalance.value
           : this.currentBalance,
+      balanceUpdatedAt: data.balanceUpdatedAt.present
+          ? data.balanceUpdatedAt.value
+          : this.balanceUpdatedAt,
+      lastBalanceSource: data.lastBalanceSource.present
+          ? data.lastBalanceSource.value
+          : this.lastBalanceSource,
       skinId: data.skinId.present ? data.skinId.value : this.skinId,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -1544,6 +1845,8 @@ class BankAccountEntry extends DataClass
           ..write('accountType: $accountType, ')
           ..write('last4: $last4, ')
           ..write('currentBalance: $currentBalance, ')
+          ..write('balanceUpdatedAt: $balanceUpdatedAt, ')
+          ..write('lastBalanceSource: $lastBalanceSource, ')
           ..write('skinId: $skinId, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -1558,6 +1861,8 @@ class BankAccountEntry extends DataClass
     accountType,
     last4,
     currentBalance,
+    balanceUpdatedAt,
+    lastBalanceSource,
     skinId,
     updatedAt,
   );
@@ -1571,6 +1876,8 @@ class BankAccountEntry extends DataClass
           other.accountType == this.accountType &&
           other.last4 == this.last4 &&
           other.currentBalance == this.currentBalance &&
+          other.balanceUpdatedAt == this.balanceUpdatedAt &&
+          other.lastBalanceSource == this.lastBalanceSource &&
           other.skinId == this.skinId &&
           other.updatedAt == this.updatedAt);
 }
@@ -1582,6 +1889,8 @@ class BankAccountsCompanion extends UpdateCompanion<BankAccountEntry> {
   final Value<String> accountType;
   final Value<String> last4;
   final Value<double> currentBalance;
+  final Value<DateTime> balanceUpdatedAt;
+  final Value<String> lastBalanceSource;
   final Value<String> skinId;
   final Value<DateTime> updatedAt;
   const BankAccountsCompanion({
@@ -1591,6 +1900,8 @@ class BankAccountsCompanion extends UpdateCompanion<BankAccountEntry> {
     this.accountType = const Value.absent(),
     this.last4 = const Value.absent(),
     this.currentBalance = const Value.absent(),
+    this.balanceUpdatedAt = const Value.absent(),
+    this.lastBalanceSource = const Value.absent(),
     this.skinId = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
@@ -1601,6 +1912,8 @@ class BankAccountsCompanion extends UpdateCompanion<BankAccountEntry> {
     this.accountType = const Value.absent(),
     required String last4,
     this.currentBalance = const Value.absent(),
+    this.balanceUpdatedAt = const Value.absent(),
+    this.lastBalanceSource = const Value.absent(),
     this.skinId = const Value.absent(),
     this.updatedAt = const Value.absent(),
   }) : bankName = Value(bankName),
@@ -1613,6 +1926,8 @@ class BankAccountsCompanion extends UpdateCompanion<BankAccountEntry> {
     Expression<String>? accountType,
     Expression<String>? last4,
     Expression<double>? currentBalance,
+    Expression<DateTime>? balanceUpdatedAt,
+    Expression<String>? lastBalanceSource,
     Expression<String>? skinId,
     Expression<DateTime>? updatedAt,
   }) {
@@ -1623,6 +1938,8 @@ class BankAccountsCompanion extends UpdateCompanion<BankAccountEntry> {
       if (accountType != null) 'account_type': accountType,
       if (last4 != null) 'last4': last4,
       if (currentBalance != null) 'current_balance': currentBalance,
+      if (balanceUpdatedAt != null) 'balance_updated_at': balanceUpdatedAt,
+      if (lastBalanceSource != null) 'last_balance_source': lastBalanceSource,
       if (skinId != null) 'skin_id': skinId,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
@@ -1635,6 +1952,8 @@ class BankAccountsCompanion extends UpdateCompanion<BankAccountEntry> {
     Value<String>? accountType,
     Value<String>? last4,
     Value<double>? currentBalance,
+    Value<DateTime>? balanceUpdatedAt,
+    Value<String>? lastBalanceSource,
     Value<String>? skinId,
     Value<DateTime>? updatedAt,
   }) {
@@ -1645,6 +1964,8 @@ class BankAccountsCompanion extends UpdateCompanion<BankAccountEntry> {
       accountType: accountType ?? this.accountType,
       last4: last4 ?? this.last4,
       currentBalance: currentBalance ?? this.currentBalance,
+      balanceUpdatedAt: balanceUpdatedAt ?? this.balanceUpdatedAt,
+      lastBalanceSource: lastBalanceSource ?? this.lastBalanceSource,
       skinId: skinId ?? this.skinId,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -1671,6 +1992,12 @@ class BankAccountsCompanion extends UpdateCompanion<BankAccountEntry> {
     if (currentBalance.present) {
       map['current_balance'] = Variable<double>(currentBalance.value);
     }
+    if (balanceUpdatedAt.present) {
+      map['balance_updated_at'] = Variable<DateTime>(balanceUpdatedAt.value);
+    }
+    if (lastBalanceSource.present) {
+      map['last_balance_source'] = Variable<String>(lastBalanceSource.value);
+    }
     if (skinId.present) {
       map['skin_id'] = Variable<String>(skinId.value);
     }
@@ -1689,8 +2016,771 @@ class BankAccountsCompanion extends UpdateCompanion<BankAccountEntry> {
           ..write('accountType: $accountType, ')
           ..write('last4: $last4, ')
           ..write('currentBalance: $currentBalance, ')
+          ..write('balanceUpdatedAt: $balanceUpdatedAt, ')
+          ..write('lastBalanceSource: $lastBalanceSource, ')
           ..write('skinId: $skinId, ')
           ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BankTransactionsTable extends BankTransactions
+    with TableInfo<$BankTransactionsTable, BankTransactionEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BankTransactionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<int> accountId = GeneratedColumn<int>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES bank_accounts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _txDateMeta = const VerificationMeta('txDate');
+  @override
+  late final GeneratedColumn<DateTime> txDate = GeneratedColumn<DateTime>(
+    'tx_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountMeta = const VerificationMeta('amount');
+  @override
+  late final GeneratedColumn<double> amount = GeneratedColumn<double>(
+    'amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _directionMeta = const VerificationMeta(
+    'direction',
+  );
+  @override
+  late final GeneratedColumn<String> direction = GeneratedColumn<String>(
+    'direction',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _counterpartyMeta = const VerificationMeta(
+    'counterparty',
+  );
+  @override
+  late final GeneratedColumn<String> counterparty = GeneratedColumn<String>(
+    'counterparty',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _paymentModeMeta = const VerificationMeta(
+    'paymentMode',
+  );
+  @override
+  late final GeneratedColumn<String> paymentMode = GeneratedColumn<String>(
+    'payment_mode',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('OTHER'),
+  );
+  static const VerificationMeta _referenceIdMeta = const VerificationMeta(
+    'referenceId',
+  );
+  @override
+  late final GeneratedColumn<String> referenceId = GeneratedColumn<String>(
+    'reference_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _balanceAfterMeta = const VerificationMeta(
+    'balanceAfter',
+  );
+  @override
+  late final GeneratedColumn<double> balanceAfter = GeneratedColumn<double>(
+    'balance_after',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('sms'),
+  );
+  static const VerificationMeta _transferTagMeta = const VerificationMeta(
+    'transferTag',
+  );
+  @override
+  late final GeneratedColumn<String> transferTag = GeneratedColumn<String>(
+    'transfer_tag',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _dedupeKeyMeta = const VerificationMeta(
+    'dedupeKey',
+  );
+  @override
+  late final GeneratedColumn<String> dedupeKey = GeneratedColumn<String>(
+    'dedupe_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    accountId,
+    txDate,
+    amount,
+    direction,
+    counterparty,
+    paymentMode,
+    referenceId,
+    balanceAfter,
+    source,
+    transferTag,
+    dedupeKey,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bank_transactions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BankTransactionEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('tx_date')) {
+      context.handle(
+        _txDateMeta,
+        txDate.isAcceptableOrUnknown(data['tx_date']!, _txDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_txDateMeta);
+    }
+    if (data.containsKey('amount')) {
+      context.handle(
+        _amountMeta,
+        amount.isAcceptableOrUnknown(data['amount']!, _amountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMeta);
+    }
+    if (data.containsKey('direction')) {
+      context.handle(
+        _directionMeta,
+        direction.isAcceptableOrUnknown(data['direction']!, _directionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_directionMeta);
+    }
+    if (data.containsKey('counterparty')) {
+      context.handle(
+        _counterpartyMeta,
+        counterparty.isAcceptableOrUnknown(
+          data['counterparty']!,
+          _counterpartyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('payment_mode')) {
+      context.handle(
+        _paymentModeMeta,
+        paymentMode.isAcceptableOrUnknown(
+          data['payment_mode']!,
+          _paymentModeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reference_id')) {
+      context.handle(
+        _referenceIdMeta,
+        referenceId.isAcceptableOrUnknown(
+          data['reference_id']!,
+          _referenceIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('balance_after')) {
+      context.handle(
+        _balanceAfterMeta,
+        balanceAfter.isAcceptableOrUnknown(
+          data['balance_after']!,
+          _balanceAfterMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    }
+    if (data.containsKey('transfer_tag')) {
+      context.handle(
+        _transferTagMeta,
+        transferTag.isAcceptableOrUnknown(
+          data['transfer_tag']!,
+          _transferTagMeta,
+        ),
+      );
+    }
+    if (data.containsKey('dedupe_key')) {
+      context.handle(
+        _dedupeKeyMeta,
+        dedupeKey.isAcceptableOrUnknown(data['dedupe_key']!, _dedupeKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dedupeKeyMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BankTransactionEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BankTransactionEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}account_id'],
+      )!,
+      txDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}tx_date'],
+      )!,
+      amount: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}amount'],
+      )!,
+      direction: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}direction'],
+      )!,
+      counterparty: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}counterparty'],
+      )!,
+      paymentMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payment_mode'],
+      )!,
+      referenceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reference_id'],
+      ),
+      balanceAfter: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}balance_after'],
+      ),
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      transferTag: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transfer_tag'],
+      ),
+      dedupeKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}dedupe_key'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $BankTransactionsTable createAlias(String alias) {
+    return $BankTransactionsTable(attachedDatabase, alias);
+  }
+}
+
+class BankTransactionEntry extends DataClass
+    implements Insertable<BankTransactionEntry> {
+  final int id;
+  final int accountId;
+  final DateTime txDate;
+  final double amount;
+  final String direction;
+  final String counterparty;
+  final String paymentMode;
+  final String? referenceId;
+  final double? balanceAfter;
+  final String source;
+  final String? transferTag;
+  final String dedupeKey;
+  final DateTime createdAt;
+  const BankTransactionEntry({
+    required this.id,
+    required this.accountId,
+    required this.txDate,
+    required this.amount,
+    required this.direction,
+    required this.counterparty,
+    required this.paymentMode,
+    this.referenceId,
+    this.balanceAfter,
+    required this.source,
+    this.transferTag,
+    required this.dedupeKey,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['account_id'] = Variable<int>(accountId);
+    map['tx_date'] = Variable<DateTime>(txDate);
+    map['amount'] = Variable<double>(amount);
+    map['direction'] = Variable<String>(direction);
+    map['counterparty'] = Variable<String>(counterparty);
+    map['payment_mode'] = Variable<String>(paymentMode);
+    if (!nullToAbsent || referenceId != null) {
+      map['reference_id'] = Variable<String>(referenceId);
+    }
+    if (!nullToAbsent || balanceAfter != null) {
+      map['balance_after'] = Variable<double>(balanceAfter);
+    }
+    map['source'] = Variable<String>(source);
+    if (!nullToAbsent || transferTag != null) {
+      map['transfer_tag'] = Variable<String>(transferTag);
+    }
+    map['dedupe_key'] = Variable<String>(dedupeKey);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  BankTransactionsCompanion toCompanion(bool nullToAbsent) {
+    return BankTransactionsCompanion(
+      id: Value(id),
+      accountId: Value(accountId),
+      txDate: Value(txDate),
+      amount: Value(amount),
+      direction: Value(direction),
+      counterparty: Value(counterparty),
+      paymentMode: Value(paymentMode),
+      referenceId: referenceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(referenceId),
+      balanceAfter: balanceAfter == null && nullToAbsent
+          ? const Value.absent()
+          : Value(balanceAfter),
+      source: Value(source),
+      transferTag: transferTag == null && nullToAbsent
+          ? const Value.absent()
+          : Value(transferTag),
+      dedupeKey: Value(dedupeKey),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory BankTransactionEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BankTransactionEntry(
+      id: serializer.fromJson<int>(json['id']),
+      accountId: serializer.fromJson<int>(json['accountId']),
+      txDate: serializer.fromJson<DateTime>(json['txDate']),
+      amount: serializer.fromJson<double>(json['amount']),
+      direction: serializer.fromJson<String>(json['direction']),
+      counterparty: serializer.fromJson<String>(json['counterparty']),
+      paymentMode: serializer.fromJson<String>(json['paymentMode']),
+      referenceId: serializer.fromJson<String?>(json['referenceId']),
+      balanceAfter: serializer.fromJson<double?>(json['balanceAfter']),
+      source: serializer.fromJson<String>(json['source']),
+      transferTag: serializer.fromJson<String?>(json['transferTag']),
+      dedupeKey: serializer.fromJson<String>(json['dedupeKey']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'accountId': serializer.toJson<int>(accountId),
+      'txDate': serializer.toJson<DateTime>(txDate),
+      'amount': serializer.toJson<double>(amount),
+      'direction': serializer.toJson<String>(direction),
+      'counterparty': serializer.toJson<String>(counterparty),
+      'paymentMode': serializer.toJson<String>(paymentMode),
+      'referenceId': serializer.toJson<String?>(referenceId),
+      'balanceAfter': serializer.toJson<double?>(balanceAfter),
+      'source': serializer.toJson<String>(source),
+      'transferTag': serializer.toJson<String?>(transferTag),
+      'dedupeKey': serializer.toJson<String>(dedupeKey),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  BankTransactionEntry copyWith({
+    int? id,
+    int? accountId,
+    DateTime? txDate,
+    double? amount,
+    String? direction,
+    String? counterparty,
+    String? paymentMode,
+    Value<String?> referenceId = const Value.absent(),
+    Value<double?> balanceAfter = const Value.absent(),
+    String? source,
+    Value<String?> transferTag = const Value.absent(),
+    String? dedupeKey,
+    DateTime? createdAt,
+  }) => BankTransactionEntry(
+    id: id ?? this.id,
+    accountId: accountId ?? this.accountId,
+    txDate: txDate ?? this.txDate,
+    amount: amount ?? this.amount,
+    direction: direction ?? this.direction,
+    counterparty: counterparty ?? this.counterparty,
+    paymentMode: paymentMode ?? this.paymentMode,
+    referenceId: referenceId.present ? referenceId.value : this.referenceId,
+    balanceAfter: balanceAfter.present ? balanceAfter.value : this.balanceAfter,
+    source: source ?? this.source,
+    transferTag: transferTag.present ? transferTag.value : this.transferTag,
+    dedupeKey: dedupeKey ?? this.dedupeKey,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  BankTransactionEntry copyWithCompanion(BankTransactionsCompanion data) {
+    return BankTransactionEntry(
+      id: data.id.present ? data.id.value : this.id,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      txDate: data.txDate.present ? data.txDate.value : this.txDate,
+      amount: data.amount.present ? data.amount.value : this.amount,
+      direction: data.direction.present ? data.direction.value : this.direction,
+      counterparty: data.counterparty.present
+          ? data.counterparty.value
+          : this.counterparty,
+      paymentMode: data.paymentMode.present
+          ? data.paymentMode.value
+          : this.paymentMode,
+      referenceId: data.referenceId.present
+          ? data.referenceId.value
+          : this.referenceId,
+      balanceAfter: data.balanceAfter.present
+          ? data.balanceAfter.value
+          : this.balanceAfter,
+      source: data.source.present ? data.source.value : this.source,
+      transferTag: data.transferTag.present
+          ? data.transferTag.value
+          : this.transferTag,
+      dedupeKey: data.dedupeKey.present ? data.dedupeKey.value : this.dedupeKey,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BankTransactionEntry(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('txDate: $txDate, ')
+          ..write('amount: $amount, ')
+          ..write('direction: $direction, ')
+          ..write('counterparty: $counterparty, ')
+          ..write('paymentMode: $paymentMode, ')
+          ..write('referenceId: $referenceId, ')
+          ..write('balanceAfter: $balanceAfter, ')
+          ..write('source: $source, ')
+          ..write('transferTag: $transferTag, ')
+          ..write('dedupeKey: $dedupeKey, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    accountId,
+    txDate,
+    amount,
+    direction,
+    counterparty,
+    paymentMode,
+    referenceId,
+    balanceAfter,
+    source,
+    transferTag,
+    dedupeKey,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BankTransactionEntry &&
+          other.id == this.id &&
+          other.accountId == this.accountId &&
+          other.txDate == this.txDate &&
+          other.amount == this.amount &&
+          other.direction == this.direction &&
+          other.counterparty == this.counterparty &&
+          other.paymentMode == this.paymentMode &&
+          other.referenceId == this.referenceId &&
+          other.balanceAfter == this.balanceAfter &&
+          other.source == this.source &&
+          other.transferTag == this.transferTag &&
+          other.dedupeKey == this.dedupeKey &&
+          other.createdAt == this.createdAt);
+}
+
+class BankTransactionsCompanion extends UpdateCompanion<BankTransactionEntry> {
+  final Value<int> id;
+  final Value<int> accountId;
+  final Value<DateTime> txDate;
+  final Value<double> amount;
+  final Value<String> direction;
+  final Value<String> counterparty;
+  final Value<String> paymentMode;
+  final Value<String?> referenceId;
+  final Value<double?> balanceAfter;
+  final Value<String> source;
+  final Value<String?> transferTag;
+  final Value<String> dedupeKey;
+  final Value<DateTime> createdAt;
+  const BankTransactionsCompanion({
+    this.id = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.txDate = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.direction = const Value.absent(),
+    this.counterparty = const Value.absent(),
+    this.paymentMode = const Value.absent(),
+    this.referenceId = const Value.absent(),
+    this.balanceAfter = const Value.absent(),
+    this.source = const Value.absent(),
+    this.transferTag = const Value.absent(),
+    this.dedupeKey = const Value.absent(),
+    this.createdAt = const Value.absent(),
+  });
+  BankTransactionsCompanion.insert({
+    this.id = const Value.absent(),
+    required int accountId,
+    required DateTime txDate,
+    required double amount,
+    required String direction,
+    this.counterparty = const Value.absent(),
+    this.paymentMode = const Value.absent(),
+    this.referenceId = const Value.absent(),
+    this.balanceAfter = const Value.absent(),
+    this.source = const Value.absent(),
+    this.transferTag = const Value.absent(),
+    required String dedupeKey,
+    this.createdAt = const Value.absent(),
+  }) : accountId = Value(accountId),
+       txDate = Value(txDate),
+       amount = Value(amount),
+       direction = Value(direction),
+       dedupeKey = Value(dedupeKey);
+  static Insertable<BankTransactionEntry> custom({
+    Expression<int>? id,
+    Expression<int>? accountId,
+    Expression<DateTime>? txDate,
+    Expression<double>? amount,
+    Expression<String>? direction,
+    Expression<String>? counterparty,
+    Expression<String>? paymentMode,
+    Expression<String>? referenceId,
+    Expression<double>? balanceAfter,
+    Expression<String>? source,
+    Expression<String>? transferTag,
+    Expression<String>? dedupeKey,
+    Expression<DateTime>? createdAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (accountId != null) 'account_id': accountId,
+      if (txDate != null) 'tx_date': txDate,
+      if (amount != null) 'amount': amount,
+      if (direction != null) 'direction': direction,
+      if (counterparty != null) 'counterparty': counterparty,
+      if (paymentMode != null) 'payment_mode': paymentMode,
+      if (referenceId != null) 'reference_id': referenceId,
+      if (balanceAfter != null) 'balance_after': balanceAfter,
+      if (source != null) 'source': source,
+      if (transferTag != null) 'transfer_tag': transferTag,
+      if (dedupeKey != null) 'dedupe_key': dedupeKey,
+      if (createdAt != null) 'created_at': createdAt,
+    });
+  }
+
+  BankTransactionsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? accountId,
+    Value<DateTime>? txDate,
+    Value<double>? amount,
+    Value<String>? direction,
+    Value<String>? counterparty,
+    Value<String>? paymentMode,
+    Value<String?>? referenceId,
+    Value<double?>? balanceAfter,
+    Value<String>? source,
+    Value<String?>? transferTag,
+    Value<String>? dedupeKey,
+    Value<DateTime>? createdAt,
+  }) {
+    return BankTransactionsCompanion(
+      id: id ?? this.id,
+      accountId: accountId ?? this.accountId,
+      txDate: txDate ?? this.txDate,
+      amount: amount ?? this.amount,
+      direction: direction ?? this.direction,
+      counterparty: counterparty ?? this.counterparty,
+      paymentMode: paymentMode ?? this.paymentMode,
+      referenceId: referenceId ?? this.referenceId,
+      balanceAfter: balanceAfter ?? this.balanceAfter,
+      source: source ?? this.source,
+      transferTag: transferTag ?? this.transferTag,
+      dedupeKey: dedupeKey ?? this.dedupeKey,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<int>(accountId.value);
+    }
+    if (txDate.present) {
+      map['tx_date'] = Variable<DateTime>(txDate.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<double>(amount.value);
+    }
+    if (direction.present) {
+      map['direction'] = Variable<String>(direction.value);
+    }
+    if (counterparty.present) {
+      map['counterparty'] = Variable<String>(counterparty.value);
+    }
+    if (paymentMode.present) {
+      map['payment_mode'] = Variable<String>(paymentMode.value);
+    }
+    if (referenceId.present) {
+      map['reference_id'] = Variable<String>(referenceId.value);
+    }
+    if (balanceAfter.present) {
+      map['balance_after'] = Variable<double>(balanceAfter.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (transferTag.present) {
+      map['transfer_tag'] = Variable<String>(transferTag.value);
+    }
+    if (dedupeKey.present) {
+      map['dedupe_key'] = Variable<String>(dedupeKey.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BankTransactionsCompanion(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('txDate: $txDate, ')
+          ..write('amount: $amount, ')
+          ..write('direction: $direction, ')
+          ..write('counterparty: $counterparty, ')
+          ..write('paymentMode: $paymentMode, ')
+          ..write('referenceId: $referenceId, ')
+          ..write('balanceAfter: $balanceAfter, ')
+          ..write('source: $source, ')
+          ..write('transferTag: $transferTag, ')
+          ..write('dedupeKey: $dedupeKey, ')
+          ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
@@ -5657,6 +6747,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $CreditCardsTable creditCards = $CreditCardsTable(this);
   late final $BankAccountsTable bankAccounts = $BankAccountsTable(this);
+  late final $BankTransactionsTable bankTransactions = $BankTransactionsTable(
+    this,
+  );
   late final $LoansTable loans = $LoansTable(this);
   late final $PaymentHistoryTable paymentHistory = $PaymentHistoryTable(this);
   late final $StatementsTable statements = $StatementsTable(this);
@@ -5674,6 +6767,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     creditCards,
     bankAccounts,
+    bankTransactions,
     loans,
     paymentHistory,
     statements,
@@ -5683,6 +6777,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'bank_accounts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('bank_transactions', kind: UpdateKind.delete)],
+    ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'bank_accounts',
@@ -5750,6 +6851,10 @@ typedef $$CreditCardsTableCreateCompanionBuilder =
       Value<String?> pdfPassword,
       Value<String?> billPayVpa,
       Value<String?> preferredUpiPackage,
+      Value<DateTime?> activeStatementDate,
+      Value<DateTime?> activeDueDate,
+      Value<String> billSource,
+      Value<DateTime?> lastPaidCycleDate,
       Value<DateTime> createdAt,
     });
 typedef $$CreditCardsTableUpdateCompanionBuilder =
@@ -5774,6 +6879,10 @@ typedef $$CreditCardsTableUpdateCompanionBuilder =
       Value<String?> pdfPassword,
       Value<String?> billPayVpa,
       Value<String?> preferredUpiPackage,
+      Value<DateTime?> activeStatementDate,
+      Value<DateTime?> activeDueDate,
+      Value<String> billSource,
+      Value<DateTime?> lastPaidCycleDate,
       Value<DateTime> createdAt,
     });
 
@@ -5951,6 +7060,26 @@ class $$CreditCardsTableFilterComposer
 
   ColumnFilters<String> get preferredUpiPackage => $composableBuilder(
     column: $table.preferredUpiPackage,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get activeStatementDate => $composableBuilder(
+    column: $table.activeStatementDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get activeDueDate => $composableBuilder(
+    column: $table.activeDueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get billSource => $composableBuilder(
+    column: $table.billSource,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastPaidCycleDate => $composableBuilder(
+    column: $table.lastPaidCycleDate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6145,6 +7274,26 @@ class $$CreditCardsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get activeStatementDate => $composableBuilder(
+    column: $table.activeStatementDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get activeDueDate => $composableBuilder(
+    column: $table.activeDueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get billSource => $composableBuilder(
+    column: $table.billSource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastPaidCycleDate => $composableBuilder(
+    column: $table.lastPaidCycleDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -6235,6 +7384,26 @@ class $$CreditCardsTableAnnotationComposer
 
   GeneratedColumn<String> get preferredUpiPackage => $composableBuilder(
     column: $table.preferredUpiPackage,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get activeStatementDate => $composableBuilder(
+    column: $table.activeStatementDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get activeDueDate => $composableBuilder(
+    column: $table.activeDueDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get billSource => $composableBuilder(
+    column: $table.billSource,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get lastPaidCycleDate => $composableBuilder(
+    column: $table.lastPaidCycleDate,
     builder: (column) => column,
   );
 
@@ -6370,6 +7539,10 @@ class $$CreditCardsTableTableManager
                 Value<String?> pdfPassword = const Value.absent(),
                 Value<String?> billPayVpa = const Value.absent(),
                 Value<String?> preferredUpiPackage = const Value.absent(),
+                Value<DateTime?> activeStatementDate = const Value.absent(),
+                Value<DateTime?> activeDueDate = const Value.absent(),
+                Value<String> billSource = const Value.absent(),
+                Value<DateTime?> lastPaidCycleDate = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CreditCardsCompanion(
                 id: id,
@@ -6392,6 +7565,10 @@ class $$CreditCardsTableTableManager
                 pdfPassword: pdfPassword,
                 billPayVpa: billPayVpa,
                 preferredUpiPackage: preferredUpiPackage,
+                activeStatementDate: activeStatementDate,
+                activeDueDate: activeDueDate,
+                billSource: billSource,
+                lastPaidCycleDate: lastPaidCycleDate,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -6416,6 +7593,10 @@ class $$CreditCardsTableTableManager
                 Value<String?> pdfPassword = const Value.absent(),
                 Value<String?> billPayVpa = const Value.absent(),
                 Value<String?> preferredUpiPackage = const Value.absent(),
+                Value<DateTime?> activeStatementDate = const Value.absent(),
+                Value<DateTime?> activeDueDate = const Value.absent(),
+                Value<String> billSource = const Value.absent(),
+                Value<DateTime?> lastPaidCycleDate = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CreditCardsCompanion.insert(
                 id: id,
@@ -6438,6 +7619,10 @@ class $$CreditCardsTableTableManager
                 pdfPassword: pdfPassword,
                 billPayVpa: billPayVpa,
                 preferredUpiPackage: preferredUpiPackage,
+                activeStatementDate: activeStatementDate,
+                activeDueDate: activeDueDate,
+                billSource: billSource,
+                lastPaidCycleDate: lastPaidCycleDate,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -6558,6 +7743,8 @@ typedef $$BankAccountsTableCreateCompanionBuilder =
       Value<String> accountType,
       required String last4,
       Value<double> currentBalance,
+      Value<DateTime> balanceUpdatedAt,
+      Value<String> lastBalanceSource,
       Value<String> skinId,
       Value<DateTime> updatedAt,
     });
@@ -6569,6 +7756,8 @@ typedef $$BankAccountsTableUpdateCompanionBuilder =
       Value<String> accountType,
       Value<String> last4,
       Value<double> currentBalance,
+      Value<DateTime> balanceUpdatedAt,
+      Value<String> lastBalanceSource,
       Value<String> skinId,
       Value<DateTime> updatedAt,
     });
@@ -6577,6 +7766,26 @@ final class $$BankAccountsTableReferences
     extends
         BaseReferences<_$AppDatabase, $BankAccountsTable, BankAccountEntry> {
   $$BankAccountsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$BankTransactionsTable, List<BankTransactionEntry>>
+  _bankTransactionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.bankTransactions,
+    aliasName: 'bank_accounts__id__bank_transactions__account_id',
+  );
+
+  $$BankTransactionsTableProcessedTableManager get bankTransactionsRefs {
+    final manager = $$BankTransactionsTableTableManager(
+      $_db,
+      $_db.bankTransactions,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _bankTransactionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 
   static MultiTypedResultKey<$LoansTable, List<LoanEntry>> _loansRefsTable(
     _$AppDatabase db,
@@ -6636,6 +7845,16 @@ class $$BankAccountsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get balanceUpdatedAt => $composableBuilder(
+    column: $table.balanceUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastBalanceSource => $composableBuilder(
+    column: $table.lastBalanceSource,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get skinId => $composableBuilder(
     column: $table.skinId,
     builder: (column) => ColumnFilters(column),
@@ -6645,6 +7864,31 @@ class $$BankAccountsTableFilterComposer
     column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> bankTransactionsRefs(
+    Expression<bool> Function($$BankTransactionsTableFilterComposer f) f,
+  ) {
+    final $$BankTransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bankTransactions,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankTransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.bankTransactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 
   Expression<bool> loansRefs(
     Expression<bool> Function($$LoansTableFilterComposer f) f,
@@ -6711,6 +7955,16 @@ class $$BankAccountsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get balanceUpdatedAt => $composableBuilder(
+    column: $table.balanceUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastBalanceSource => $composableBuilder(
+    column: $table.lastBalanceSource,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get skinId => $composableBuilder(
     column: $table.skinId,
     builder: (column) => ColumnOrderings(column),
@@ -6755,11 +8009,46 @@ class $$BankAccountsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<DateTime> get balanceUpdatedAt => $composableBuilder(
+    column: $table.balanceUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastBalanceSource => $composableBuilder(
+    column: $table.lastBalanceSource,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get skinId =>
       $composableBuilder(column: $table.skinId, builder: (column) => column);
 
   GeneratedColumn<DateTime> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> bankTransactionsRefs<T extends Object>(
+    Expression<T> Function($$BankTransactionsTableAnnotationComposer a) f,
+  ) {
+    final $$BankTransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.bankTransactions,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankTransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.bankTransactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 
   Expression<T> loansRefs<T extends Object>(
     Expression<T> Function($$LoansTableAnnotationComposer a) f,
@@ -6800,7 +8089,7 @@ class $$BankAccountsTableTableManager
           $$BankAccountsTableUpdateCompanionBuilder,
           (BankAccountEntry, $$BankAccountsTableReferences),
           BankAccountEntry,
-          PrefetchHooks Function({bool loansRefs})
+          PrefetchHooks Function({bool bankTransactionsRefs, bool loansRefs})
         > {
   $$BankAccountsTableTableManager(_$AppDatabase db, $BankAccountsTable table)
     : super(
@@ -6821,6 +8110,8 @@ class $$BankAccountsTableTableManager
                 Value<String> accountType = const Value.absent(),
                 Value<String> last4 = const Value.absent(),
                 Value<double> currentBalance = const Value.absent(),
+                Value<DateTime> balanceUpdatedAt = const Value.absent(),
+                Value<String> lastBalanceSource = const Value.absent(),
                 Value<String> skinId = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => BankAccountsCompanion(
@@ -6830,6 +8121,8 @@ class $$BankAccountsTableTableManager
                 accountType: accountType,
                 last4: last4,
                 currentBalance: currentBalance,
+                balanceUpdatedAt: balanceUpdatedAt,
+                lastBalanceSource: lastBalanceSource,
                 skinId: skinId,
                 updatedAt: updatedAt,
               ),
@@ -6841,6 +8134,8 @@ class $$BankAccountsTableTableManager
                 Value<String> accountType = const Value.absent(),
                 required String last4,
                 Value<double> currentBalance = const Value.absent(),
+                Value<DateTime> balanceUpdatedAt = const Value.absent(),
+                Value<String> lastBalanceSource = const Value.absent(),
                 Value<String> skinId = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => BankAccountsCompanion.insert(
@@ -6850,6 +8145,8 @@ class $$BankAccountsTableTableManager
                 accountType: accountType,
                 last4: last4,
                 currentBalance: currentBalance,
+                balanceUpdatedAt: balanceUpdatedAt,
+                lastBalanceSource: lastBalanceSource,
                 skinId: skinId,
                 updatedAt: updatedAt,
               ),
@@ -6861,37 +8158,61 @@ class $$BankAccountsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({loansRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (loansRefs) db.loans],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (loansRefs)
-                    await $_getPrefetchedDataByColumns<
-                      BankAccountEntry,
-                      $BankAccountsTable,
-                      LoanEntry,
-                      $LoansTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$BankAccountsTableReferences
-                          ._loansRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$BankAccountsTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).loansRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'linked_bank_account_id',
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({bankTransactionsRefs = false, loansRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (bankTransactionsRefs) db.bankTransactions,
+                    if (loansRefs) db.loans,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (bankTransactionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          BankAccountEntry,
+                          $BankAccountsTable,
+                          BankTransactionEntry,
+                          $BankTransactionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BankAccountsTableReferences
+                              ._bankTransactionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BankAccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).bankTransactionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'account_id',
+                          typedResults: items,
+                        ),
+                      if (loansRefs)
+                        await $_getPrefetchedDataByColumns<
+                          BankAccountEntry,
+                          $BankAccountsTable,
+                          LoanEntry,
+                          $LoansTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BankAccountsTableReferences
+                              ._loansRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BankAccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).loansRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'linked_bank_account_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -6908,7 +8229,491 @@ typedef $$BankAccountsTableProcessedTableManager =
       $$BankAccountsTableUpdateCompanionBuilder,
       (BankAccountEntry, $$BankAccountsTableReferences),
       BankAccountEntry,
-      PrefetchHooks Function({bool loansRefs})
+      PrefetchHooks Function({bool bankTransactionsRefs, bool loansRefs})
+    >;
+typedef $$BankTransactionsTableCreateCompanionBuilder =
+    BankTransactionsCompanion Function({
+      Value<int> id,
+      required int accountId,
+      required DateTime txDate,
+      required double amount,
+      required String direction,
+      Value<String> counterparty,
+      Value<String> paymentMode,
+      Value<String?> referenceId,
+      Value<double?> balanceAfter,
+      Value<String> source,
+      Value<String?> transferTag,
+      required String dedupeKey,
+      Value<DateTime> createdAt,
+    });
+typedef $$BankTransactionsTableUpdateCompanionBuilder =
+    BankTransactionsCompanion Function({
+      Value<int> id,
+      Value<int> accountId,
+      Value<DateTime> txDate,
+      Value<double> amount,
+      Value<String> direction,
+      Value<String> counterparty,
+      Value<String> paymentMode,
+      Value<String?> referenceId,
+      Value<double?> balanceAfter,
+      Value<String> source,
+      Value<String?> transferTag,
+      Value<String> dedupeKey,
+      Value<DateTime> createdAt,
+    });
+
+final class $$BankTransactionsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $BankTransactionsTable,
+          BankTransactionEntry
+        > {
+  $$BankTransactionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $BankAccountsTable _accountIdTable(_$AppDatabase db) => db.bankAccounts
+      .createAlias('bank_transactions__account_id__bank_accounts__id');
+
+  $$BankAccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<int>('account_id')!;
+
+    final manager = $$BankAccountsTableTableManager(
+      $_db,
+      $_db.bankAccounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$BankTransactionsTableFilterComposer
+    extends Composer<_$AppDatabase, $BankTransactionsTable> {
+  $$BankTransactionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get txDate => $composableBuilder(
+    column: $table.txDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get direction => $composableBuilder(
+    column: $table.direction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get counterparty => $composableBuilder(
+    column: $table.counterparty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get paymentMode => $composableBuilder(
+    column: $table.paymentMode,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get referenceId => $composableBuilder(
+    column: $table.referenceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get balanceAfter => $composableBuilder(
+    column: $table.balanceAfter,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get transferTag => $composableBuilder(
+    column: $table.transferTag,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dedupeKey => $composableBuilder(
+    column: $table.dedupeKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$BankAccountsTableFilterComposer get accountId {
+    final $$BankAccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.bankAccounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankAccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.bankAccounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BankTransactionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $BankTransactionsTable> {
+  $$BankTransactionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get txDate => $composableBuilder(
+    column: $table.txDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get amount => $composableBuilder(
+    column: $table.amount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get direction => $composableBuilder(
+    column: $table.direction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get counterparty => $composableBuilder(
+    column: $table.counterparty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get paymentMode => $composableBuilder(
+    column: $table.paymentMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get referenceId => $composableBuilder(
+    column: $table.referenceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get balanceAfter => $composableBuilder(
+    column: $table.balanceAfter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get transferTag => $composableBuilder(
+    column: $table.transferTag,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dedupeKey => $composableBuilder(
+    column: $table.dedupeKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$BankAccountsTableOrderingComposer get accountId {
+    final $$BankAccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.bankAccounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankAccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.bankAccounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BankTransactionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BankTransactionsTable> {
+  $$BankTransactionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get txDate =>
+      $composableBuilder(column: $table.txDate, builder: (column) => column);
+
+  GeneratedColumn<double> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<String> get direction =>
+      $composableBuilder(column: $table.direction, builder: (column) => column);
+
+  GeneratedColumn<String> get counterparty => $composableBuilder(
+    column: $table.counterparty,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get paymentMode => $composableBuilder(
+    column: $table.paymentMode,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get referenceId => $composableBuilder(
+    column: $table.referenceId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get balanceAfter => $composableBuilder(
+    column: $table.balanceAfter,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get transferTag => $composableBuilder(
+    column: $table.transferTag,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get dedupeKey =>
+      $composableBuilder(column: $table.dedupeKey, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$BankAccountsTableAnnotationComposer get accountId {
+    final $$BankAccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.bankAccounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BankAccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.bankAccounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$BankTransactionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BankTransactionsTable,
+          BankTransactionEntry,
+          $$BankTransactionsTableFilterComposer,
+          $$BankTransactionsTableOrderingComposer,
+          $$BankTransactionsTableAnnotationComposer,
+          $$BankTransactionsTableCreateCompanionBuilder,
+          $$BankTransactionsTableUpdateCompanionBuilder,
+          (BankTransactionEntry, $$BankTransactionsTableReferences),
+          BankTransactionEntry,
+          PrefetchHooks Function({bool accountId})
+        > {
+  $$BankTransactionsTableTableManager(
+    _$AppDatabase db,
+    $BankTransactionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BankTransactionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BankTransactionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BankTransactionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> accountId = const Value.absent(),
+                Value<DateTime> txDate = const Value.absent(),
+                Value<double> amount = const Value.absent(),
+                Value<String> direction = const Value.absent(),
+                Value<String> counterparty = const Value.absent(),
+                Value<String> paymentMode = const Value.absent(),
+                Value<String?> referenceId = const Value.absent(),
+                Value<double?> balanceAfter = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<String?> transferTag = const Value.absent(),
+                Value<String> dedupeKey = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => BankTransactionsCompanion(
+                id: id,
+                accountId: accountId,
+                txDate: txDate,
+                amount: amount,
+                direction: direction,
+                counterparty: counterparty,
+                paymentMode: paymentMode,
+                referenceId: referenceId,
+                balanceAfter: balanceAfter,
+                source: source,
+                transferTag: transferTag,
+                dedupeKey: dedupeKey,
+                createdAt: createdAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int accountId,
+                required DateTime txDate,
+                required double amount,
+                required String direction,
+                Value<String> counterparty = const Value.absent(),
+                Value<String> paymentMode = const Value.absent(),
+                Value<String?> referenceId = const Value.absent(),
+                Value<double?> balanceAfter = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<String?> transferTag = const Value.absent(),
+                required String dedupeKey,
+                Value<DateTime> createdAt = const Value.absent(),
+              }) => BankTransactionsCompanion.insert(
+                id: id,
+                accountId: accountId,
+                txDate: txDate,
+                amount: amount,
+                direction: direction,
+                counterparty: counterparty,
+                paymentMode: paymentMode,
+                referenceId: referenceId,
+                balanceAfter: balanceAfter,
+                source: source,
+                transferTag: transferTag,
+                dedupeKey: dedupeKey,
+                createdAt: createdAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BankTransactionsTable, BankTransactionEntry>(
+                    table,
+                  ),
+                  $$BankTransactionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({accountId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (accountId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.accountId,
+                        referencedTable: $$BankTransactionsTableReferences
+                            ._accountIdTable(db),
+                        referencedColumn: $$BankTransactionsTableReferences
+                            ._accountIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$BankTransactionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BankTransactionsTable,
+      BankTransactionEntry,
+      $$BankTransactionsTableFilterComposer,
+      $$BankTransactionsTableOrderingComposer,
+      $$BankTransactionsTableAnnotationComposer,
+      $$BankTransactionsTableCreateCompanionBuilder,
+      $$BankTransactionsTableUpdateCompanionBuilder,
+      (BankTransactionEntry, $$BankTransactionsTableReferences),
+      BankTransactionEntry,
+      PrefetchHooks Function({bool accountId})
     >;
 typedef $$LoansTableCreateCompanionBuilder = LoansCompanion Function({
   Value<int> id,
@@ -9698,6 +11503,8 @@ class $AppDatabaseManager {
       $$CreditCardsTableTableManager(_db, _db.creditCards);
   $$BankAccountsTableTableManager get bankAccounts =>
       $$BankAccountsTableTableManager(_db, _db.bankAccounts);
+  $$BankTransactionsTableTableManager get bankTransactions =>
+      $$BankTransactionsTableTableManager(_db, _db.bankTransactions);
   $$LoansTableTableManager get loans =>
       $$LoansTableTableManager(_db, _db.loans);
   $$PaymentHistoryTableTableManager get paymentHistory =>

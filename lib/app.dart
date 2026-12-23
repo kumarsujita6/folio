@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/services/biometric_lock_service.dart';
 import 'core/services/platform_channel_service.dart';
 import 'core/theme/folio_theme.dart';
+import 'core/ui/folio_toast.dart';
 import 'data/providers/folio_providers.dart';
 import 'features/lock/screens/lock_screen.dart';
 import 'features/shell/home_shell.dart';
@@ -92,6 +93,28 @@ class _FolioAppState extends ConsumerState<FolioApp>
     });
   }
 
+  Future<void> _maybeAutoScanSms() async {
+    if (!mounted || _isLocked) return;
+    final settingsService = ref.read(settingsServiceProvider);
+    final enabled = await settingsService.readSmsSyncEnabled();
+    final autoScan = await settingsService.readSmsAutoScanOnOpen();
+    if (!enabled || !autoScan || !mounted) return;
+
+    final result = await ref
+        .read(pendingSmsUpdatesProvider.notifier)
+        .scanInboxWithResult(forceManual: false);
+    if (!mounted) return;
+    final toastMsg = result.autoAppliedMessage;
+    if (toastMsg != null && toastMsg.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _navigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          FolioToast.info(ctx, toastMsg);
+        }
+      });
+    }
+  }
+
   Future<void> _checkInitialLock() async {
     final settingsService = ref.read(settingsServiceProvider);
     final bioEnabled = await settingsService.readBiometricEnabled();
@@ -111,9 +134,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
         _initialLockChecked = true;
       });
       _maybeOpenPendingPdf();
-      Future.microtask(
-        () => ref.read(pendingSmsUpdatesProvider.notifier).scanInbox(),
-      );
+      Future.microtask(_maybeAutoScanSms);
     }
   }
 
@@ -134,6 +155,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
         _lockIfSupported();
       } else {
         _pullSharedPdf();
+        Future.microtask(_maybeAutoScanSms);
       }
     }
   }
@@ -168,9 +190,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
           _authError = null;
         });
         _maybeOpenPendingPdf();
-        Future.microtask(
-          () => ref.read(pendingSmsUpdatesProvider.notifier).scanInbox(),
-        );
+        Future.microtask(_maybeAutoScanSms);
       case AuthAttemptStatus.failed:
         setState(() {
           _isLocked = true;

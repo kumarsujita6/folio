@@ -109,6 +109,15 @@ abstract final class DueDateUtils {
     required DateTime now,
   }) {
     final dueDate = nextDueDate(dueDay, now: now);
+    return buildReminderSlotsForDate(dueDate: dueDate, now: now);
+  }
+
+  /// Exact reminder timestamps (5 days before, 2 days before, 9:00 AM due day)
+  /// anchored to an explicit [dueDate], filtering out instants already past.
+  static List<ScheduledReminderSlot> buildReminderSlotsForDate({
+    required DateTime dueDate,
+    required DateTime now,
+  }) {
     final offsets = <({int slotIndex, int daysBefore, String label})>[
       (slotIndex: 0, daysBefore: 5, label: 'Due in 5 days'),
       (slotIndex: 1, daysBefore: 2, label: 'Due in 2 days'),

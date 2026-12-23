@@ -7,6 +7,7 @@ import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
+import '../domain/billing_cycle_utils.dart';
 import '../skins/procedural_card_widget.dart';
 
 /// Sticky bottom `ALL (N)` mini-card thumbnail dock + `+ Add` button.
@@ -87,14 +88,8 @@ class CardDock extends StatelessWidget {
                 final isActive = card.id == activeCardId;
                 final isInFilter = filteredCardIds == null ||
                     filteredCardIds!.contains(card.id);
-                final rem = card.isPaidThisCycle
-                    ? 0.0
-                    : (card.totalDue - card.paidAmount)
-                        .clamp(0.0, double.infinity);
-                final urgency = DueDateUtils.urgencyFor(
-                  dueDay: card.dueDay,
-                  isPaid: card.isPaidThisCycle || rem <= 0,
-                );
+                final status = BillingCycleUtils.resolveCardCycle(card);
+                final urgency = status.urgency;
                 final dotColor = switch (urgency) {
                   DueUrgency.paid => FolioColors.emerald,
                   DueUrgency.critical => FolioColors.rose,

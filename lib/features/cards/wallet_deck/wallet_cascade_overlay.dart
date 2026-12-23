@@ -9,6 +9,7 @@ import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
+import '../domain/billing_cycle_utils.dart';
 import '../skins/procedural_card_widget.dart';
 import 'wallet_deck_controller.dart';
 
@@ -451,20 +452,19 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
     bool isPaid,
     double rem,
   ) {
-    if (isPaid) return (label: 'PAID', color: FolioColors.emerald);
-    final urgency = DueDateUtils.urgencyFor(
-      dueDay: card.dueDay,
-      isPaid: false,
-    );
-    final days = DueDateUtils.daysUntilDue(card.dueDay);
-    if (urgency == DueUrgency.critical) {
+    final status = BillingCycleUtils.resolveCardCycle(card);
+    if (status.isPaid) return (label: 'PAID', color: FolioColors.emerald);
+    if (status.isOverdue) {
+      return (label: 'OVERDUE', color: FolioColors.crimson);
+    }
+    if (status.urgency == DueUrgency.critical) {
       return (
-        label: days == 0 ? 'TODAY' : '${days}D',
+        label: status.daysUntilDue == 0 ? 'TODAY' : '${status.daysUntilDue}D',
         color: FolioColors.crimson,
       );
     }
-    if (urgency == DueUrgency.warning) {
-      return (label: '${days}D', color: FolioColors.amber);
+    if (status.urgency == DueUrgency.warning) {
+      return (label: '${status.daysUntilDue}D', color: FolioColors.amber);
     }
     return (label: null, color: null);
   }

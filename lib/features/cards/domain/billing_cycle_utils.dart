@@ -1,3 +1,61 @@
+import '../../../core/utils/due_date_utils.dart';
+import '../../../data/db/app_database.dart';
+
+/// Priority rank decision returned by [BillingCycleUtils.evaluateBillUpdate].
+enum BillUpdateDecision {
+  /// New billing cycle (`newStatementDate > activeStatementDate + 10 days`):
+  /// opens a new bill and resets `paidAmount` / `isPaidThisCycle`.
+  openNewCycle,
+
+  /// Initial bill or same-cycle update from an equal-or-higher priority source.
+  updateCurrentCycle,
+
+  /// Same cycle from a lower-priority source (e.g. reminder SMS vs PDF).
+  blockedLowerPriority,
+
+  /// Same cycle already marked Paid; SMS must not flip it back to unpaid.
+  blockedAlreadyPaid,
+
+  /// Incoming statement date is older than the active statement date.
+  blockedOlderCycle,
+}
+
+/// Resolved display & urgency state for a credit card's active billing cycle.
+class CardCycleStatus {
+  const CardCycleStatus({
+    required this.statementDate,
+    required this.dueDate,
+    required this.nextStatementDate,
+    required this.daysUntilNextStatement,
+    required this.remainingDue,
+    required this.isPaid,
+    required this.isOverdue,
+    required this.daysOverdue,
+    required this.daysUntilDue,
+    required this.urgency,
+    required this.statusLabel,
+    required this.badgeLabel,
+    required this.billSource,
+  });
+
+  final DateTime statementDate;
+  final DateTime dueDate;
+  final DateTime nextStatementDate;
+  final int daysUntilNextStatement;
+  final double remainingDue;
+  final bool isPaid;
+  final bool isOverdue;
+  final int daysOverdue;
+  final int daysUntilDue;
+  final DueUrgency urgency;
+  final String statusLabel;
+  final String? badgeLabel;
+  final String billSource;
+
+  String get nextBillLabel =>
+      'Next bill in $daysUntilNextStatement day${daysUntilNextStatement == 1 ? '' : 's'}';
+}
+
 /// Billing cycle date calculator handling short months (Feb 28/29, 30-day
 /// months) safely from a card's configured `statementDay` and `dueDay`.
 class BillingCycleInfo {
@@ -34,6 +92,192 @@ class BillingCycleInfo {
 }
 
 abstract final class BillingCycleUtils {
+  /// Strict source priority:
+  /// PDF Statement (3) > Verified Bill SMS (2) > Manual Edit (1) > Estimate (0).
+  static int billSourceRank(String source) {
+    return switch (source.toLowerCase()) {
+      'pdf' => 3,
+      'sms' => 2,
+      'manual' => 1,
+      _ => 0,
+    };
+  }
+
+  static DateTime dayOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
+
+  /// Evaluates whether an incoming bill update may modify a card's active cycle.
+  static BillUpdateDecision evaluateBillUpdate({
+    required DateTime? currentActiveStatementDate,
+    required String currentBillSource,
+    required bool currentIsPaid,
+    required DateTime? newStatementDate,
+    required String incomingSource,
+  }) {
+    final currentRank = billSourceRank(currentBillSource);
+    final incomingRank = billSourceRank(incomingSource);
+
+    if (currentActiveStatementDate == null) {
+      if (currentIsPaid && incomingSource == 'sms' && currentRank >= incomingRank) {
+        return BillUpdateDecision.blockedAlreadyPaid;
+      }
+      return BillUpdateDecision.openNewCycle;
+    }
+
+    if (newStatementDate == null) {
+      if (incomingRank < currentRank) {
+        return BillUpdateDecision.blockedLowerPriority;
+      }
+      if (currentIsPaid && incomingSource == 'sms') {
+        return BillUpdateDecision.blockedAlreadyPaid;
+      }
+      return BillUpdateDecision.updateCurrentCycle;
+    }
+
+    final diffDays =
+        dayOnly(newStatementDate).difference(dayOnly(currentActiveStatementDate)).inDays;
+
+    if (diffDays > 10) {
+      return BillUpdateDecision.openNewCycle;
+    }
+    if (diffDays < -4) {
+      return BillUpdateDecision.blockedOlderCycle;
+    }
+    // Same cycle (+/-4 days) or transitional window (5..10 days)
+    if (incomingRank < currentRank) {
+      return BillUpdateDecision.blockedLowerPriority;
+    }
+    if (currentIsPaid && incomingSource == 'sms' && diffDays.abs() <= 4) {
+      return BillUpdateDecision.blockedAlreadyPaid;
+    }
+    return BillUpdateDecision.updateCurrentCycle;
+  }
+
+  /// Infers the statement date associated with a bill's [dueDate] from the
+  /// card's configured `statementDay` and `dueDay`.
+  static DateTime inferStatementDateFromDueDate({
+    required DateTime dueDate,
+    required int statementDay,
+    required int dueDay,
+  }) {
+    final safeStmtDay = statementDay.clamp(1, 31);
+    final safeDueDay = dueDay.clamp(1, 31);
+    final monthOffset = safeDueDay < safeStmtDay ? -1 : 0;
+    return clampDay(dueDate.year, dueDate.month + monthOffset, safeStmtDay);
+  }
+
+  /// Resolves the authoritative billing cycle status for UI display, reminders,
+  /// and unbilled classification.
+  ///
+  /// - Unpaid bills with `activeStatementDate` & `activeDueDate` keep those
+  ///   **exact** dates even after passing due date, surfacing `Overdue by X days`.
+  /// - Paid bills show the closed statement date, `Paid`, and `Next bill in X days`.
+  static CardCycleStatus resolveCardCycle(
+    CreditCardEntry card, {
+    StatementEntry? latestStatement,
+    DateTime? now,
+  }) {
+    final ref = now ?? DateTime.now();
+    final today = dayOnly(ref);
+    final schedule = compute(
+      statementDay: card.statementDay,
+      dueDay: card.dueDay,
+      now: today,
+    );
+
+    final remaining = card.isPaidThisCycle
+        ? 0.0
+        : (card.totalDue - card.paidAmount).clamp(0.0, double.infinity);
+    final isPaid = card.isPaidThisCycle || remaining <= 0;
+
+    final hasStoredCycle =
+        card.activeStatementDate != null && card.activeDueDate != null;
+    final hasValidStmt = latestStatement != null &&
+        !latestStatement.dueDate.isBefore(latestStatement.statementDate) &&
+        latestStatement.dueDate.difference(latestStatement.statementDate).inDays <= 60;
+
+    final DateTime stmtDate;
+    final DateTime dueDate;
+    if (hasStoredCycle) {
+      stmtDate = dayOnly(card.activeStatementDate!);
+      dueDate = dayOnly(card.activeDueDate!);
+    } else if (hasValidStmt) {
+      stmtDate = dayOnly(latestStatement.statementDate);
+      dueDate = dayOnly(latestStatement.dueDate);
+    } else {
+      stmtDate = schedule.lastStatementDate;
+      dueDate = schedule.activeCycleDueDate;
+    }
+
+    final diffDays = dueDate.difference(today).inDays;
+    final isOverdue = !isPaid && diffDays < 0;
+    final daysOverdue = isOverdue ? -diffDays : 0;
+
+    final DueUrgency urgency;
+    final String statusLabel;
+    final String? badgeLabel;
+
+    if (isPaid) {
+      urgency = DueUrgency.paid;
+      statusLabel = 'Paid';
+      badgeLabel = 'PAID';
+    } else if (isOverdue) {
+      urgency = DueUrgency.critical;
+      statusLabel =
+          'Overdue by $daysOverdue day${daysOverdue == 1 ? '' : 's'}';
+      badgeLabel = 'OVERDUE';
+    } else if (diffDays == 0) {
+      urgency = DueUrgency.critical;
+      statusLabel = 'Due today';
+      badgeLabel = 'DUE TODAY';
+    } else if (diffDays == 1) {
+      urgency = DueUrgency.critical;
+      statusLabel = 'Due tomorrow';
+      badgeLabel = '1D LEFT';
+    } else if (diffDays <= 3) {
+      urgency = DueUrgency.critical;
+      statusLabel = 'Statement due in $diffDays days';
+      badgeLabel = '${diffDays}D LEFT';
+    } else if (diffDays <= 7) {
+      urgency = DueUrgency.warning;
+      statusLabel = 'Statement due in $diffDays days';
+      badgeLabel = '${diffDays}D LEFT';
+    } else {
+      urgency = DueUrgency.normal;
+      statusLabel = 'Statement due in $diffDays days';
+      badgeLabel = null;
+    }
+
+    return CardCycleStatus(
+      statementDate: stmtDate,
+      dueDate: dueDate,
+      nextStatementDate: schedule.nextStatementDate,
+      daysUntilNextStatement: schedule.daysUntilNextStatement,
+      remainingDue: remaining,
+      isPaid: isPaid,
+      isOverdue: isOverdue,
+      daysOverdue: daysOverdue,
+      daysUntilDue: diffDays,
+      urgency: urgency,
+      statusLabel: statusLabel,
+      badgeLabel: badgeLabel,
+      billSource: card.billSource,
+    );
+  }
+
+  /// True when a credit card spend dated [txDate] occurred strictly after the
+  /// card's current closed statement date and belongs in **Unbilled**.
+  static bool isUnbilledSpendDate(
+    CreditCardEntry card,
+    DateTime txDate, {
+    StatementEntry? latestStatement,
+    DateTime? now,
+  }) {
+    final cutoff = card.activeStatementDate ??
+        latestStatement?.statementDate ??
+        lastStatementDate(card.statementDay, now);
+    return dayOnly(txDate).isAfter(dayOnly(cutoff));
+  }
+
   /// Returns a valid local calendar date clamping [day] to the last day of
   /// ([year], [month]) (e.g., day 31 in Feb 2027 -> Feb 28; Feb 2028 -> Feb 29).
   static DateTime clampDay(int year, int month, int day) {

@@ -56,13 +56,14 @@ class CardDetailScreen extends ConsumerWidget {
         .fold<double>(0, (s, t) => s + (t.isCredit ? -t.amount : t.amount))
         .clamp(0.0, double.infinity);
 
-    final cycle = BillingCycleUtils.compute(
-      statementDay: card.statementDay,
-      dueDay: card.dueDay,
+    final latestStmt = statementsAsync.value?.isNotEmpty == true
+        ? statementsAsync.value!.first
+        : null;
+    final cycleStatus = BillingCycleUtils.resolveCardCycle(
+      card,
+      latestStatement: latestStmt,
     );
-    final remaining = card.isPaidThisCycle
-        ? 0.0
-        : (card.totalDue - card.paidAmount).clamp(0.0, double.infinity);
+    final remaining = cycleStatus.remainingDue;
     final hasLiveLimit = card.availableLimit != null && card.creditLimit > 0;
     final blockedLimit = hasLiveLimit
         ? (card.creditLimit - card.availableLimit!).clamp(0.0, card.creditLimit)
@@ -75,22 +76,11 @@ class CardDetailScreen extends ConsumerWidget {
     final utilColor = utilization > 0.7
         ? context.folioError
         : (utilization >= 0.3 ? context.folioWarning : context.folioSuccess);
-    final latestStmt = statementsAsync.value?.isNotEmpty == true
-        ? statementsAsync.value!.first
-        : null;
-    final hasCurrentCycleStmt = latestStmt != null &&
-        !latestStmt.statementDate.isBefore(
-          cycle.lastStatementDate.subtract(const Duration(days: 5)),
-        );
-    final stmtDate = hasCurrentCycleStmt
-        ? latestStmt.statementDate
-        : cycle.lastStatementDate;
-    final validImportedDue = !card.isPaidThisCycle &&
-        hasCurrentCycleStmt &&
-        !latestStmt.dueDate.isBefore(stmtDate) &&
-        latestStmt.dueDate.difference(stmtDate).inDays <= 60;
-    final dueDate =
-        validImportedDue ? latestStmt.dueDate : cycle.activeCycleDueDate;
+    final stmtDate = cycleStatus.statementDate;
+    final dueDate = cycleStatus.dueDate;
+    final sourceSuffix = cycleStatus.billSource != 'none'
+        ? ' (${cycleStatus.billSource.toUpperCase()})'
+        : '';
 
     return Scaffold(
       appBar: AppBar(
@@ -132,8 +122,14 @@ class CardDetailScreen extends ConsumerWidget {
                     subtitle: card.cardName,
                     last4: card.last4,
                     network: card.network,
-                    badgeText: card.isPaidThisCycle ? 'PAID' : null,
-                    badgeColor: FolioColors.emerald,
+                    badgeText: cycleStatus.badgeLabel,
+                    badgeColor: cycleStatus.isPaid
+                        ? FolioColors.emerald
+                        : (cycleStatus.urgency == DueUrgency.critical
+                            ? FolioColors.crimson
+                            : (cycleStatus.urgency == DueUrgency.warning
+                                ? FolioColors.amber
+                                : null)),
                     tiltX: tiltX,
                     tiltY: tiltY,
                   ),
@@ -148,9 +144,13 @@ class CardDetailScreen extends ConsumerWidget {
             children: [
               Expanded(
                 child: _StatTile(
-                  label: 'BILLED DUE',
+                  label: cycleStatus.isOverdue
+                      ? 'BILLED DUE \u00B7 OVERDUE'
+                      : 'BILLED DUE',
                   value: CurrencyFormatter.formatInr(remaining),
-                  valueColor: card.isPaidThisCycle ? context.folioSuccess : null,
+                  valueColor: cycleStatus.isPaid
+                      ? context.folioSuccess
+                      : (cycleStatus.isOverdue ? context.folioError : null),
                 ),
               ),
               const SizedBox(width: FolioSpacing.sm),
@@ -174,9 +174,11 @@ class CardDetailScreen extends ConsumerWidget {
               const SizedBox(width: FolioSpacing.sm),
               Expanded(
                 child: _StatTile(
-                  label: 'NEXT BILL',
-                  value:
-                      'In ${cycle.daysUntilNextStatement} day${cycle.daysUntilNextStatement == 1 ? '' : 's'}',
+                  label: cycleStatus.isPaid ? 'STATUS' : 'NEXT BILL',
+                  value: cycleStatus.isPaid
+                      ? 'Paid \u00B7 In ${cycleStatus.daysUntilNextStatement}d'
+                      : 'In ${cycleStatus.daysUntilNextStatement} day${cycleStatus.daysUntilNextStatement == 1 ? '' : 's'}',
+                  valueColor: cycleStatus.isPaid ? context.folioSuccess : null,
                 ),
               ),
             ],
@@ -186,15 +188,18 @@ class CardDetailScreen extends ConsumerWidget {
             children: [
               Expanded(
                 child: _StatTile(
-                  label: 'STATEMENT DATE',
+                  label: 'STATEMENT DATE$sourceSuffix',
                   value: DueDateUtils.formatFull(stmtDate),
                 ),
               ),
               const SizedBox(width: FolioSpacing.sm),
               Expanded(
                 child: _StatTile(
-                  label: 'DUE DATE',
+                  label: cycleStatus.isOverdue
+                      ? 'OVERDUE BY ${cycleStatus.daysOverdue} DAY${cycleStatus.daysOverdue == 1 ? '' : 'S'}'
+                      : 'DUE DATE',
                   value: DueDateUtils.formatFull(dueDate),
+                  valueColor: cycleStatus.isOverdue ? context.folioError : null,
                 ),
               ),
             ],

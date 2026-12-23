@@ -12,6 +12,7 @@ import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../../sms/screens/sms_debugger_screen.dart';
 import '../../sms/widgets/sms_review_sheet.dart';
 import '../../statements/statement_import_coordinator.dart';
 import '../../updates/app_update_models.dart';
@@ -27,7 +28,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busy = false;
   bool _checkingUpdates = false;
-  String _currentVersionLabel = 'v0.5.2';
+  String _currentVersionLabel = 'v0.5.3';
   String? _deviceAbi;
   String? _upToDateMessage;
   String? _updateError;
@@ -198,12 +199,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   secondary: const Icon(LucideIcons.messageSquare, size: 19),
                   title: const Text('Enable On-Device SMS Sync'),
                   subtitle: const Text(
-                    'Parses bank bill/spend/EMI/balance alerts locally. Zero raw SMS stored.',
+                    'Parses bank debit/credit, bill, spend & balance alerts locally. Zero raw SMS stored.',
                   ),
                   value: settings.smsSyncEnabled,
                   onChanged: (enable) => _toggleSmsSync(context, enable),
                 ),
                 if (settings.smsSyncEnabled) ...[
+                  const _InsetDivider(),
+                  SwitchListTile.adaptive(
+                    secondary: const Icon(LucideIcons.scanLine, size: 19),
+                    title: const Text('Auto-Scan on App Open'),
+                    subtitle: const Text(
+                      'Incremental scan on launch/resume \u2014 zero background service drain',
+                    ),
+                    value: settings.smsAutoScanOnOpen,
+                    onChanged: (v) {
+                      HapticFeedback.lightImpact();
+                      ref
+                          .read(appSettingsProvider.notifier)
+                          .setSmsAutoScanOnOpen(v);
+                    },
+                  ),
+                  const _InsetDivider(),
+                  SwitchListTile.adaptive(
+                    secondary: const Icon(LucideIcons.zap, size: 19),
+                    title: const Text('Auto-Apply Bank & Card Updates'),
+                    subtitle: Text(
+                      settings.smsAutoApplyUpdates
+                          ? 'High-confidence deltas, snapshots & spends apply automatically'
+                          : 'OFF (Review Banner) \u2014 confirm updates manually before applying',
+                    ),
+                    value: settings.smsAutoApplyUpdates,
+                    onChanged: (v) {
+                      HapticFeedback.lightImpact();
+                      ref
+                          .read(appSettingsProvider.notifier)
+                          .setSmsAutoApplyUpdates(v);
+                    },
+                  ),
                   const _InsetDivider(),
                   ListTile(
                     leading: const Icon(LucideIcons.refreshCw, size: 19),
@@ -219,6 +252,27 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () => _scanSmsNow(context),
                   ),
                 ],
+                const _InsetDivider(),
+                ListTile(
+                  leading: const Icon(LucideIcons.bug, size: 19),
+                  title: const Text('Diagnose Recent Bank SMS (RAM Only)'),
+                  subtitle: const Text(
+                    'Inspect latest ~40 messages locally with redacted debug log export',
+                  ),
+                  trailing: Icon(
+                    LucideIcons.chevronRight,
+                    size: 18,
+                    color: context.folioTextMuted,
+                  ),
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SmsDebuggerScreen(),
+                      ),
+                    );
+                  },
+                ),
               ],
             ),
             const SizedBox(height: FolioSpacing.lg),
@@ -771,10 +825,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _scanSmsNow(BuildContext context) async {
     HapticFeedback.lightImpact();
-    final found =
-        await ref.read(pendingSmsUpdatesProvider.notifier).scanInbox();
+    final result = await ref
+        .read(pendingSmsUpdatesProvider.notifier)
+        .scanInboxWithResult(forceManual: true);
     if (!context.mounted) return;
-    if (found == 0) {
+    if (result.autoAppliedMessage != null) {
+      FolioToast.info(context, result.autoAppliedMessage!);
+    } else if (result.pendingCount == 0) {
       FolioToast.info(context, 'No new bank bill or balance SMS alerts found.');
     } else {
       final updates = ref.read(pendingSmsUpdatesProvider).updates;

@@ -5,10 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_tokens.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
 import '../../cards/skins/card_skin.dart';
 import '../../cards/skins/procedural_card_painter.dart';
+import '../domain/bank_balance_engine.dart';
 
 class BankCardTile extends StatelessWidget {
   const BankCardTile({
@@ -140,7 +140,7 @@ class BankCardTile extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Updated ${DueDateUtils.formatShort(account.updatedAt)}',
+                                  'Updated ${BankBalanceEngine.relativeTime(account.balanceUpdatedAt)} \u00B7 ${BankBalanceEngine.sourceBadge(account.lastBalanceSource)}',
                                   style: TextStyle(
                                     color: skin.subtleTextColor
                                         .withValues(alpha: 0.8),

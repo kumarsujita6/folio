@@ -9,6 +9,7 @@ import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
+import '../domain/billing_cycle_utils.dart';
 
 /// Quick actions row beneath the active hero card:
 /// Urgency pill, Due amount/date, "Copy \u20B9", smart "Pay" (UPI Quick-Pay),
@@ -20,29 +21,26 @@ class CardActionBar extends StatelessWidget {
     required this.onTogglePaid,
     required this.onOpenDetail,
     this.onPayTap,
+    this.latestStatement,
   });
 
   final CreditCardEntry card;
   final VoidCallback onTogglePaid;
   final VoidCallback onOpenDetail;
   final VoidCallback? onPayTap;
+  final StatementEntry? latestStatement;
 
   @override
   Widget build(BuildContext context) {
-    final remaining = card.isPaidThisCycle
-        ? 0.0
-        : (card.totalDue - card.paidAmount).clamp(0.0, double.infinity);
-    final isEffectivelyPaid = card.isPaidThisCycle || remaining <= 0;
-    final dueDate = DueDateUtils.nextDueDate(card.dueDay);
-    final urgency = DueDateUtils.urgencyFor(
-      dueDay: card.dueDay,
-      isPaid: isEffectivelyPaid,
+    final cycle = BillingCycleUtils.resolveCardCycle(
+      card,
+      latestStatement: latestStatement,
     );
-    final statusLabel = DueDateUtils.cardStatusLabel(
-      dueDay: card.dueDay,
-      isPaid: isEffectivelyPaid,
-      remainingDue: remaining,
-    );
+    final remaining = cycle.remainingDue;
+    final isEffectivelyPaid = cycle.isPaid;
+    final dueDate = cycle.dueDate;
+    final urgency = cycle.urgency;
+    final statusLabel = cycle.statusLabel;
 
     final urgencyColor = switch (urgency) {
       DueUrgency.paid => context.folioSuccess,
@@ -197,12 +195,23 @@ class CardActionBar extends StatelessWidget {
                   Text(
                     DueDateUtils.formatShort(dueDate),
                     style: TextStyle(
-                      color: context.folioTextPrimary,
+                      color: cycle.isOverdue
+                          ? context.folioError
+                          : context.folioTextPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ).tabular,
                   ),
-                  if (card.minDue > 0 && !isEffectivelyPaid)
+                  if (isEffectivelyPaid)
+                    Text(
+                      cycle.nextBillLabel,
+                      style: TextStyle(
+                        color: context.folioTextMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ).tabular,
+                    )
+                  else if (card.minDue > 0)
                     Text(
                       'Min ${CurrencyFormatter.formatInr(card.minDue)}',
                       style: TextStyle(

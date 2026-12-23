@@ -322,6 +322,10 @@ class MainActivity : FlutterFragmentActivity() {
                     val lastId = call.argument<Number>("lastId")?.toLong() ?: 0L
                     result.success(readInboxSmsSince(lastDate, lastId))
                 }
+                "readRecentInboxSms" -> {
+                    val limit = (call.argument<Number>("limit")?.toInt() ?: 40).coerceIn(1, 100)
+                    result.success(readRecentInboxSms(limit))
+                }
 
                 else -> result.notImplemented()
             }
@@ -744,6 +748,43 @@ class MainActivity : FlutterFragmentActivity() {
                     val dateIdx = cursor.getColumnIndexOrThrow("date")
                     var count = 0
                     while (cursor.moveToNext() && count < MAX_SMS_BATCH) {
+                        out.add(
+                            mapOf(
+                                "id" to cursor.getLong(idIdx),
+                                "sender" to (cursor.getString(addrIdx) ?: ""),
+                                "body" to (cursor.getString(bodyIdx) ?: ""),
+                                "dateMs" to cursor.getLong(dateIdx)
+                            )
+                        )
+                        count++
+                    }
+                }
+            out
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun readRecentInboxSms(limit: Int): List<Map<String, Any>> {
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.READ_SMS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return emptyList()
+
+        val uri = Uri.parse("content://sms/inbox")
+        val projection = arrayOf("_id", "address", "body", "date")
+        val out = mutableListOf<Map<String, Any>>()
+
+        return try {
+            contentResolver.query(uri, projection, null, null, "date DESC, _id DESC")
+                ?.use { cursor ->
+                    val idIdx = cursor.getColumnIndexOrThrow("_id")
+                    val addrIdx = cursor.getColumnIndexOrThrow("address")
+                    val bodyIdx = cursor.getColumnIndexOrThrow("body")
+                    val dateIdx = cursor.getColumnIndexOrThrow("date")
+                    var count = 0
+                    while (cursor.moveToNext() && count < limit) {
                         out.add(
                             mapOf(
                                 "id" to cursor.getLong(idIdx),

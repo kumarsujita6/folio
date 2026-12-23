@@ -91,6 +91,20 @@ abstract final class StatementTextUtils {
       return _validDate(year, month, int.parse(dMonY.group(1)!));
     }
 
+    // Compact SMS format without separators: 26Aug26, 08Jan2027, 26Aug
+    final compactDMonY = RegExp(
+      r'^(\d{1,2})([A-Za-z]{3,9})(\d{2,4})?$',
+    ).firstMatch(s);
+    if (compactDMonY != null) {
+      final month = _months[compactDMonY.group(2)!.toLowerCase()];
+      if (month == null) return null;
+      var year = compactDMonY.group(3) != null
+          ? int.parse(compactDMonY.group(3)!)
+          : (fallbackYear ?? DateTime.now().year);
+      if (year < 100) year += 2000;
+      return _validDate(year, month, int.parse(compactDMonY.group(1)!));
+    }
+
     // MMM DD YYYY (Amex / international format)
     final monDY = RegExp(
       r'^([A-Za-z]{3,9})[\s-]+(\d{1,2})(?:[\s-]+(\d{2,4}))?$',

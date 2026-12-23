@@ -7,11 +7,8 @@ import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
-import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
-import '../../cards/domain/billing_cycle_utils.dart';
-import '../../statements/parser/statement_models.dart';
-import '../../statements/parser/transaction_categorizer.dart';
+import '../domain/sms_apply_service.dart';
 import '../parser/sms_models.dart';
 
 /// Review-First batch confirmation sheet for on-device parsed SMS & IMAP alerts.
@@ -55,140 +52,34 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
       final banks = ref.read(bankAccountsProvider).value ?? const [];
       final reminders = ref.read(appSettingsProvider).remindersEnabled;
 
-      var appliedCount = 0;
-      for (final idx in _selectedIndices) {
-        final u = widget.updates[idx];
-        switch (u.type) {
-          case SmsUpdateType.cardBillDue:
-            final card = _matchCard(cards, u.bankName, u.last4);
-            if (card != null) {
-              await repo.updateCardBillDueFromSms(
-                cardId: card.id,
-                totalDue: u.amount,
-                minDue: u.minDue,
-                dueDay: u.dueDay,
-                remindersEnabled: reminders,
-              );
-              if (u.availableLimit != null) {
-                await repo.updateCardAvailableLimit(
-                  cardId: card.id,
-                  availableLimit: u.availableLimit!,
-                );
-              }
-              appliedCount++;
-            }
-          case SmsUpdateType.cardSpend:
-            final card = _matchCard(cards, u.bankName, u.last4);
-            if (card != null) {
-              final txDate =
-                  u.txDate ?? DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
-              final cycle = BillingCycleUtils.compute(
-                statementDay: card.statementDay,
-                dueDay: card.dueDay,
-              );
-              // Only track spends occurring after last closed statement date as Unbilled.
-              if (cycle.isUnbilledDate(txDate) ||
-                  txDate.isAfter(cycle.lastStatementDate)) {
-                final merchant = u.merchant ?? '${u.bankName} Card Spend';
-                final cat = TransactionCategorizer.categorize(
-                  ParsedTransaction(
-                    date: txDate,
-                    merchant: merchant,
-                    amount: u.amount,
-                    isCredit: u.isCredit,
-                    rawLine: merchant,
-                  ),
-                );
-                await repo.logCardTransaction(
-                  cardId: card.id,
-                  txDate: DateTime(txDate.year, txDate.month, txDate.day),
-                  merchant: merchant,
-                  amount: u.amount,
-                  isCredit: u.isCredit,
-                  category: cat,
-                  source: u.source,
-                  updatedAvailableLimit: u.availableLimit,
-                );
-                appliedCount++;
-              } else if (u.availableLimit != null) {
-                await repo.updateCardAvailableLimit(
-                  cardId: card.id,
-                  availableLimit: u.availableLimit!,
-                );
-                appliedCount++;
-              }
-            }
-          case SmsUpdateType.paymentConfirmation:
-            final card = _matchCard(cards, u.bankName, u.last4);
-            if (card != null && !card.isPaidThisCycle) {
-              await repo.toggleCardPaid(
-                card,
-                markPaid: true,
-                remindersEnabled: reminders,
-                note: u.source == 'imap'
-                    ? 'Confirmed via IMAP email alert'
-                    : 'Confirmed via on-device SMS sync',
-              );
-              appliedCount++;
-            }
-          case SmsUpdateType.bankBalance:
-            final bank = _matchBank(banks, u.bankName, u.last4);
-            if (bank != null && u.availableBalance != null) {
-              await repo.updateBankBalance(bank.id, u.availableBalance!);
-              appliedCount++;
-            }
-          case SmsUpdateType.loanEmiDue:
-            break;
-        }
-      }
+      final selected = [
+        for (final idx in _selectedIndices) widget.updates[idx],
+      ];
+      final result = await SmsApplyService.applyUpdates(
+        repo: repo,
+        updates: selected,
+        cards: cards,
+        banks: banks,
+        remindersEnabled: reminders,
+      );
 
       await ref
           .read(pendingSmsUpdatesProvider.notifier)
           .dismissAllAndAdvanceCheckpoint();
       if (mounted) {
-        final msg = appliedCount > 0
-            ? 'Applied $appliedCount alert update${appliedCount == 1 ? '' : 's'} locally.'
-            : 'Checkpoint saved. No matching accounts needed updates.';
-        if (appliedCount > 0) {
-          FolioToast.success(context, msg);
+        if (result.totalApplied > 0) {
+          FolioToast.success(context, result.toToastMessage());
         } else {
-          FolioToast.info(context, msg);
+          FolioToast.info(
+            context,
+            'Checkpoint saved. No matching accounts needed updates.',
+          );
         }
         Navigator.pop(context);
       }
     } finally {
       if (mounted) setState(() => _applying = false);
     }
-  }
-
-  CreditCardEntry? _matchCard(
-    List<CreditCardEntry> cards,
-    String bank,
-    String? last4,
-  ) {
-    final bLower = bank.toLowerCase();
-    for (final c in cards) {
-      if (last4 != null && c.last4 == last4) return c;
-    }
-    for (final c in cards) {
-      if (c.bankName.toLowerCase().contains(bLower)) return c;
-    }
-    return null;
-  }
-
-  BankAccountEntry? _matchBank(
-    List<BankAccountEntry> banks,
-    String bank,
-    String? last4,
-  ) {
-    final bLower = bank.toLowerCase();
-    for (final b in banks) {
-      if (last4 != null && b.last4 == last4) return b;
-    }
-    for (final b in banks) {
-      if (b.bankName.toLowerCase().contains(bLower)) return b;
-    }
-    return null;
   }
 
   @override
@@ -243,15 +134,21 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                       LucideIcons.circleCheck,
                     SmsUpdateType.loanEmiDue => LucideIcons.repeat,
                     SmsUpdateType.bankBalance => LucideIcons.landmark,
+                    SmsUpdateType.bankDebit => LucideIcons.arrowUpRight,
+                    SmsUpdateType.bankCredit => LucideIcons.arrowDownLeft,
                   };
                   final color = u.type == SmsUpdateType.paymentConfirmation ||
                           u.isCredit
                       ? context.folioSuccess
-                      : context.folioAccent;
+                      : (u.type == SmsUpdateType.bankDebit
+                          ? context.folioError
+                          : context.folioAccent);
                   final sourceBadge = u.source == 'imap' ? 'IMAP' : 'SMS';
-                  final avlText = u.availableLimit != null
-                      ? ' \u00B7 Avl Lmt ${CurrencyFormatter.formatCompact(u.availableLimit!)}'
-                      : '';
+                  final extraText = u.availableBalance != null
+                      ? ' \u00B7 Bal ${CurrencyFormatter.formatInr(u.availableBalance!)}'
+                      : (u.availableLimit != null
+                          ? ' \u00B7 Avl Lmt ${CurrencyFormatter.formatCompact(u.availableLimit!)}'
+                          : '');
                   return Container(
                     decoration: BoxDecoration(
                       color: context.folioSurface1,
@@ -282,7 +179,7 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                         ).tabular,
                       ),
                       subtitle: Text(
-                        '$sourceBadge \u00B7 ${CurrencyFormatter.formatInr(u.amount)}$avlText',
+                        '$sourceBadge \u00B7 ${u.displayTypeLabel} \u00B7 ${CurrencyFormatter.formatInr(u.amount)}$extraText',
                         style: Theme.of(context).textTheme.bodySmall?.tabular,
                       ),
                     ),
