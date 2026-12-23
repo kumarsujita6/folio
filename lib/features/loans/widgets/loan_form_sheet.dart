@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/theme/folio_tokens.dart';
+import '../../../core/ui/folio_bubble_switch.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
@@ -321,14 +322,22 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
                       onChanged: (v) => setState(() => _linkedBankId = v),
                     ),
                     const SizedBox(height: 8),
-                    SwitchListTile.adaptive(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Paid This Month',
-                        style: TextStyle(fontWeight: FontWeight.w600),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Paid This Month',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          FolioBubbleSwitch(
+                            value: _isPaid,
+                            onChanged: (v) => setState(() => _isPaid = v),
+                          ),
+                        ],
                       ),
-                      value: _isPaid,
-                      onChanged: (v) => setState(() => _isPaid = v),
                     ),
                     const SizedBox(height: 18),
                     FilledButton(

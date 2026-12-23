@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_bubble_switch.dart';
 import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/db/app_database.dart';
@@ -559,17 +560,33 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                       ),
                       const SizedBox(height: 8),
 
-                      SwitchListTile.adaptive(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text(
-                          'Mark Paid This Cycle',
-                          style: TextStyle(fontWeight: FontWeight.w600),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Mark Paid This Cycle',
+                                    style: TextStyle(fontWeight: FontWeight.w600),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Cancels scheduled due-date reminders for this card',
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            FolioBubbleSwitch(
+                              value: _isPaid,
+                              onChanged: (v) => setState(() => _isPaid = v),
+                            ),
+                          ],
                         ),
-                        subtitle: const Text(
-                          'Cancels scheduled due-date reminders for this card',
-                        ),
-                        value: _isPaid,
-                        onChanged: (v) => setState(() => _isPaid = v),
                       ),
                       const SizedBox(height: 18),
 

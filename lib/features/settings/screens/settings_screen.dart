@@ -8,6 +8,8 @@ import '../../../core/services/platform_channel_service.dart';
 import '../../../core/services/settings_service.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_bubble_switch.dart';
+import '../../../core/ui/folio_floating_dock.dart';
 import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../core/utils/validators.dart';
@@ -28,7 +30,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busy = false;
   bool _checkingUpdates = false;
-  String _currentVersionLabel = 'v0.5.3';
+  String _currentVersionLabel = 'v1.0.0';
   String? _deviceAbi;
   String? _upToDateMessage;
   String? _updateError;
@@ -59,14 +61,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             FolioSpacing.lg,
-            FolioSpacing.sm,
+            FolioSpacing.xs + 2,
             FolioSpacing.lg,
-            FolioSpacing.xxl,
+            FolioFloatingDock.scrollBottomPadding(context),
           ),
-          physics: const BouncingScrollPhysics(),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           children: [
             Text(
               'Settings',
@@ -74,77 +79,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 color: context.folioTextPrimary,
                 fontSize: 24,
                 fontWeight: FontWeight.w700,
-                letterSpacing: FolioTypography.trackingPx(24, -0.025),
-              ),
-            ),
-            const SizedBox(height: FolioSpacing.md),
-
-            // Honest Local-First Privacy Guarantee Card
-            Container(
-              padding: const EdgeInsets.all(FolioSpacing.md),
-              decoration: BoxDecoration(
-                color: context.folioSuccess.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(FolioRadius.lg),
-                border: Border.all(
-                  color: context.folioSuccess.withValues(alpha: 0.25),
-                  width: FolioBorders.hairline,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        LucideIcons.shieldCheck,
-                        color: context.folioSuccess,
-                        size: 19,
-                      ),
-                      const SizedBox(width: FolioSpacing.xs),
-                      Expanded(
-                        child: Text(
-                          'Local-First \u00B7 Encrypted Vault',
-                          style: TextStyle(
-                            color: context.folioSuccess,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: FolioSpacing.xs),
-                  Text(
-                    'No ads \u00B7 No analytics \u00B7 No cloud AI \u00B7 No background traffic \u00B7 AES-256 SQLCipher + Android Keystore \u00B7 Last 4 digits only. Network access is strictly gated behind manual GitHub Releases update checks and opt-in IMAP TLS Sync (port 993).',
-                    style: TextStyle(
-                      color: context.folioSuccess,
-                      fontSize: 12,
-                      height: 1.4,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
+                letterSpacing: -0.7,
               ),
             ),
             const SizedBox(height: FolioSpacing.lg),
 
-            const _SectionHeader('APPEARANCE'),
+            const _SectionHeader('Appearance'),
             _SettingsCard(
               children: [
-                SwitchListTile.adaptive(
-                  secondary: Icon(
-                    isDark ? LucideIcons.moon : LucideIcons.sun,
-                    size: 19,
-                  ),
-                  title: const Text('Pitch-Black AMOLED Dark Mode'),
-                  subtitle: Text(
-                    isDark
-                        ? 'Pure #000000 dark vault active'
-                        : 'Crisp minimalist light mode active',
-                  ),
+                _SettingsSwitchRow(
+                  icon: isDark ? LucideIcons.moon : LucideIcons.sun,
+                  title: 'Dark Mode',
+                  subtitle: isDark
+                      ? 'Pure black OLED canvas'
+                      : 'Porcelain light canvas',
                   value: isDark,
                   onChanged: (dark) {
-                    HapticFeedback.lightImpact();
                     ref
                         .read(appSettingsProvider.notifier)
                         .setThemeMode(dark ? ThemeMode.dark : ThemeMode.light);
@@ -154,35 +104,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: FolioSpacing.lg),
 
-            const _SectionHeader('SECURITY'),
+            const _SectionHeader('Security'),
             _SettingsCard(
               children: [
-                SwitchListTile.adaptive(
-                  secondary: const Icon(LucideIcons.fingerprintPattern, size: 19),
-                  title: const Text('Biometric Lock'),
-                  subtitle: const Text(
-                    'Lock on launch & auto-lock after 30s in background',
-                  ),
+                _SettingsSwitchRow(
+                  icon: LucideIcons.fingerprintPattern,
+                  title: 'Biometric Lock',
+                  subtitle: 'Unlock with fingerprint or face',
                   value: settings.biometricEnabled,
                   onChanged: (v) {
-                    HapticFeedback.lightImpact();
                     ref
                         .read(appSettingsProvider.notifier)
                         .setBiometricEnabled(v);
                   },
                 ),
                 const _InsetDivider(),
-                SwitchListTile.adaptive(
-                  secondary: const Icon(LucideIcons.smartphone, size: 19),
-                  title: const Text('Allow Screenshots'),
-                  subtitle: Text(
-                    settings.allowScreenshots
-                        ? 'FLAG_SECURE disabled \u2014 balances visible in Recents'
-                        : 'FLAG_SECURE active \u2014 screenshots & Recents hidden',
-                  ),
+                _SettingsSwitchRow(
+                  icon: settings.allowScreenshots
+                      ? LucideIcons.eye
+                      : LucideIcons.eyeOff,
+                  title: 'Allow Screenshots',
+                  subtitle: settings.allowScreenshots
+                      ? 'Show balances in screenshots'
+                      : 'Blur balances in recent apps',
                   value: settings.allowScreenshots,
                   onChanged: (v) {
-                    HapticFeedback.lightImpact();
                     ref
                         .read(appSettingsProvider.notifier)
                         .setAllowScreenshots(v);
@@ -192,78 +138,54 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: FolioSpacing.lg),
 
-            const _SectionHeader('ON-DEVICE SMS AUTO-SYNC (OPTIONAL)'),
+            const _SectionHeader('SMS Sync'),
             _SettingsCard(
               children: [
-                SwitchListTile.adaptive(
-                  secondary: const Icon(LucideIcons.messageSquare, size: 19),
-                  title: const Text('Enable On-Device SMS Sync'),
-                  subtitle: const Text(
-                    'Parses bank debit/credit, bill, spend & balance alerts locally. Zero raw SMS stored.',
-                  ),
+                _SettingsSwitchRow(
+                  icon: LucideIcons.messageSquare,
+                  title: 'Auto-Read Bank Alerts',
+                  subtitle: 'Tracks balances & spends on-device',
                   value: settings.smsSyncEnabled,
                   onChanged: (enable) => _toggleSmsSync(context, enable),
                 ),
                 if (settings.smsSyncEnabled) ...[
                   const _InsetDivider(),
-                  SwitchListTile.adaptive(
-                    secondary: const Icon(LucideIcons.scanLine, size: 19),
-                    title: const Text('Auto-Scan on App Open'),
-                    subtitle: const Text(
-                      'Incremental scan on launch/resume \u2014 zero background service drain',
-                    ),
+                  _SettingsSwitchRow(
+                    icon: LucideIcons.scanLine,
+                    title: 'Auto-Scan on Open',
+                    subtitle: 'Checks new alerts when opening Folio',
                     value: settings.smsAutoScanOnOpen,
                     onChanged: (v) {
-                      HapticFeedback.lightImpact();
                       ref
                           .read(appSettingsProvider.notifier)
                           .setSmsAutoScanOnOpen(v);
                     },
                   ),
                   const _InsetDivider(),
-                  SwitchListTile.adaptive(
-                    secondary: const Icon(LucideIcons.zap, size: 19),
-                    title: const Text('Auto-Apply Bank & Card Updates'),
-                    subtitle: Text(
-                      settings.smsAutoApplyUpdates
-                          ? 'High-confidence deltas, snapshots & spends apply automatically'
-                          : 'OFF (Review Banner) \u2014 confirm updates manually before applying',
-                    ),
+                  _SettingsSwitchRow(
+                    icon: LucideIcons.zap,
+                    title: 'Auto-Apply Updates',
+                    subtitle: 'Updates matched balances silently',
                     value: settings.smsAutoApplyUpdates,
                     onChanged: (v) {
-                      HapticFeedback.lightImpact();
                       ref
                           .read(appSettingsProvider.notifier)
                           .setSmsAutoApplyUpdates(v);
                     },
                   ),
                   const _InsetDivider(),
-                  ListTile(
-                    leading: const Icon(LucideIcons.refreshCw, size: 19),
-                    title: const Text('Scan Inbox Now'),
-                    subtitle: const Text(
-                      'Checks new messages since last checkpoint',
-                    ),
-                    trailing: Icon(
-                      LucideIcons.chevronRight,
-                      size: 18,
-                      color: context.folioTextMuted,
-                    ),
+                  _SettingsActionRow(
+                    icon: LucideIcons.refreshCw,
+                    title: 'Scan Inbox Now',
+                    subtitle: 'Check recent bank alerts',
                     onTap: () => _scanSmsNow(context),
                   ),
                 ],
                 const _InsetDivider(),
-                ListTile(
-                  leading: const Icon(LucideIcons.bug, size: 19),
-                  title: const Text('Diagnose Recent Bank SMS (RAM Only)'),
-                  subtitle: const Text(
-                    'Inspect latest ~40 messages locally with redacted debug log export',
-                  ),
-                  trailing: Icon(
-                    LucideIcons.chevronRight,
-                    size: 18,
-                    color: context.folioTextMuted,
-                  ),
+                _SettingsActionRow(
+                  icon: LucideIcons.bug,
+                  title: 'SMS Diagnostics',
+                  subtitle: 'Inspect recent parser matches',
                   onTap: () {
                     HapticFeedback.lightImpact();
                     Navigator.of(context).push(
@@ -277,38 +199,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: FolioSpacing.lg),
 
-            const _SectionHeader('EMAIL STATEMENT SYNC (IMAP, OPTIONAL)'),
+            const _SectionHeader('Email Sync'),
             _SettingsCard(
               children: [
-                SwitchListTile.adaptive(
-                  secondary: const Icon(LucideIcons.mailCheck, size: 19),
-                  title: const Text('Enable IMAP Email Sync'),
-                  subtitle: const Text(
-                    'OFF by default. Direct TLS port 993 to your mail server \u2014 no third-party servers.',
-                  ),
+                _SettingsSwitchRow(
+                  icon: LucideIcons.mailCheck,
+                  title: 'IMAP Statement Sync',
+                  subtitle: 'Direct encrypted inbox fetch',
                   value: settings.imapEnabled,
                   onChanged: (v) {
-                    HapticFeedback.lightImpact();
                     ref.read(appSettingsProvider.notifier).setImapEnabled(v);
                   },
                 ),
                 const _InsetDivider(),
-                ListTile(
-                  leading: const Icon(LucideIcons.mailOpen, size: 19),
-                  title: Text(
-                    settings.hasImapCredentials
-                        ? 'IMAP Account (${settings.imapEmailMasked ?? 'Saved'})'
-                        : 'Configure Email & App Password',
-                  ),
-                  subtitle: const Text(
-                    'Use a 16-char Google App Password (stored in Android Keystore)',
-                  ),
+                _SettingsActionRow(
+                  icon: LucideIcons.mailOpen,
+                  title: 'Mail Account',
+                  subtitle: settings.hasImapCredentials
+                      ? (settings.imapEmailMasked ?? 'Account connected')
+                      : 'Configure email & app password',
                   trailing: settings.hasImapCredentials
                       ? IconButton(
-                          tooltip: 'Delete IMAP credentials',
+                          tooltip: 'Remove mail account',
                           icon: Icon(
                             LucideIcons.trash2,
-                            size: 19,
+                            size: 18,
                             color: context.folioError,
                           ),
                           onPressed: () async {
@@ -319,34 +234,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             if (context.mounted) {
                               FolioToast.info(
                                 context,
-                                'IMAP credentials removed from Keystore.',
+                                'Mail account credentials removed.',
                               );
                             }
                           },
                         )
-                      : Icon(
-                          LucideIcons.chevronRight,
-                          size: 18,
-                          color: context.folioTextMuted,
-                        ),
+                      : null,
                   onTap: () => _editImapCredentials(context, settings.imapHost),
                 ),
                 if (settings.imapEnabled && settings.hasImapCredentials) ...[
                   const _InsetDivider(),
-                  ListTile(
+                  _SettingsActionRow(
                     enabled: !_busy,
-                    leading: const Icon(LucideIcons.refreshCw, size: 19),
-                    title: const Text('Sync Emails & Statements Now'),
-                    subtitle: Text(
-                      settings.imapLastSyncAt != null
-                          ? 'Last sync: ${DueDateUtils.formatFull(settings.imapLastSyncAt!)}'
-                          : 'Checks recent bank alerts & PDF attachments in RAM',
-                    ),
-                    trailing: Icon(
-                      LucideIcons.chevronRight,
-                      size: 18,
-                      color: context.folioTextMuted,
-                    ),
+                    icon: LucideIcons.refreshCw,
+                    title: 'Sync Statements Now',
+                    subtitle: settings.imapLastSyncAt != null
+                        ? 'Last synced ${DueDateUtils.formatFull(settings.imapLastSyncAt!)}'
+                        : 'Fetch recent emails & PDF statements',
                     onTap: () => _syncImapNow(context),
                   ),
                 ],
@@ -354,18 +258,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: FolioSpacing.lg),
 
-            const _SectionHeader('REMINDERS'),
+            const _SectionHeader('Reminders'),
             _SettingsCard(
               children: [
-                SwitchListTile.adaptive(
-                  secondary: const Icon(LucideIcons.bellRing, size: 19),
-                  title: const Text('Local Due-Date Reminders'),
-                  subtitle: const Text(
-                    '5 days before, 2 days before & 9:00 AM on due date',
-                  ),
+                _SettingsSwitchRow(
+                  icon: LucideIcons.bellRing,
+                  title: 'Due-Date Alerts',
+                  subtitle: '5 days, 2 days & morning of due date',
                   value: settings.remindersEnabled,
                   onChanged: (v) {
-                    HapticFeedback.lightImpact();
                     ref
                         .read(appSettingsProvider.notifier)
                         .setRemindersEnabled(v);
@@ -375,108 +276,65 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: FolioSpacing.lg),
 
-            const _SectionHeader('ENCRYPTED BACKUP (SAF)'),
+            const _SectionHeader('Backup & Data'),
             _SettingsCard(
               children: [
-                ListTile(
+                _SettingsActionRow(
                   enabled: !_busy,
-                  leading: const Icon(LucideIcons.upload, size: 19),
-                  title: const Text('Export Encrypted Backup'),
-                  subtitle: const Text(
-                    'AES-256-GCM encrypted JSON via Android file saver',
-                  ),
-                  trailing: Icon(
-                    LucideIcons.chevronRight,
-                    size: 18,
-                    color: context.folioTextMuted,
-                  ),
+                  icon: LucideIcons.upload,
+                  title: 'Export Vault Backup',
+                  subtitle: 'Save an encrypted backup file',
                   onTap: () => _exportBackup(context),
                 ),
                 const _InsetDivider(),
-                ListTile(
+                _SettingsActionRow(
                   enabled: !_busy,
-                  leading: const Icon(LucideIcons.download, size: 19),
-                  title: const Text('Restore Encrypted Backup'),
-                  subtitle: const Text(
-                    'Decrypt & replace vault data with your passphrase',
-                  ),
-                  trailing: Icon(
-                    LucideIcons.chevronRight,
-                    size: 18,
-                    color: context.folioTextMuted,
-                  ),
+                  icon: LucideIcons.download,
+                  title: 'Restore Vault Backup',
+                  subtitle: 'Import from an encrypted backup',
                   onTap: () => _restoreBackup(context),
                 ),
-              ],
-            ),
-            const SizedBox(height: FolioSpacing.lg),
-
-            const _SectionHeader('DATA & TESTING'),
-            _SettingsCard(
-              children: [
-                ListTile(
+                const _InsetDivider(),
+                _SettingsActionRow(
                   enabled: !_busy,
-                  leading: const Icon(LucideIcons.sparkles, size: 19),
-                  title: const Text('Load Sample Data'),
-                  subtitle: const Text(
-                    'Populate sample cards (incl. Diners Club), loans & banks',
-                  ),
-                  trailing: Icon(
-                    LucideIcons.chevronRight,
-                    size: 18,
-                    color: context.folioTextMuted,
-                  ),
+                  icon: LucideIcons.sparkles,
+                  title: 'Load Demo Data',
+                  subtitle: 'Try Folio with sample accounts',
                   onTap: () => _loadSampleData(context),
                 ),
                 const _InsetDivider(),
-                ListTile(
+                _SettingsActionRow(
                   enabled: !_busy,
-                  leading: Icon(
-                    LucideIcons.trash2,
-                    size: 19,
-                    color: context.folioError,
-                  ),
-                  title: Text(
-                    'Clear All Data',
-                    style: TextStyle(
-                      color: context.folioError,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: const Text(
-                    'Wipes all cards, loans, accounts & scheduled alerts',
-                  ),
+                  icon: LucideIcons.trash2,
+                  iconColor: context.folioError,
+                  titleColor: context.folioError,
+                  showChevron: false,
+                  title: 'Erase All Data',
+                  subtitle: 'Remove all saved accounts & bills',
                   onTap: () => _clearAllData(context),
                 ),
               ],
             ),
             const SizedBox(height: FolioSpacing.lg),
 
-            const _SectionHeader('APP UPDATES'),
+            const _SectionHeader('Updates'),
             _SettingsCard(
               children: [
-                ListTile(
-                  leading: const Icon(LucideIcons.arrowDownToLine, size: 19),
-                  title: const Text('Check for Updates'),
-                  subtitle: Text(
-                    _deviceAbi != null
-                        ? 'Current version: Folio $_currentVersionLabel \u00B7 $_deviceAbi \u00B7 GitHub Releases'
-                        : 'Current version: Folio $_currentVersionLabel \u00B7 GitHub Releases',
-                    style: Theme.of(context).textTheme.bodySmall?.tabular,
-                  ),
+                _SettingsActionRow(
+                  enabled: !_checkingUpdates,
+                  icon: LucideIcons.arrowDownToLine,
+                  title: 'Check for Updates',
+                  subtitle: _deviceAbi != null
+                      ? '$_currentVersionLabel \u00B7 $_deviceAbi'
+                      : _currentVersionLabel,
                   trailing: _checkingUpdates
                       ? const SizedBox(
-                          width: 20,
-                          height: 20,
+                          width: 18,
+                          height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : Icon(
-                          LucideIcons.chevronRight,
-                          size: 18,
-                          color: context.folioTextMuted,
-                        ),
-                  onTap:
-                      _checkingUpdates ? null : () => _checkForUpdates(context),
+                      : null,
+                  onTap: () => _checkForUpdates(context),
                 ),
                 if (_upToDateMessage != null)
                   Padding(
@@ -496,7 +354,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         color: context.folioSuccess.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(FolioRadius.sm),
                         border: Border.all(
-                          color: context.folioSuccess.withValues(alpha: 0.30),
+                          color: context.folioSuccess.withValues(alpha: 0.28),
                           width: FolioBorders.hairline,
                         ),
                       ),
@@ -504,7 +362,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         children: [
                           Icon(
                             LucideIcons.circleCheck,
-                            size: 16,
+                            size: 15,
                             color: context.folioSuccess,
                           ),
                           const SizedBox(width: FolioSpacing.xs),
@@ -534,7 +392,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       children: [
                         Icon(
                           LucideIcons.wifiOff,
-                          size: 16,
+                          size: 15,
                           color: context.folioWarning,
                         ),
                         const SizedBox(width: FolioSpacing.xs),
@@ -557,10 +415,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
             Center(
               child: Text(
-                'Folio $_currentVersionLabel \u00B7 MIT Open Source',
+                'Folio $_currentVersionLabel \u00B7 Offline First',
                 style: TextStyle(
                   color: context.folioTextMuted,
-                  fontSize: 12,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w500,
                 ).tabular,
               ),
@@ -573,7 +431,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _toggleSmsSync(BuildContext context, bool enable) async {
     if (!enable) {
-      HapticFeedback.lightImpact();
       await ref.read(appSettingsProvider.notifier).setSmsSyncEnabled(false);
       return;
     }
@@ -586,7 +443,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           'Folio reads bank bill, EMI, payment, and balance alerts strictly on this phone.\n\n'
           '\u2022 Raw SMS text never leaves your device.\n'
           '\u2022 Raw SMS bodies are never stored in the database.\n'
-          '\u2022 Every update requires your review before applying.',
+          '\u2022 You stay in control of every update.',
         ),
         actions: [
           TextButton(
@@ -629,15 +486,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('IMAP Email Sync Setup'),
+        title: const Text('Mail Account Setup'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'For Gmail: enable 2-Step Verification -> create a 16-character App Password. '
-                'No OAuth or third-party servers. Stored strictly inside Android Keystore.',
+                'For Gmail: enable 2-Step Verification and create a 16-character App Password. Stored strictly on this device.',
                 style: Theme.of(ctx).textTheme.bodySmall,
               ),
               const SizedBox(height: FolioSpacing.sm),
@@ -676,7 +532,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save to Keystore'),
+            child: const Text('Save'),
           ),
         ],
       ),
@@ -691,10 +547,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             appPassword: passCtrl.text.trim(),
           );
       if (mounted) {
-        FolioToast.success(
-          this.context,
-          'IMAP credentials saved inside Android Keystore.',
-        );
+        FolioToast.success(this.context, 'Mail account saved securely.');
       }
     }
     hostCtrl.dispose();
@@ -711,7 +564,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (mounted) {
         FolioToast.warning(
           this.context,
-          'Configure IMAP email and App Password first.',
+          'Configure email & app password first.',
         );
       }
       return;
@@ -778,7 +631,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       }
     } catch (e) {
       if (context.mounted) {
-        FolioToast.error(context, 'IMAP sync failed: $e');
+        FolioToast.error(context, 'Email sync failed: $e');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -832,7 +685,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (result.autoAppliedMessage != null) {
       FolioToast.info(context, result.autoAppliedMessage!);
     } else if (result.pendingCount == 0) {
-      FolioToast.info(context, 'No new bank bill or balance SMS alerts found.');
+      FolioToast.info(context, 'No new bank alerts found.');
     } else {
       final updates = ref.read(pendingSmsUpdatesProvider).updates;
       await SmsReviewSheet.show(context, updates: updates);
@@ -844,7 +697,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context,
       title: 'Encrypt Backup',
       subtitle:
-          'Choose a passphrase to encrypt your offline backup with AES-256-GCM. Folio cannot recover lost passphrases.',
+          'Choose a passphrase to encrypt your backup file. Folio cannot recover lost passphrases.',
       confirmMode: true,
     );
     if (passphrase == null || !context.mounted) return;
@@ -913,7 +766,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       context,
       title: 'Decrypt & Restore',
       subtitle:
-          'Enter the passphrase used when creating this backup. Existing vault data will be replaced.',
+          'Enter your backup passphrase. Existing data will be replaced.',
       confirmMode: false,
     );
     if (passphrase == null || !context.mounted) {
@@ -950,7 +803,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             remindersEnabled: ref.read(appSettingsProvider).remindersEnabled,
           );
       if (context.mounted) {
-        FolioToast.success(context, 'Sample cards, loans & accounts loaded.');
+        FolioToast.success(context, 'Demo cards, loans & accounts loaded.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -961,9 +814,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Clear All Vault Data?'),
+        title: const Text('Erase All Data?'),
         content: const Text(
-          'This permanently deletes all credit cards, loans, bank accounts, statements, and local reminders on this device.',
+          'This permanently removes all saved cards, loans, bank accounts, statements, and reminders on this device.',
         ),
         actions: [
           TextButton(
@@ -976,7 +829,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Clear All'),
+            child: const Text('Erase All'),
           ),
         ],
       ),
@@ -988,7 +841,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref.read(folioRepositoryProvider).clearAllData();
       ref.read(selectedCardIdProvider.notifier).select(null);
       if (context.mounted) {
-        FolioToast.warning(context, 'All vault data cleared.');
+        FolioToast.warning(context, 'All saved data erased.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -1062,6 +915,190 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
+class _SettingsIconBadge extends StatelessWidget {
+  const _SettingsIconBadge({
+    required this.icon,
+    this.color,
+  });
+
+  final IconData icon;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = color ?? context.folioTextPrimary;
+    return Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: color != null
+            ? color!.withValues(alpha: context.isDark ? 0.14 : 0.10)
+            : context.folioSurface2,
+        borderRadius: BorderRadius.circular(FolioRadius.iconBox),
+        border: Border.all(
+          color: color != null
+              ? color!.withValues(alpha: context.isDark ? 0.25 : 0.18)
+              : context.folioBorder,
+          width: FolioBorders.hairline,
+        ),
+      ),
+      child: Center(
+        child: Icon(icon, size: 17, color: resolved),
+      ),
+    );
+  }
+}
+
+class _SettingsSwitchRow extends StatelessWidget {
+  const _SettingsSwitchRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onChanged(!value);
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: FolioSpacing.md - 2,
+          vertical: FolioSpacing.sm + 1,
+        ),
+        child: Row(
+          children: [
+            _SettingsIconBadge(icon: icon),
+            const SizedBox(width: FolioSpacing.sm + 2),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: context.folioTextPrimary,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.1,
+                    ),
+                  ),
+                  const SizedBox(height: 1.5),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: context.folioTextMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      height: 1.3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: FolioSpacing.sm),
+            FolioBubbleSwitch(
+              value: value,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsActionRow extends StatelessWidget {
+  const _SettingsActionRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.iconColor,
+    this.titleColor,
+    this.trailing,
+    this.showChevron = true,
+    this.enabled = true,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final Color? iconColor;
+  final Color? titleColor;
+  final Widget? trailing;
+  final bool showChevron;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Opacity(
+      opacity: enabled ? 1.0 : 0.5,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: FolioSpacing.md - 2,
+            vertical: FolioSpacing.sm + 1,
+          ),
+          child: Row(
+            children: [
+              _SettingsIconBadge(icon: icon, color: iconColor),
+              const SizedBox(width: FolioSpacing.sm + 2),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: titleColor ?? context.folioTextPrimary,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.1,
+                      ),
+                    ),
+                    const SizedBox(height: 1.5),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: context.folioTextMuted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        height: 1.3,
+                      ).tabular,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: FolioSpacing.xs),
+              if (trailing != null)
+                trailing!
+              else if (showChevron)
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: context.folioTextMuted,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _InsetDivider extends StatelessWidget {
   const _InsetDivider();
 
@@ -1069,7 +1106,7 @@ class _InsetDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     return Divider(
       height: 1,
-      indent: 56,
+      indent: 62,
       endIndent: FolioSpacing.md,
       color: context.folioBorder,
     );
@@ -1084,10 +1121,18 @@ class _SectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(
-        left: FolioSpacing.xxs,
+        left: 6,
         bottom: FolioSpacing.xs,
       ),
-      child: Text(title, style: Theme.of(context).textTheme.labelSmall),
+      child: Text(
+        title,
+        style: TextStyle(
+          color: context.folioTextMuted,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.15,
+        ),
+      ),
     );
   }
 }
@@ -1102,11 +1147,12 @@ class _SettingsCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: context.folioSurface1,
-        borderRadius: BorderRadius.circular(FolioRadius.lg),
+        borderRadius: BorderRadius.circular(FolioRadius.card),
         border: Border.all(
           color: context.folioBorder,
           width: FolioBorders.hairline,
         ),
+        boxShadow: context.folioCardShadow,
       ),
       child: Column(children: children),
     );

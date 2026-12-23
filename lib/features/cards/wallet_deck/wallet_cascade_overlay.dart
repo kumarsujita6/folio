@@ -64,7 +64,9 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
         if (cards.isEmpty) return const SizedBox.shrink();
 
         final isDark = context.isDark;
-        final bgBase = isDark ? Colors.black : const Color(0xFFF3F4F8);
+        final bgBase = isDark
+            ? FolioSurfaces.darkScaffold
+            : FolioSurfaces.lightScaffold;
         final backdropAlpha = controller.backdropOpacity.clamp(0.0, 1.0);
         final isCollapsing =
             controller.phase == WalletDeckPhase.collapsingToFocus;
@@ -125,7 +127,7 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
 
                     return Column(
                       children: [
-                        // Minimalist top header: Folio Vault + count + close cue
+                        // Minimalist top header: All Cards + count + frosted close button
                         Opacity(
                           opacity: uiAlpha,
                           child: SizedBox(
@@ -140,12 +142,10 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white
-                                            : const Color(0xFF111318),
+                                        color: context.folioTextPrimary,
                                         fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.4,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.5,
                                       ),
                                     ),
                                   ),
@@ -176,12 +176,17 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
                                     key: const ValueKey('cascade_close_btn'),
                                     tooltip: 'Close Stack',
                                     onPressed: onClose,
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: context.folioGlass,
+                                      side: BorderSide(
+                                        color: context.folioGlassBorder,
+                                      ),
+                                      fixedSize: const Size(38, 38),
+                                    ),
                                     icon: Icon(
                                       LucideIcons.x,
-                                      size: 20,
-                                      color: isDark
-                                          ? Colors.white70
-                                          : Colors.black54,
+                                      size: 18,
+                                      color: context.folioTextPrimary,
                                     ),
                                   ),
                                 ],
@@ -253,18 +258,27 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
                                       LucideIcons.creditCardPlus,
                                       size: 16,
                                     ),
-                                    label: const Text('Manage / Add >'),
+                                    label: const Text('Add Card'),
                                     style: TextButton.styleFrom(
-                                      foregroundColor: isDark
-                                          ? Colors.white
-                                          : const Color(0xFF111318),
+                                      foregroundColor: context.folioTextPrimary,
+                                      backgroundColor: context.folioGlass,
+                                      side: BorderSide(
+                                        color: context.folioGlassBorder,
+                                      ),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
+                                        horizontal: 14,
+                                        vertical: 6,
                                       ),
                                       visualDensity: VisualDensity.compact,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(
+                                          FolioRadius.pill,
+                                        ),
+                                      ),
                                       textStyle: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
+                                        fontFamily: FolioTypography.fontFamily,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ),

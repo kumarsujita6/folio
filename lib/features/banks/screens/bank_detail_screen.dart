@@ -160,7 +160,7 @@ class BankDetailScreen extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: FolioPressScale(
+                child: FolioBubbleTap(
                   child: OutlinedButton.icon(
                     onPressed: () => _showManualTxDialog(
                       context,
@@ -183,7 +183,7 @@ class BankDetailScreen extends ConsumerWidget {
                         horizontal: FolioSpacing.xs,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
                       ),
                     ),
                   ),
@@ -191,7 +191,7 @@ class BankDetailScreen extends ConsumerWidget {
               ),
               const SizedBox(width: FolioSpacing.xs),
               Expanded(
-                child: FolioPressScale(
+                child: FolioBubbleTap(
                   child: OutlinedButton.icon(
                     onPressed: () => _showManualTxDialog(
                       context,
@@ -214,7 +214,7 @@ class BankDetailScreen extends ConsumerWidget {
                         horizontal: FolioSpacing.xs,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
                       ),
                     ),
                   ),
@@ -223,8 +223,8 @@ class BankDetailScreen extends ConsumerWidget {
               const SizedBox(width: FolioSpacing.xs),
               Expanded(
                 flex: 2,
-                child: FolioPressScale(
-                  child: FilledButton.tonalIcon(
+                child: FolioBubbleTap(
+                  child: FilledButton.icon(
                     onPressed: () =>
                         _showSetExactBalanceDialog(context, ref, account),
                     icon: const Icon(LucideIcons.scale, size: 15),
@@ -233,12 +233,18 @@ class BankDetailScreen extends ConsumerWidget {
                       child: Text('Set Exact Balance'),
                     ),
                     style: FilledButton.styleFrom(
+                      backgroundColor: context.folioSurface2,
+                      foregroundColor: context.folioTextPrimary,
+                      side: BorderSide(
+                        color: context.folioGlassBorder,
+                        width: FolioBorders.hairline,
+                      ),
                       padding: const EdgeInsets.symmetric(
                         vertical: FolioSpacing.sm,
                         horizontal: FolioSpacing.xs,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
                       ),
                     ),
                   ),

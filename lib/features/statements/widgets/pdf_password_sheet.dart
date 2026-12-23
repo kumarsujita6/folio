@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_bubble_switch.dart';
 
 class PdfPasswordSubmission {
   const PdfPasswordSubmission({
@@ -226,20 +227,38 @@ class _PdfPasswordSheetState extends State<PdfPasswordSheet> {
             ),
           ),
           const SizedBox(height: FolioSpacing.xs),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              widget.cardLabel != null
-                  ? 'Remember for ${widget.cardLabel}'
-                  : 'Remember for matched card',
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.cardLabel != null
+                            ? 'Remember for ${widget.cardLabel}'
+                            : 'Remember for matched card',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Stored encrypted on this device',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                FolioBubbleSwitch(
+                  value: _remember,
+                  onChanged: (v) => setState(() => _remember = v),
+                ),
+              ],
             ),
-            subtitle: const Text(
-              'Stored inside the AES-256 SQLCipher vault',
-              style: TextStyle(fontSize: 12),
-            ),
-            value: _remember,
-            onChanged: (v) => setState(() => _remember = v),
           ),
           const SizedBox(height: FolioSpacing.sm),
           Row(

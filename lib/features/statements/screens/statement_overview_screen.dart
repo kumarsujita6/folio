@@ -568,11 +568,11 @@ class _StatementOverviewScreenState
   Color _categoryColor(String category) {
     return switch (category) {
       StatementCategories.foodDining => const Color(0xFFFF8A5B),
-      StatementCategories.shopping => const Color(0xFF7C8CF8),
-      StatementCategories.travelFuel => const Color(0xFF38BDF8),
+      StatementCategories.shopping => const Color(0xFF38BDF8),
+      StatementCategories.travelFuel => const Color(0xFF60A5FA),
       StatementCategories.billsUtilities => const Color(0xFF2DD4BF),
-      StatementCategories.insurance => const Color(0xFF60A5FA),
-      StatementCategories.subscriptions => const Color(0xFFC084FC),
+      StatementCategories.insurance => const Color(0xFF94A3B8),
+      StatementCategories.subscriptions => const Color(0xFFFB7185),
       StatementCategories.health => const Color(0xFF4ADE80),
       StatementCategories.paymentsCredits => FolioColors.emerald,
       StatementCategories.transfers => const Color(0xFF94A3B8),

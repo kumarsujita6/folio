@@ -211,7 +211,7 @@ class LoanDetailScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: FolioSpacing.md),
-          FolioPressScale(
+          FolioBubbleTap(
             enabled: !(remainingEmis == 0 && !loan.isPaidThisMonth),
             child: FilledButton.icon(
               onPressed: remainingEmis == 0 && !loan.isPaidThisMonth
@@ -227,13 +227,13 @@ class LoanDetailScreen extends ConsumerWidget {
               style: FilledButton.styleFrom(
                 backgroundColor: loan.isPaidThisMonth
                     ? context.folioSurface2
-                    : FolioColors.emeraldLight,
+                    : context.folioPrimaryCta,
                 foregroundColor: loan.isPaidThisMonth
                     ? context.folioTextPrimary
-                    : Colors.white,
+                    : context.folioOnPrimaryCta,
                 padding: const EdgeInsets.symmetric(vertical: FolioSpacing.md),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(FolioRadius.sm),
+                  borderRadius: BorderRadius.circular(FolioRadius.pill),
                 ),
               ),
               icon: Icon(

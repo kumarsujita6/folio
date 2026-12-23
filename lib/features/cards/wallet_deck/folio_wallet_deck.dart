@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_glass.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
 import '../domain/billing_cycle_utils.dart';
@@ -15,14 +18,12 @@ import 'hero_card_action_tray.dart';
 import 'wallet_deck_controller.dart';
 
 /// Focused hero wallet card with:
-/// - **Stage A**: Angled entry reveal (`+140dp -> 0`, `-0.38 rad -> 0`, `0.88 -> 1.0`)
-///   followed by smooth [HeroCardActionTray] unfold.
-/// - **Subtle Layered Edge Hint**: 2-3 peeking top-edge rims above the hero card
-///   tinted with the actual next-card skins when `allCards.length >= 2`, plus
-///   a crisp 1-tap `All Cards (N) \u25BE` stack pill.
-/// - **Stage B**: Zero-scroll-conflict passive pull-down tracker that ONLY
-///   engages when `scrollController.offset <= 1.0` and drag is clearly downward.
-///   Any upward drag passes straight through to the parent `ListView`.
+/// - **Stage A**: Angled entry reveal followed by [HeroCardActionTray] unfold.
+/// - **Compact Deck Header**: `CARDS` label + frosted `All Cards (N)` glass pill.
+/// - **Layered Edge Hint**: 2-3 peeking top-edge rims above the hero card.
+/// - **Horizontal Swipe**: Smooth spring-animated card switching with
+///   minimalist expanding pill dot indicator (`\u2022 \u2022 \u2501\u2501 \u2022 \u2022`) below the card.
+/// - **Stage B**: Passive pull-down gesture to launch the full-screen cascade.
 class FolioWalletDeck extends StatefulWidget {
   const FolioWalletDeck({
     super.key,
@@ -44,11 +45,7 @@ class FolioWalletDeck extends StatefulWidget {
   });
 
   final WalletDeckController controller;
-
-  /// All cards in the wallet (used for layered top-edge skin hints & count).
   final List<CreditCardEntry> allCards;
-
-  /// Cards currently in the horizontal swipe cycle.
   final List<CreditCardEntry> cycleCards;
   final CreditCardEntry activeCard;
   final double unbilledTotal;
@@ -75,6 +72,9 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
   double _velocityY = 0.0;
   bool _dragActive = false;
   bool _dragRejected = false;
+
+  double _horizDragDx = 0.0;
+  int _swipeDirection = 1;
 
   void _onPointerDown(PointerDownEvent event) {
     if (widget.controller.isOverlayVisible) return;
@@ -107,7 +107,6 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
           widget.scrollController.offset <= 1.0;
 
       if (dy < -6.0 || !atTop || dx.abs() > 10.0) {
-        // Yield immediately to parent vertical scroll or horizontal swipe.
         _dragRejected = true;
         return;
       }
@@ -142,6 +141,17 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
     }
   }
 
+  void _cycleTo(int nextIdx, int currentIdx) {
+    if (nextIdx == currentIdx) return;
+    _swipeDirection = nextIdx > currentIdx ? 1 : -1;
+    // Handle wrap-around cleanly.
+    final len = widget.cycleCards.length;
+    if (currentIdx == len - 1 && nextIdx == 0) _swipeDirection = 1;
+    if (currentIdx == 0 && nextIdx == len - 1) _swipeDirection = -1;
+    HapticFeedback.selectionClick();
+    widget.onSelectCard(widget.cycleCards[nextIdx].id);
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -152,12 +162,10 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
         final easedEntry =
             isEntry ? Curves.easeOutCubic.transform(ctrl.entryProgress) : 1.0;
 
-        // Stage A angled entry transform.
         final entryDy = isEntry ? 140.0 * (1.0 - easedEntry) : 0.0;
         final entryRotZ = isEntry ? -0.38 * (1.0 - easedEntry) : 0.0;
         final entryScale = isEntry ? (0.88 + 0.12 * easedEntry) : 1.0;
 
-        // Stage B 1:1 downward pull-down displacement with gentle resistance.
         final pullDy =
             ctrl.isOverlayVisible ? 0.0 : (ctrl.dragProgress * 108.0);
         final rimFade = isEntry
@@ -173,73 +181,66 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
         final activeIdx = widget.cycleCards
             .indexWhere((c) => c.id == widget.activeCard.id);
         final safeIdx = activeIdx >= 0 ? activeIdx : 0;
+        final disableAnim = MediaQuery.disableAnimationsOf(context);
+        final swapDur = disableAnim
+            ? Duration.zero
+            : const Duration(milliseconds: 300);
 
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Compact stack trigger header bar above the peeking edges
+            // Compact stack trigger header bar above peeking edges
             if (widget.allCards.length >= 2)
               Opacity(
                 opacity: rimFade,
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: [
                       Expanded(
                         child: Text(
-                          'WALLET DECK',
+                          'CARDS',
                           maxLines: 1,
                           softWrap: false,
                           overflow: TextOverflow.ellipsis,
                           style:
                               Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: context.folioTextMuted,
                                     letterSpacing: 1.15,
                                   ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Flexible(
-                        fit: FlexFit.loose,
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            key: const ValueKey('all_cards_stack_btn'),
-                            borderRadius: BorderRadius.circular(999),
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              widget.onOpenCascade();
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: FolioSpacing.sm,
-                                vertical: FolioSpacing.xxs,
-                              ),
-                              decoration: BoxDecoration(
-                                color: context.folioSurface1,
-                                borderRadius:
-                                    BorderRadius.circular(FolioRadius.pill),
-                                border: Border.all(
-                                  color: context.folioBorder,
-                                  width: FolioBorders.hairline,
-                                ),
-                              ),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                child: Text(
-                                  'All Cards (${widget.allCards.length}) \u25BE',
-                                  maxLines: 1,
-                                  softWrap: false,
-                                  style: TextStyle(
-                                    color: context.folioTextPrimary,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0.2,
-                                  ).tabular,
-                                ),
-                              ),
+                      FolioGlassPill(
+                        blur: false,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
+                        ),
+                        onTap: widget.onOpenCascade,
+                        child: Row(
+                          key: const ValueKey('all_cards_stack_btn'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'All Cards (${widget.allCards.length})',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                color: context.folioTextPrimary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.1,
+                              ).tabular,
                             ),
-                          ),
+                            const SizedBox(width: 3),
+                            Icon(
+                              LucideIcons.chevronDown,
+                              size: 13,
+                              color: context.folioTextSecondary,
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -247,7 +248,7 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
                 ),
               ),
 
-            // Layered top-edge rim hint + Hero card with passive Stage B listener
+            // Layered top-edge rim hint + Hero card with horizontal swap & pull-down
             Opacity(
               opacity: cardHiddenBehindOverlay ? 0.0 : 1.0,
               child: Transform.translate(
@@ -291,56 +292,101 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
                               HapticFeedback.lightImpact();
                               widget.onOpenDetail(widget.activeCard);
                             },
+                            onHorizontalDragStart: (_) {
+                              _horizDragDx = 0.0;
+                            },
+                            onHorizontalDragUpdate: (details) {
+                              if (widget.cycleCards.length < 2 ||
+                                  _dragActive ||
+                                  ctrl.isDragging) {
+                                return;
+                              }
+                              setState(() {
+                                _horizDragDx =
+                                    (_horizDragDx + details.delta.dx)
+                                        .clamp(-84.0, 84.0);
+                              });
+                            },
+                            onHorizontalDragCancel: () {
+                              if (_horizDragDx != 0) {
+                                setState(() => _horizDragDx = 0.0);
+                              }
+                            },
                             onHorizontalDragEnd: (details) {
+                              final dx = _horizDragDx;
+                              setState(() => _horizDragDx = 0.0);
                               if (widget.cycleCards.length < 2 ||
                                   _dragActive ||
                                   ctrl.isDragging) {
                                 return;
                               }
                               final vx = details.primaryVelocity ?? 0;
-                              if (vx < -260) {
-                                HapticFeedback.selectionClick();
-                                widget.onSelectCard(
-                                  widget
-                                      .cycleCards[(safeIdx + 1) %
-                                          widget.cycleCards.length]
-                                      .id,
-                                );
-                              } else if (vx > 260) {
-                                HapticFeedback.selectionClick();
-                                widget.onSelectCard(
-                                  widget
-                                      .cycleCards[(safeIdx -
-                                              1 +
-                                              widget.cycleCards.length) %
-                                          widget.cycleCards.length]
-                                      .id,
-                                );
+                              final len = widget.cycleCards.length;
+                              if (vx < -220 || dx < -48) {
+                                _cycleTo((safeIdx + 1) % len, safeIdx);
+                              } else if (vx > 220 || dx > 48) {
+                                _cycleTo((safeIdx - 1 + len) % len, safeIdx);
                               }
                             },
-                            child: TiltCardWrapper(
-                              key: ValueKey(widget.activeCard.id),
-                              triggerShimmer: true,
-                              builder: (context, tiltX, tiltY) {
-                                final badge = _badgeFor(widget.activeCard);
-                                return Hero(
-                                  tag: 'credit_card_${widget.activeCard.id}',
-                                  child: Material(
-                                    type: MaterialType.transparency,
-                                    child: ProceduralCardWidget(
-                                      skinId: widget.activeCard.skinId,
-                                      headerTitle: widget.activeCard.bankName,
-                                      subtitle: widget.activeCard.cardName,
-                                      last4: widget.activeCard.last4,
-                                      network: widget.activeCard.network,
-                                      badgeText: badge.label,
-                                      badgeColor: badge.color,
-                                      tiltX: tiltX,
-                                      tiltY: tiltY,
+                            child: Transform.translate(
+                              offset: Offset(_horizDragDx * 0.35, 0),
+                              child: AnimatedSwitcher(
+                                duration: swapDur,
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                transitionBuilder: (child, animation) {
+                                  if (disableAnim) return child;
+                                  final isIncoming = child.key ==
+                                      ValueKey(widget.activeCard.id);
+                                  final offsetX = isIncoming
+                                      ? _swipeDirection * 0.14
+                                      : -_swipeDirection * 0.14;
+                                  final slide = Tween<Offset>(
+                                    begin: Offset(offsetX, 0),
+                                    end: Offset.zero,
+                                  ).animate(animation);
+                                  final scale = Tween<double>(
+                                    begin: 0.94,
+                                    end: 1.0,
+                                  ).animate(animation);
+                                  return FadeTransition(
+                                    opacity: animation,
+                                    child: SlideTransition(
+                                      position: slide,
+                                      child: ScaleTransition(
+                                        scale: scale,
+                                        child: child,
+                                      ),
                                     ),
-                                  ),
-                                );
-                              },
+                                  );
+                                },
+                                child: TiltCardWrapper(
+                                  key: ValueKey(widget.activeCard.id),
+                                  triggerShimmer: true,
+                                  builder: (context, tiltX, tiltY) {
+                                    final badge = _badgeFor(widget.activeCard);
+                                    return Hero(
+                                      tag: 'credit_card_${widget.activeCard.id}',
+                                      child: Material(
+                                        type: MaterialType.transparency,
+                                        child: ProceduralCardWidget(
+                                          skinId: widget.activeCard.skinId,
+                                          headerTitle:
+                                              widget.activeCard.bankName,
+                                          subtitle: widget.activeCard.cardName,
+                                          last4: widget.activeCard.last4,
+                                          network: widget.activeCard.network,
+                                          badgeText: badge.label,
+                                          badgeColor: badge.color,
+                                          tiltX: tiltX,
+                                          tiltY: tiltY,
+                                          cornerRadius: FolioRadius.card,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -351,7 +397,23 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
               ),
             ),
 
-            // Attached Action Tray tucked smoothly behind the hero card's bottom edge
+            // Minimalist expanding pill dot indicator directly beneath hero card
+            if (widget.cycleCards.length >= 2)
+              Opacity(
+                opacity: cardHiddenBehindOverlay ? 0.0 : rimFade,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: _ExpandingCardDots(
+                    count: widget.cycleCards.length,
+                    activeIndex: safeIdx,
+                    activeColor: CardSkins.byId(widget.activeCard.skinId)
+                        .accentColor,
+                    onDotTap: (i) => _cycleTo(i, safeIdx),
+                  ),
+                ),
+              ),
+
+            // Unified Attached Action Module tucked behind hero card during cascade
             Opacity(
               opacity: cardHiddenBehindOverlay ? 0.0 : 1.0,
               child: Transform.translate(
@@ -397,7 +459,68 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
   }
 }
 
-/// Subtle 2-to-3-card layered top-edge rim peeking 4-8dp above the hero card,
+class _ExpandingCardDots extends StatelessWidget {
+  const _ExpandingCardDots({
+    required this.count,
+    required this.activeIndex,
+    required this.activeColor,
+    required this.onDotTap,
+  });
+
+  final int count;
+  final int activeIndex;
+  final Color activeColor;
+  final ValueChanged<int> onDotTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+    final dur = FolioMotion.durationOf(context, FolioMotion.standard);
+    final curve = FolioMotion.curveOf(context, Curves.easeOutBack);
+    final inactiveColor = isDark
+        ? Colors.white.withValues(alpha: 0.22)
+        : Colors.black.withValues(alpha: 0.16);
+    final dotActive = isDark ? Color.lerp(Colors.white, activeColor, 0.35)! : const Color(0xFF111115);
+
+    return SizedBox(
+      height: 12,
+      child: Center(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < count; i++)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onDotTap(i),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 3.5,
+                      vertical: 3.0,
+                    ),
+                    child: AnimatedContainer(
+                      duration: dur,
+                      curve: curve,
+                      width: i == activeIndex ? 20.0 : 5.0,
+                      height: 5.0,
+                      decoration: BoxDecoration(
+                        color: i == activeIndex ? dotActive : inactiveColor,
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Subtle 2-to-3-card layered top-edge rim peeking above the hero card,
 /// tinted with the real next-card procedural skins.
 class _TopEdgeRimPeek extends StatelessWidget {
   const _TopEdgeRimPeek({required this.peekCards});
@@ -407,7 +530,6 @@ class _TopEdgeRimPeek extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visible = peekCards.take(3).toList();
-    // Each peeking card adds a crisp 5dp rim strip (total 5-15dp, compact).
     const stepH = 5.0;
     final totalH = (visible.length * stepH) + 3.0;
 
@@ -420,7 +542,7 @@ class _TopEdgeRimPeek extends StatelessWidget {
             Builder(
               builder: (context) {
                 final skin = CardSkins.byId(visible[i].skinId);
-                final inset = (i + 1) * 12.0;
+                final inset = (i + 1) * 14.0;
                 final top = (visible.length - 1 - i) * stepH;
                 return Positioned(
                   left: inset,
@@ -431,7 +553,7 @@ class _TopEdgeRimPeek extends StatelessWidget {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(16),
+                          top: Radius.circular(18),
                         ),
                         gradient: LinearGradient(
                           colors: skin.gradientColors,
@@ -439,7 +561,7 @@ class _TopEdgeRimPeek extends StatelessWidget {
                           end: Alignment.topRight,
                         ),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.20),
+                          color: Colors.white.withValues(alpha: 0.22),
                           width: 0.7,
                         ),
                       ),

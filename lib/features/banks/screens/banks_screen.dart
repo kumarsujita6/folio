@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_floating_dock.dart';
+import '../../../core/ui/folio_glass.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
@@ -25,75 +27,70 @@ class BanksScreen extends ConsumerWidget {
 
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: banksAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Error: $e')),
           data: (banks) => ListView(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               FolioSpacing.lg,
-              FolioSpacing.sm,
+              FolioSpacing.xs + 2,
               FolioSpacing.lg,
-              FolioSpacing.xl,
+              FolioFloatingDock.scrollBottomPadding(context),
             ),
-            physics: const BouncingScrollPhysics(),
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
             children: [
               Row(
                 children: [
                   Text(
-                    'Bank Accounts',
+                    'Banks',
                     style: TextStyle(
                       color: context.folioTextPrimary,
                       fontSize: 24,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: FolioTypography.trackingPx(24, -0.025),
+                      letterSpacing: -0.7,
                     ),
                   ),
                   const Spacer(),
-                  FolioPressScale(
-                    child: IconButton.filledTonal(
-                      onPressed: () {
-                        HapticFeedback.lightImpact();
-                        BankFormSheet.show(context);
-                      },
-                      icon: const Icon(LucideIcons.plus, size: 20),
-                      tooltip: 'Add Bank Account',
-                    ),
+                  FolioGlassIconButton(
+                    icon: LucideIcons.plus,
+                    iconSize: 19,
+                    tooltip: 'Add Bank Account',
+                    onPressed: () => BankFormSheet.show(context),
                   ),
                 ],
               ),
               const SizedBox(height: FolioSpacing.md),
-              Container(
-                padding: const EdgeInsets.all(FolioSpacing.lg),
-                decoration: BoxDecoration(
-                  color: context.folioSurface1,
-                  borderRadius: BorderRadius.circular(FolioRadius.card),
-                  border: Border.all(
-                    color: context.folioBorder,
-                    width: FolioBorders.hairline,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'TOTAL LIQUID BALANCE',
-                      style: Theme.of(context).textTheme.labelSmall,
+
+              // Airy editorial liquid balance header matching Home
+              Text(
+                'TOTAL LIQUID BALANCE',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      fontSize: 10.5,
+                      color: context.folioTextMuted,
                     ),
-                    const SizedBox(height: FolioSpacing.xs),
-                    OdometerAmount(
-                      amount: summary.totalBankBalance,
-                      style: Theme.of(context).textTheme.displaySmall ??
-                          const TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: FolioSpacing.sm),
-                    CashFlowPill(summary: summary),
-                  ],
+              ),
+              const SizedBox(height: 4),
+              OdometerAmount(
+                amount: summary.totalBankBalance,
+                style: TextStyle(
+                  fontFamily: FolioTypography.fontFamily,
+                  color: context.folioTextPrimary,
+                  fontSize: 38,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -1.4,
+                  height: 1.06,
                 ),
               ),
-              const SizedBox(height: FolioSpacing.lg),
+              const SizedBox(height: FolioSpacing.sm),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: CashFlowPill(summary: summary),
+              ),
+              const SizedBox(height: FolioSpacing.lg + 2),
+
               if (banks.isEmpty)
                 Container(
                   padding: const EdgeInsets.all(FolioSpacing.xl),
@@ -104,6 +101,7 @@ class BanksScreen extends ConsumerWidget {
                       color: context.folioBorder,
                       width: FolioBorders.hairline,
                     ),
+                    boxShadow: context.folioCardShadow,
                   ),
                   child: Column(
                     children: [
@@ -131,15 +129,15 @@ class BanksScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: FolioSpacing.xxs),
                       Text(
-                        'Add savings, salary, or current balances manually to power the Cash-Flow Check against upcoming dues.',
+                        'Add savings, salary, or current balances to check cash flow against upcoming bills.',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                       const SizedBox(height: FolioSpacing.md),
-                      FolioPressScale(
+                      FolioBubbleTap(
                         child: FilledButton.icon(
                           onPressed: () => BankFormSheet.show(context),
-                          icon: const Icon(LucideIcons.plus, size: 18),
+                          icon: const Icon(LucideIcons.plus, size: 17),
                           label: const Text('Add Bank Account'),
                         ),
                       ),
@@ -147,19 +145,22 @@ class BanksScreen extends ConsumerWidget {
                   ),
                 )
               else
-                for (final account in banks)
-                  BankCardTile(
-                    account: account,
-                    onTap: () {
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) =>
-                              BankDetailScreen(accountId: account.id),
-                        ),
-                      );
-                    },
-                    onQuickUpdateBalance: () =>
-                        _showQuickBalanceDialog(context, ref, account),
+                for (var i = 0; i < banks.length; i++)
+                  FolioStaggerEntrance(
+                    index: i,
+                    child: BankCardTile(
+                      account: banks[i],
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                BankDetailScreen(accountId: banks[i].id),
+                          ),
+                        );
+                      },
+                      onQuickUpdateBalance: () =>
+                          _showQuickBalanceDialog(context, ref, banks[i]),
+                    ),
                   ),
             ],
           ),

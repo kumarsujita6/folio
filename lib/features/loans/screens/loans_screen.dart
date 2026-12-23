@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_floating_dock.dart';
+import '../../../core/ui/folio_glass.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
@@ -26,18 +28,21 @@ class LoansScreen extends ConsumerWidget {
 
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: loansAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Error: $e')),
           data: (loans) {
             return ListView(
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 FolioSpacing.lg,
-                FolioSpacing.sm,
+                FolioSpacing.xs + 2,
                 FolioSpacing.lg,
-                FolioSpacing.xl,
+                FolioFloatingDock.scrollBottomPadding(context),
               ),
-              physics: const BouncingScrollPhysics(),
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
               children: [
                 Row(
                   children: [
@@ -47,58 +52,51 @@ class LoansScreen extends ConsumerWidget {
                         color: context.folioTextPrimary,
                         fontSize: 24,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: FolioTypography.trackingPx(24, -0.025),
+                        letterSpacing: -0.7,
                       ),
                     ),
                     const Spacer(),
-                    FolioPressScale(
-                      child: IconButton.filledTonal(
-                        onPressed: () {
-                          HapticFeedback.lightImpact();
-                          LoanFormSheet.show(context);
-                        },
-                        icon: const Icon(LucideIcons.plus, size: 20),
-                        tooltip: 'Add Loan',
-                      ),
+                    FolioGlassIconButton(
+                      icon: LucideIcons.plus,
+                      iconSize: 19,
+                      tooltip: 'Add Loan',
+                      onPressed: () => LoanFormSheet.show(context),
                     ),
                   ],
                 ),
                 const SizedBox(height: FolioSpacing.md),
-                Container(
-                  padding: const EdgeInsets.all(FolioSpacing.lg),
-                  decoration: BoxDecoration(
-                    color: context.folioSurface1,
-                    borderRadius: BorderRadius.circular(FolioRadius.card),
-                    border: Border.all(
-                      color: context.folioBorder,
-                      width: FolioBorders.hairline,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'REMAINING EMIS THIS MONTH',
-                        style: Theme.of(context).textTheme.labelSmall,
+
+                // Airy editorial EMI header matching Home & Banks
+                Text(
+                  'REMAINING EMIS THIS MONTH',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontSize: 10.5,
+                        color: context.folioTextMuted,
                       ),
-                      const SizedBox(height: FolioSpacing.xs),
-                      OdometerAmount(
-                        amount: summary.remainingLoanDue,
-                        style: Theme.of(context).textTheme.displaySmall ??
-                            const TextStyle(
-                              fontSize: 32,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                      const SizedBox(height: FolioSpacing.xs),
-                      Text(
-                        'Total monthly commitment: ${CurrencyFormatter.formatInr(summary.totalLoanDue)} across ${loans.length} loan${loans.length == 1 ? '' : 's'}',
-                        style: Theme.of(context).textTheme.bodySmall?.tabular,
-                      ),
-                    ],
+                ),
+                const SizedBox(height: 4),
+                OdometerAmount(
+                  amount: summary.remainingLoanDue,
+                  style: TextStyle(
+                    fontFamily: FolioTypography.fontFamily,
+                    color: context.folioTextPrimary,
+                    fontSize: 38,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -1.4,
+                    height: 1.06,
                   ),
                 ),
-                const SizedBox(height: FolioSpacing.lg),
+                const SizedBox(height: 6),
+                Text(
+                  'Monthly total ${CurrencyFormatter.formatInr(summary.totalLoanDue)} \u00B7 ${loans.length} loan${loans.length == 1 ? '' : 's'}',
+                  style: TextStyle(
+                    color: context.folioTextSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ).tabular,
+                ),
+                const SizedBox(height: FolioSpacing.lg + 2),
+
                 if (loans.isEmpty)
                   Container(
                     padding: const EdgeInsets.all(FolioSpacing.xl),
@@ -109,6 +107,7 @@ class LoansScreen extends ConsumerWidget {
                         color: context.folioBorder,
                         width: FolioBorders.hairline,
                       ),
+                      boxShadow: context.folioCardShadow,
                     ),
                     child: Column(
                       children: [
@@ -136,15 +135,18 @@ class LoansScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: FolioSpacing.xxs),
                         Text(
-                          'Track home, auto, personal, or education EMIs with payoff bars and linked bank balance warnings.',
+                          'Track home, auto, personal, or education EMIs with payoff progress and auto-debit alerts.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                         const SizedBox(height: FolioSpacing.md),
-                        FolioPressScale(
+                        FolioBubbleTap(
                           child: FilledButton.icon(
-                            onPressed: () => LoanFormSheet.show(context),
-                            icon: const Icon(LucideIcons.plus, size: 18),
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              LoanFormSheet.show(context);
+                            },
+                            icon: const Icon(LucideIcons.plus, size: 17),
                             label: const Text('Add Loan / EMI'),
                           ),
                         ),
@@ -152,29 +154,33 @@ class LoansScreen extends ConsumerWidget {
                     ),
                   )
                 else
-                  for (final loan in loans)
-                    LoanCardTile(
-                      loan: loan,
-                      linkedBank: loan.linkedBankAccountId == null
-                          ? null
-                          : banks.cast<BankAccountEntry?>().firstWhere(
-                                (b) => b?.id == loan.linkedBankAccountId,
-                                orElse: () => null,
-                              ),
-                      onTogglePaid: () {
-                        ref.read(folioRepositoryProvider).toggleLoanPaid(
-                              loan,
-                              markPaid: !loan.isPaidThisMonth,
-                              remindersEnabled: remindersEnabled,
-                            );
-                      },
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => LoanDetailScreen(loanId: loan.id),
-                          ),
-                        );
-                      },
+                  for (var i = 0; i < loans.length; i++)
+                    FolioStaggerEntrance(
+                      index: i,
+                      child: LoanCardTile(
+                        loan: loans[i],
+                        linkedBank: loans[i].linkedBankAccountId == null
+                            ? null
+                            : banks.cast<BankAccountEntry?>().firstWhere(
+                                  (b) => b?.id == loans[i].linkedBankAccountId,
+                                  orElse: () => null,
+                                ),
+                        onTogglePaid: () {
+                          ref.read(folioRepositoryProvider).toggleLoanPaid(
+                                loans[i],
+                                markPaid: !loans[i].isPaidThisMonth,
+                                remindersEnabled: remindersEnabled,
+                              );
+                        },
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  LoanDetailScreen(loanId: loans[i].id),
+                            ),
+                          );
+                        },
+                      ),
                     ),
               ],
             );

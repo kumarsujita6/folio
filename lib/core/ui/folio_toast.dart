@@ -12,7 +12,7 @@ import '../theme/folio_theme.dart';
 /// Semantic category for [FolioToast] pills.
 enum FolioToastKind { success, error, warning, info }
 
-/// Provides extra bottom clearance (e.g. `NavigationBar` + `CardDock`) so
+/// Provides extra bottom clearance (e.g. [FolioFloatingDock]) so
 /// floating [FolioToast] pills always hover cleanly above persistent chrome.
 class FolioToastInsets extends InheritedWidget {
   const FolioToastInsets({

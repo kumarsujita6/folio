@@ -4,14 +4,27 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Shared 120Hz motion tokens and physics specs used across Folio.
+/// Shared 120Hz motion tokens and bubbly spring physics used across Folio.
 /// Always respects [MediaQuery.disableAnimationsOf].
 abstract final class FolioMotion {
-  static const SpringDescription spring = SpringDescription(
+  /// Organic, lively, slightly bouncy spring for tab pills, switches,
+  /// press-release rebounds, and badge pops.
+  static const SpringDescription bubbleSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 420.0,
+    damping: 24.0,
+  );
+
+  /// Zero-slop smooth settle spring for card swaps, sheets, and the
+  /// Samsung Wallet cascade stack.
+  static const SpringDescription crispSpring = SpringDescription(
     mass: 1.0,
     stiffness: 380.0,
     damping: 32.0,
   );
+
+  /// Alias retained for existing call sites.
+  static const SpringDescription spring = crispSpring;
 
   /// Primary Samsung Wallet-style cascade stack spring (snappy, zero wobble).
   static const SpringDescription cascadeSpring = SpringDescription(
@@ -23,6 +36,7 @@ abstract final class FolioMotion {
   static const Duration fast = Duration(milliseconds: 200);
   static const Duration standard = Duration(milliseconds: 300);
   static const Duration weighted = Duration(milliseconds: 380);
+  static const Duration ambientCrossfade = Duration(milliseconds: 450);
   static const Duration staggerStep = Duration(milliseconds: 35);
   static const Duration entryDuration = Duration(milliseconds: 480);
   static const Duration trayDuration = Duration(milliseconds: 220);
@@ -118,7 +132,7 @@ class FolioPaidBurstOverlay extends StatefulWidget {
     super.key,
     required this.triggerKey,
     required this.child,
-    this.color = const Color(0xFF10B981),
+    this.color = const Color(0xFF34D399),
   });
 
   final Object triggerKey;
@@ -200,7 +214,6 @@ class _RingBurstPainter extends CustomPainter {
     final alpha = (1.0 - progress).clamp(0.0, 1.0);
     final center = Offset(size.width / 2, size.height / 2);
 
-    // Expanding hairline ring
     final ringR = (size.shortestSide * 0.55) + eased * 24;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
@@ -209,7 +222,7 @@ class _RingBurstPainter extends CustomPainter {
           width: size.width + eased * 22,
           height: size.height + eased * 18,
         ),
-        Radius.circular(14 + eased * 6),
+        Radius.circular((size.height * 0.5) + eased * 6),
       ),
       Paint()
         ..color = color.withValues(alpha: alpha * 0.65)
@@ -217,7 +230,6 @@ class _RingBurstPainter extends CustomPainter {
         ..strokeWidth = 2.0 * (1.0 - eased * 0.6),
     );
 
-    // 8 crisp radial emerald confetti dots
     final dotPaint = Paint()..color = color.withValues(alpha: alpha * 0.9);
     const count = 8;
     for (var i = 0; i < count; i++) {
@@ -236,16 +248,17 @@ class _RingBurstPainter extends CustomPainter {
       oldDelegate.progress != progress || oldDelegate.color != color;
 }
 
-/// Tactile press-scale wrapper (`1.0 -> 0.97` over `90ms`, spring release back
-/// to `1.0`) powered by a passive [Listener] so it never competes with vertical
-/// scroll views or the Samsung Wallet cascade pull-down gesture.
-class FolioPressScale extends StatefulWidget {
-  const FolioPressScale({
+/// Tactile bubbly press wrapper (`1.0 -> 0.94` over `90ms`, rebounding via
+/// [FolioMotion.bubbleSpring] on release with subtle selection haptics).
+/// Uses a passive [Listener] so it never competes with vertical scroll views
+/// or the Samsung Wallet cascade pull-down gesture.
+class FolioBubbleTap extends StatefulWidget {
+  const FolioBubbleTap({
     super.key,
     required this.child,
-    this.pressedScale = 0.97,
+    this.pressedScale = 0.94,
     this.enabled = true,
-    this.enableHaptic = false,
+    this.enableHaptic = true,
   });
 
   final Widget child;
@@ -254,10 +267,10 @@ class FolioPressScale extends StatefulWidget {
   final bool enableHaptic;
 
   @override
-  State<FolioPressScale> createState() => _FolioPressScaleState();
+  State<FolioBubbleTap> createState() => _FolioBubbleTapState();
 }
 
-class _FolioPressScaleState extends State<FolioPressScale>
+class _FolioBubbleTapState extends State<FolioBubbleTap>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
   bool _pressed = false;
@@ -269,8 +282,8 @@ class _FolioPressScaleState extends State<FolioPressScale>
     _ctrl = AnimationController(
       vsync: this,
       value: 1.0,
-      lowerBound: 0.9,
-      upperBound: 1.05,
+      lowerBound: 0.85,
+      upperBound: 1.12,
     );
   }
 
@@ -308,7 +321,7 @@ class _FolioPressScaleState extends State<FolioPressScale>
       return;
     }
     _ctrl.animateWith(
-      SpringSimulation(FolioMotion.spring, _ctrl.value, 1.0, 0.0),
+      SpringSimulation(FolioMotion.bubbleSpring, _ctrl.value, 1.0, 0.0),
     );
   }
 
@@ -333,3 +346,28 @@ class _FolioPressScaleState extends State<FolioPressScale>
   }
 }
 
+/// Backward-compatible wrapper powered by [FolioBubbleTap] with subtle scale.
+class FolioPressScale extends StatelessWidget {
+  const FolioPressScale({
+    super.key,
+    required this.child,
+    this.pressedScale = 0.94,
+    this.enabled = true,
+    this.enableHaptic = false,
+  });
+
+  final Widget child;
+  final double pressedScale;
+  final bool enabled;
+  final bool enableHaptic;
+
+  @override
+  Widget build(BuildContext context) {
+    return FolioBubbleTap(
+      pressedScale: pressedScale,
+      enabled: enabled,
+      enableHaptic: enableHaptic,
+      child: child,
+    );
+  }
+}

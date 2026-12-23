@@ -47,9 +47,9 @@ class _FakePlatformService extends PlatformChannelService {
 }
 
 void main() {
-  group('ALL (N) footer dock tap regression', () {
+  group('v1.0.0 home card navigation (no footer dock)', () {
     testWidgets(
-      'tapping a Paid card in dock while on TOTAL DUE switches filter to ALL and activates that card',
+      'footer ALL (N) dock is absent; horizontal swipe and All Cards cascade switch cards cleanly',
       (tester) async {
         tester.view.physicalSize = const Size(390, 844);
         tester.view.devicePixelRatio = 1.0;
@@ -105,10 +105,29 @@ void main() {
         expect(container.read(cardsFilterProvider), CardsFilterMode.totalDue);
         expect(find.text('Unpaid Alpha'), findsOneWidget);
 
-        // Tap Paid Beta (card2Id) inside the ALL (2) footer dock.
-        final dockTileFinder = find.byKey(ValueKey('dock_card_$card2Id'));
-        expect(dockTileFinder, findsOneWidget);
-        await tester.tap(dockTileFinder);
+        // Footer ALL (N) dock is completely removed.
+        expect(find.byKey(ValueKey('dock_card_$card2Id')), findsNothing);
+        expect(find.text('ALL (2)'), findsNothing);
+
+        // Switch to All tab and horizontally swipe hero card to switch cards.
+        await tester.tap(find.text('All'));
+        await tester.pumpAndSettle();
+        final heroCenter = tester.getCenter(find.text('Unpaid Alpha').first);
+        await tester.flingFrom(heroCenter, const Offset(-180, 0), 600);
+        await tester.pumpAndSettle();
+        expect(container.read(selectedCardIdProvider), card2Id);
+        expect(find.text('Paid Beta'), findsOneWidget);
+
+        // Return to Due tab (selects card1Id again), open All Cards cascade,
+        // and tap Paid Beta to switch back to All and focus Paid Beta.
+        await tester.tap(find.text('Due (1)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('all_cards_stack_btn')));
+        await tester.pumpAndSettle();
+
+        final betaTop =
+            tester.getTopLeft(find.byKey(ValueKey('cascade_card_$card2Id')));
+        await tester.tapAt(betaTop + const Offset(80, 24));
         await tester.pumpAndSettle();
 
         expect(container.read(cardsFilterProvider), CardsFilterMode.allAccounts);

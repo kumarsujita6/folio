@@ -320,8 +320,19 @@ class _SmsDebuggerScreenState extends ConsumerState<SmsDebuggerScreen> {
           const SizedBox(height: FolioSpacing.sm),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.tonalIcon(
+            child: FilledButton.icon(
               onPressed: _items.isEmpty ? null : _copyRedactedLog,
+              style: FilledButton.styleFrom(
+                backgroundColor: context.folioSurface2,
+                foregroundColor: context.folioTextPrimary,
+                side: BorderSide(
+                  color: context.folioGlassBorder,
+                  width: FolioBorders.hairline,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(FolioRadius.pill),
+                ),
+              ),
               icon: const Icon(LucideIcons.copy, size: 16),
               label: const Text('Copy Redacted Debug Log'),
             ),

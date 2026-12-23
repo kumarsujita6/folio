@@ -270,7 +270,7 @@ class CardDetailScreen extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(FolioRadius.pill),
                     child: LinearProgressIndicator(
                       value: utilization,
-                      minHeight: 6,
+                      minHeight: 4,
                       backgroundColor: context.folioSurface2,
                       valueColor: AlwaysStoppedAnimation<Color>(utilColor),
                     ),
@@ -295,7 +295,7 @@ class CardDetailScreen extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: FolioPressScale(
+                child: FolioBubbleTap(
                   enabled: !card.isPaidThisCycle,
                   child: OutlinedButton.icon(
                     onPressed: card.isPaidThisCycle
@@ -317,7 +317,7 @@ class CardDetailScreen extends ConsumerWidget {
                         horizontal: FolioSpacing.xs,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
                       ),
                     ),
                   ),
@@ -325,7 +325,7 @@ class CardDetailScreen extends ConsumerWidget {
               ),
               const SizedBox(width: FolioSpacing.sm),
               Expanded(
-                child: FolioPressScale(
+                child: FolioBubbleTap(
                   child: FilledButton.icon(
                     onPressed: () {
                       HapticFeedback.mediumImpact();
@@ -338,16 +338,16 @@ class CardDetailScreen extends ConsumerWidget {
                     style: FilledButton.styleFrom(
                       backgroundColor: card.isPaidThisCycle
                           ? context.folioSurface2
-                          : FolioColors.emeraldLight,
+                          : context.folioPrimaryCta,
                       foregroundColor: card.isPaidThisCycle
                           ? context.folioTextPrimary
-                          : Colors.white,
+                          : context.folioOnPrimaryCta,
                       padding: const EdgeInsets.symmetric(
                         vertical: FolioSpacing.sm,
                         horizontal: FolioSpacing.xs,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
                       ),
                     ),
                     icon: Icon(
@@ -373,8 +373,8 @@ class CardDetailScreen extends ConsumerWidget {
           Row(
             children: [
               Expanded(
-                child: FolioPressScale(
-                  child: FilledButton.tonalIcon(
+                child: FolioBubbleTap(
+                  child: FilledButton.icon(
                     onPressed: () {
                       HapticFeedback.lightImpact();
                       LogSpendSheet.show(context, card: card);
@@ -385,12 +385,18 @@ class CardDetailScreen extends ConsumerWidget {
                       child: Text('Log Spend'),
                     ),
                     style: FilledButton.styleFrom(
+                      backgroundColor: context.folioSurface2,
+                      foregroundColor: context.folioTextPrimary,
+                      side: BorderSide(
+                        color: context.folioGlassBorder,
+                        width: FolioBorders.hairline,
+                      ),
                       padding: const EdgeInsets.symmetric(
                         vertical: FolioSpacing.sm,
                         horizontal: FolioSpacing.xs,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
                       ),
                     ),
                   ),
@@ -399,8 +405,8 @@ class CardDetailScreen extends ConsumerWidget {
               if (!card.isPaidThisCycle && remaining > 0) ...[
                 const SizedBox(width: FolioSpacing.xs),
                 Expanded(
-                  child: FolioPressScale(
-                    child: FilledButton.tonalIcon(
+                  child: FolioBubbleTap(
+                    child: FilledButton.icon(
                       onPressed: () {
                         HapticFeedback.lightImpact();
                         UpiPaySheet.show(
@@ -409,18 +415,28 @@ class CardDetailScreen extends ConsumerWidget {
                           remainingAmount: remaining,
                         );
                       },
-                      icon: const Icon(LucideIcons.zap, size: 16),
+                      icon: Icon(
+                        LucideIcons.zap,
+                        size: 16,
+                        color: context.folioChampagne,
+                      ),
                       label: const FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text('UPI Pay'),
                       ),
                       style: FilledButton.styleFrom(
+                        backgroundColor: context.folioSurface2,
+                        foregroundColor: context.folioTextPrimary,
+                        side: BorderSide(
+                          color: context.folioGlassBorder,
+                          width: FolioBorders.hairline,
+                        ),
                         padding: const EdgeInsets.symmetric(
                           vertical: FolioSpacing.sm,
                           horizontal: FolioSpacing.xs,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(FolioRadius.sm),
+                          borderRadius: BorderRadius.circular(FolioRadius.pill),
                         ),
                       ),
                     ),
@@ -429,7 +445,7 @@ class CardDetailScreen extends ConsumerWidget {
               ],
               const SizedBox(width: FolioSpacing.xs),
               Expanded(
-                child: FolioPressScale(
+                child: FolioBubbleTap(
                   child: OutlinedButton.icon(
                     onPressed: () {
                       HapticFeedback.lightImpact();
@@ -450,7 +466,7 @@ class CardDetailScreen extends ConsumerWidget {
                         horizontal: FolioSpacing.xs,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
                       ),
                     ),
                   ),
