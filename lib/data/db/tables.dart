@@ -170,18 +170,6 @@ class CardTransactions extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
-/// Optional encrypted chat history for the BYOK Gemini AI assistant (schema v3).
-@DataClassName('AiMessageEntry')
-class AiMessages extends Table {
-  @override
-  String get tableName => 'ai_messages';
-
-  IntColumn get id => integer().autoIncrement()();
-  TextColumn get role => text()(); // 'user' or 'model'
-  TextColumn get content => text()();
-  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
-}
-
 /// Incremental checkpoint for on-device SMS sync (schema v3).
 /// Stores ONLY `(lastSmsDateMs, lastSmsId)` -- NEVER raw SMS message bodies.
 @DataClassName('SmsSyncCheckpointEntry')

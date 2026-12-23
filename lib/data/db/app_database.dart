@@ -20,7 +20,6 @@ part 'app_database.g.dart';
     Statements,
     StatementTransactions,
     CardTransactions,
-    AiMessages,
     SmsSyncCheckpoints,
   ],
 )
@@ -57,7 +56,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -77,7 +76,6 @@ class AppDatabase extends _$AppDatabase {
               creditCards,
               creditCards.preferredUpiPackage,
             );
-            await m.createTable(aiMessages);
             await m.createTable(smsSyncCheckpoints);
           }
           if (from < 4) {
@@ -137,6 +135,11 @@ class AppDatabase extends _$AppDatabase {
                 category, 'pdf', is_flagged_fee, flag_reason, 0
               FROM statement_transactions;
             ''');
+          }
+          if (from < 5) {
+            // Remove retired BYOK AI chat history table while preserving all
+            // financial records, statements, transactions, and sync checkpoints.
+            await customStatement('DROP TABLE IF EXISTS ai_messages;');
           }
         },
         beforeOpen: (details) async {

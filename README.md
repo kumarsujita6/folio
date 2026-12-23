@@ -29,31 +29,34 @@ Managing multiple credit cards, live unbilled spends, loan EMIs, and bank balanc
 - **Offline NFC Tap-to-Add** &mdash; Optional contactless `IsoDep` read extracts only the last 4 digits, network, and an issuer skin suggestion while wiping raw APDU bytes in memory immediately (support varies by issuer).
 - **UPI Quick-Pay** &mdash; Uses Android `upi://pay` intents directly with installed UPI apps (no `QUERY_ALL_PACKAGES`), supports verified bill-pay VPAs and last-4 templates (Axis/ICICI), plus a Copy `₹` BBPS fallback and advisory confirmation on return.
 - **Optional On-Device SMS & Direct IMAP Sync** &mdash; Opt-in local parsers for Indian bank bill, spend, EMI, payment, and balance alerts with review-before-apply. IMAP connects directly over TLS port 993 to your mail server (e.g., `imap.gmail.com` with a 16-character Google App Password) with PDF attachments read in RAM only.
-- **Opt-In BYOK Gemini AI Assistant** &mdash; Disabled by default. Bring your own Google AI Studio API key to brainstorm cash-flow priority, payoff plans, or anonymized statement aggregates after previewing the exact scrubbed JSON.
-- **Native In-App Updater (Manual Only)** &mdash; Tap **Settings &rarr; Check for Updates** to check GitHub Releases for newer builds, stream the APK into private cache with progress & cancellation, verify its `.sha256` digest, and hand off directly to Android's package installer.
+- **Native In-App Updater (ABI-Aware, Manual Only)** &mdash; Tap **Settings &rarr; Check for Updates** to check GitHub Releases for newer builds. Folio automatically detects your phone's CPU architecture (`arm64-v8a` or `armeabi-v7a`), downloads only the matching APK into private cache with progress & cancellation, verifies its exact paired `.sha256` digest, and hands off directly to Android's package installer.
 
 ## Privacy & Security
 
 | Guarantee | Implementation |
 | --- | --- |
-| Local-First Vault | Encrypted Drift + SQLCipher AES-256 database with a random 256-bit key in Android Keystore. |
-| Strictly Gated Network | `INTERNET` permission is gated behind a single `NetworkPolicyGuard`: opt-in BYOK Gemini AI (`generativelanguage.googleapis.com` over HTTPS), opt-in IMAP Sync (user host, TLS port `993`), and manual GitHub Releases update checks (`api.github.com/repos/kumarsujita6/folio/releases/latest` + GitHub asset CDNs with SHA-256 verification). Zero telemetry, zero ads, zero background calls. |
+| Local-First Vault | Encrypted Drift + SQLCipher AES-256 database with a random 256-bit key in Android Keystore. Zero cloud AI, zero telemetry, zero ads, and zero background calls. |
+| Strictly Gated Network | `INTERNET` permission is gated behind a single `NetworkPolicyGuard`: user-triggered GitHub Releases update checks (`api.github.com/repos/kumarsujita6/folio/releases/latest` + GitHub asset CDNs with per-file SHA-256 verification) and optional opt-in IMAP Sync (user host, TLS port `993`). |
 | Last 4 Digits Only | Never asks for, stores, or logs full 16-digit card numbers, CVVs, PINs, or expiry dates (NFC wipes APDU bytes in RAM immediately). |
 | Zero Raw PDF / SMS Retention | Statement PDFs, IMAP attachments, and SMS alert bodies are processed in memory and discarded immediately. Diagnostic text inspection is RAM-only. |
 | Screen & Backup Protection | Biometric gate with 30-second auto-lock, `FLAG_SECURE` enabled by default, `android:allowBackup="false"`, and no `READ_MEDIA_IMAGES` or `QUERY_ALL_PACKAGES` permissions. |
-| Encrypted Offline Backups | Passphrase-encrypted AES-256-GCM JSON export/restore via Android Storage Access Framework. |
+| Encrypted Offline Backups | Passphrase-encrypted AES-256-GCM JSON export/restore via Android Storage Access Framework (backward-compatible with older backups). |
 
 ## Download
 
-Download the latest signed APK from **[GitHub Releases](https://github.com/kumarsujita6/folio/releases/latest)**.
+Download the latest signed split APK from **[GitHub Releases](https://github.com/kumarsujita6/folio/releases/latest)**:
+- **`arm64-v8a`** &mdash; Recommended for most modern 64-bit Android phones.
+- **`armeabi-v7a`** &mdash; For older 32-bit Android phones.
+
+Already using Folio? Tap **Settings &rarr; Check for Updates** and Folio will automatically select, verify, and install the right package for your device.
 
 ## Building from Source
 
 ```bash
 flutter pub get
-dart run build_runner build
+dart run build_runner build --delete-conflicting-outputs
 flutter test
-flutter build apk --release
+flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 ```
 
 ## License

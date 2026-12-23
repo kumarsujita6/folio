@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/network/ai_http_guard.dart';
 import '../../core/network/network_policy_guard.dart';
 import '../../core/services/backup_crypto_service.dart';
 import '../../core/services/biometric_lock_service.dart';
@@ -53,10 +52,6 @@ final upiQuickPayServiceProvider = Provider<UpiQuickPayService>(
 
 final networkPolicyGuardProvider = Provider<NetworkPolicyGuard>(
   (ref) => NetworkPolicyGuard(),
-);
-
-final aiHttpGuardProvider = Provider<AiHttpGuard>(
-  (ref) => AiHttpGuard(policyGuard: ref.watch(networkPolicyGuardProvider)),
 );
 
 final imapSyncServiceProvider = Provider<ImapSyncService>(
@@ -135,12 +130,6 @@ final cardTransactionsProvider =
   return ref.watch(folioRepositoryProvider).watchCardTransactions(cardId);
 });
 
-// --- AI Messages (Schema v3) ---
-
-final aiMessagesProvider = StreamProvider<List<AiMessageEntry>>((ref) {
-  return ref.watch(folioRepositoryProvider).watchAiMessages();
-});
-
 // --- Derived Cash-Flow Summary ---
 
 final cashFlowSummaryProvider = Provider<CashFlowSummary>((ref) {
@@ -176,10 +165,6 @@ class AppSettingsState {
     this.biometricEnabled = true,
     this.allowScreenshots = false,
     this.remindersEnabled = true,
-    this.aiEnabled = false,
-    this.hasGeminiApiKey = false,
-    this.geminiModel = SettingsService.defaultGeminiModel,
-    this.persistAiChat = false,
     this.smsSyncEnabled = false,
     this.imapEnabled = false,
     this.imapHost = SettingsService.defaultImapHost,
@@ -193,10 +178,6 @@ class AppSettingsState {
   final bool biometricEnabled;
   final bool allowScreenshots;
   final bool remindersEnabled;
-  final bool aiEnabled;
-  final bool hasGeminiApiKey;
-  final String geminiModel;
-  final bool persistAiChat;
   final bool smsSyncEnabled;
   final bool imapEnabled;
   final String imapHost;
@@ -210,10 +191,6 @@ class AppSettingsState {
     bool? biometricEnabled,
     bool? allowScreenshots,
     bool? remindersEnabled,
-    bool? aiEnabled,
-    bool? hasGeminiApiKey,
-    String? geminiModel,
-    bool? persistAiChat,
     bool? smsSyncEnabled,
     bool? imapEnabled,
     String? imapHost,
@@ -227,10 +204,6 @@ class AppSettingsState {
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,
       allowScreenshots: allowScreenshots ?? this.allowScreenshots,
       remindersEnabled: remindersEnabled ?? this.remindersEnabled,
-      aiEnabled: aiEnabled ?? this.aiEnabled,
-      hasGeminiApiKey: hasGeminiApiKey ?? this.hasGeminiApiKey,
-      geminiModel: geminiModel ?? this.geminiModel,
-      persistAiChat: persistAiChat ?? this.persistAiChat,
       smsSyncEnabled: smsSyncEnabled ?? this.smsSyncEnabled,
       imapEnabled: imapEnabled ?? this.imapEnabled,
       imapHost: imapHost ?? this.imapHost,
@@ -264,10 +237,6 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
     final biometricEnabled = await settings.readBiometricEnabled();
     final remindersEnabled = await settings.readRemindersEnabled();
     final allowScreenshots = await platform.getAllowScreenshots();
-    final aiEnabled = await settings.readAiEnabled();
-    final apiKey = await settings.readGeminiApiKey();
-    final geminiModel = await settings.readGeminiModel();
-    final persistAiChat = await settings.readPersistAiChat();
     final smsSyncEnabled = await settings.readSmsSyncEnabled();
     final imapEnabled = await settings.readImapEnabled();
     final imapHost = await settings.readImapHost();
@@ -279,10 +248,6 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
       biometricEnabled: biometricEnabled,
       allowScreenshots: allowScreenshots,
       remindersEnabled: remindersEnabled,
-      aiEnabled: aiEnabled,
-      hasGeminiApiKey: apiKey != null,
-      geminiModel: geminiModel,
-      persistAiChat: persistAiChat,
       smsSyncEnabled: smsSyncEnabled,
       imapEnabled: imapEnabled,
       imapHost: imapHost,
@@ -316,34 +281,6 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
     state = state.copyWith(remindersEnabled: enabled);
     await ref.read(settingsServiceProvider).writeRemindersEnabled(enabled);
     await ref.read(folioRepositoryProvider).syncReminders(enabled: enabled);
-  }
-
-  Future<void> setAiEnabled(bool enabled) async {
-    state = state.copyWith(aiEnabled: enabled);
-    await ref.read(settingsServiceProvider).writeAiEnabled(enabled);
-  }
-
-  Future<void> setGeminiApiKey(String key) async {
-    await ref.read(settingsServiceProvider).writeGeminiApiKey(key);
-    state = state.copyWith(hasGeminiApiKey: key.trim().isNotEmpty);
-  }
-
-  Future<void> deleteGeminiApiKey() async {
-    await ref.read(settingsServiceProvider).deleteGeminiApiKey();
-    state = state.copyWith(hasGeminiApiKey: false);
-  }
-
-  Future<void> setGeminiModel(String model) async {
-    final clean = model.trim().isEmpty
-        ? SettingsService.defaultGeminiModel
-        : model.trim();
-    state = state.copyWith(geminiModel: clean);
-    await ref.read(settingsServiceProvider).writeGeminiModel(clean);
-  }
-
-  Future<void> setPersistAiChat(bool persist) async {
-    state = state.copyWith(persistAiChat: persist);
-    await ref.read(settingsServiceProvider).writePersistAiChat(persist);
   }
 
   Future<void> setSmsSyncEnabled(bool enabled) async {

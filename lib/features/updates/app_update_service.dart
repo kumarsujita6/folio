@@ -24,39 +24,143 @@ class AppUpdateService {
 
   final NetworkPolicyGuard _guard;
 
+  static const List<String> _knownAbiTags = [
+    'arm64-v8a',
+    'armeabi-v7a',
+    'x86_64',
+    'x86',
+  ];
+
+  static bool _containsAbiTag(String lowerFileName, String lowerAbi) {
+    if (lowerAbi == 'x86') {
+      return RegExp(r'(^|[^a-z0-9])x86([^a-z0-9_]|$)').hasMatch(lowerFileName);
+    }
+    return lowerFileName.contains(lowerAbi);
+  }
+
+  static String? detectApkArchitecture(String fileName) {
+    final lower = fileName.toLowerCase();
+    for (final tag in _knownAbiTags) {
+      if (_containsAbiTag(lower, tag)) return tag;
+    }
+    if (lower.contains('universal')) return 'universal';
+    return null;
+  }
+
+  /// Selects the best matching APK asset for [supportedAbis] (ordered by
+  /// Android's preferred ABI priority, index 0 first).
+  ///
+  /// Falls back to an explicit `universal` APK or a generic legacy APK without
+  /// incompatible ABI tags. Returns `null` when only incompatible ABI APKs exist.
+  static ReleaseAsset? selectBestApkAsset(
+    List<ReleaseAsset> assets,
+    List<String> supportedAbis,
+  ) {
+    final apkAssets = assets
+        .where(
+          (a) =>
+              a.name.trim().toLowerCase().endsWith('.apk') &&
+              a.downloadUrl.trim().isNotEmpty,
+        )
+        .toList();
+    if (apkAssets.isEmpty) return null;
+
+    apkAssets.sort((a, b) {
+      final aFolio = a.name.startsWith('Folio-') ? 0 : 1;
+      final bFolio = b.name.startsWith('Folio-') ? 0 : 1;
+      return aFolio.compareTo(bFolio);
+    });
+
+    // 1. Walk device-supported ABIs in preferred priority order.
+    for (final rawAbi in supportedAbis) {
+      final abi = rawAbi.trim().toLowerCase();
+      if (abi.isEmpty) continue;
+      for (final asset in apkAssets) {
+        if (_containsAbiTag(asset.name.toLowerCase(), abi)) {
+          return asset;
+        }
+      }
+    }
+
+    // 2. Fallback to explicit universal build.
+    for (final asset in apkAssets) {
+      if (asset.name.toLowerCase().contains('universal')) {
+        return asset;
+      }
+    }
+
+    // 3. Fallback to legacy generic APK containing no ABI-specific tag.
+    for (final asset in apkAssets) {
+      final lower = asset.name.toLowerCase();
+      final hasAbiTag = _knownAbiTags.any((t) => _containsAbiTag(lower, t));
+      if (!hasAbiTag) {
+        return asset;
+      }
+    }
+
+    // 4. Only incompatible ABI APKs exist.
+    return null;
+  }
+
+  /// Locates the exact paired `<apkFileName>.sha256` asset (case-insensitive).
+  static ReleaseAsset? findPairedSha256Asset(
+    List<ReleaseAsset> assets,
+    String apkFileName,
+  ) {
+    final expected = '${apkFileName.trim().toLowerCase()}.sha256';
+    for (final asset in assets) {
+      if (asset.name.trim().toLowerCase() == expected &&
+          asset.downloadUrl.trim().isNotEmpty) {
+        return asset;
+      }
+    }
+    return null;
+  }
+
   /// Parses the JSON returned by GitHub's `/repos/kumarsujita6/folio/releases/latest`.
-  static AppUpdateInfo? parseLatestReleaseJson(Map<String, dynamic> json) {
+  ///
+  /// Throws [AppUpdateException] when APK assets exist but none is compatible
+  /// with [supportedAbis].
+  static AppUpdateInfo? parseLatestReleaseJson(
+    Map<String, dynamic> json, {
+    List<String> supportedAbis = const [],
+  }) {
     final tagName = (json['tag_name'] as String?)?.trim() ?? '';
     final version = SemVer.tryParse(tagName);
     if (tagName.isEmpty || version == null) return null;
 
     final assetsRaw = (json['assets'] as List?) ?? const [];
-    Map<String, dynamic>? apkAsset;
-    Map<String, dynamic>? shaAsset;
-
+    final assets = <ReleaseAsset>[];
     for (final item in assetsRaw) {
       if (item is! Map) continue;
       final m = Map<String, dynamic>.from(item);
       final name = ((m['name'] as String?) ?? '').trim();
-      final lower = name.toLowerCase();
-      if (lower.endsWith('.apk') && !lower.endsWith('.apk.sha256')) {
-        if (apkAsset == null || name.startsWith('Folio-')) {
-          apkAsset = m;
-        }
-      } else if (lower.endsWith('.sha256')) {
-        if (shaAsset == null || name.startsWith('Folio-')) {
-          shaAsset = m;
-        }
-      }
+      final url = ((m['browser_download_url'] as String?) ?? '').trim();
+      if (name.isEmpty || url.isEmpty) continue;
+      assets.add(
+        ReleaseAsset(
+          name: name,
+          downloadUrl: url,
+          sizeBytes: (m['size'] as num?)?.toInt() ?? 0,
+        ),
+      );
     }
 
-    if (apkAsset == null) return null;
-    final apkUrl = (apkAsset['browser_download_url'] as String?)?.trim() ?? '';
-    final apkName = (apkAsset['name'] as String?)?.trim() ?? 'Folio-$tagName.apk';
-    if (apkUrl.isEmpty) return null;
+    final hasAnyApk =
+        assets.any((a) => a.name.toLowerCase().endsWith('.apk'));
+    if (!hasAnyApk) return null;
 
-    final sizeBytes = (apkAsset['size'] as num?)?.toInt() ?? 0;
-    final shaUrl = (shaAsset?['browser_download_url'] as String?)?.trim();
+    final apkAsset = selectBestApkAsset(assets, supportedAbis);
+    if (apkAsset == null) {
+      final primaryAbi = supportedAbis
+          .map((e) => e.trim())
+          .firstWhere((e) => e.isNotEmpty, orElse: () => 'unknown');
+      throw AppUpdateException(
+        'No compatible APK found for your device architecture ($primaryAbi).',
+      );
+    }
+
+    final shaAsset = findPairedSha256Asset(assets, apkAsset.name);
     final body = ((json['body'] as String?) ?? '').trim();
 
     return AppUpdateInfo(
@@ -65,11 +169,11 @@ class AppUpdateService {
       releaseNotes: body.isEmpty
           ? 'Bug fixes, reliability improvements, and performance updates.'
           : body,
-      apkFileName: apkName,
-      apkDownloadUrl: apkUrl,
-      apkSizeBytes: sizeBytes,
-      sha256DownloadUrl:
-          (shaUrl != null && shaUrl.isNotEmpty) ? shaUrl : null,
+      apkFileName: apkAsset.name,
+      apkDownloadUrl: apkAsset.downloadUrl,
+      apkSizeBytes: apkAsset.sizeBytes,
+      architecture: detectApkArchitecture(apkAsset.name),
+      sha256DownloadUrl: shaAsset?.downloadUrl,
     );
   }
 
@@ -104,7 +208,7 @@ class AppUpdateService {
 
   Future<InstalledAppVersion> getInstalledVersion() async {
     if (!Platform.isAndroid) {
-      return const InstalledAppVersion(versionName: '0.5.0', versionCode: 10);
+      return const InstalledAppVersion(versionName: '0.5.1', versionCode: 11);
     }
     final res = await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
     final versionName = (res?['versionName'] as String?) ?? '0.0.0';
@@ -113,6 +217,20 @@ class AppUpdateService {
       versionName: versionName,
       versionCode: versionCode,
     );
+  }
+
+  /// Returns Android's `Build.SUPPORTED_ABIS` ordered by preferred priority.
+  Future<List<String>> getSupportedAbis() async {
+    if (!Platform.isAndroid) {
+      return const ['arm64-v8a'];
+    }
+    try {
+      final res = await _channel.invokeListMethod<String>('getSupportedAbis');
+      if (res == null || res.isEmpty) return const [];
+      return res.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    } catch (_) {
+      return const [];
+    }
   }
 
   Future<bool> canRequestPackageInstalls() async {
@@ -164,8 +282,12 @@ class AppUpdateService {
   /// Strictly user-triggered check against `api.github.com`.
   Future<CheckUpdateResult> checkForUpdates() async {
     final installed = await getInstalledVersion();
+    final supportedAbis = await getSupportedAbis();
     final json = await _guard.getGithubLatestReleaseJson();
-    final info = parseLatestReleaseJson(json);
+    final info = parseLatestReleaseJson(
+      json,
+      supportedAbis: supportedAbis,
+    );
     if (info == null) {
       throw const AppUpdateException(
         'No Android APK asset found on the latest GitHub release.',
@@ -184,7 +306,7 @@ class AppUpdateService {
   }
 
   /// Streams [info]'s APK into private `<cacheDir>/updates/` and verifies
-  /// its `.sha256` checksum when published on the release.
+  /// its paired `.sha256` checksum when published on the release.
   Future<DownloadedUpdateResult> downloadAndVerify({
     required AppUpdateInfo info,
     required UpdateCancelToken cancelToken,
@@ -192,8 +314,13 @@ class AppUpdateService {
   }) async {
     await cleanupStaleCache();
     final dirPath = await _getUpdatesCacheDir();
+    final sanitizedName =
+        info.apkFileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final safeTag = info.tagName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
-    final outFile = File('$dirPath${Platform.pathSeparator}Folio-$safeTag.apk');
+    final targetName = sanitizedName.toLowerCase().endsWith('.apk')
+        ? sanitizedName
+        : 'Folio-$safeTag.apk';
+    final outFile = File('$dirPath${Platform.pathSeparator}$targetName');
 
     IOSink? sink;
     try {

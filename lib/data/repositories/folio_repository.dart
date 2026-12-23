@@ -8,8 +8,8 @@ import '../db/app_database.dart';
 import '../db/sample_data.dart';
 
 /// Unified repository encapsulating all encrypted Drift operations,
-/// payment-history logging, parsed statement storage, optional AI chat history,
-/// SMS sync checkpoints, backup serialization, and reminder syncing.
+/// payment-history logging, parsed statement storage, SMS sync checkpoints,
+/// backup serialization, and reminder syncing.
 class FolioRepository {
   FolioRepository({
     required this._db,
@@ -433,31 +433,6 @@ class FolioRepository {
         .go();
   }
 
-  // --- AI Messages (Schema v3, optional encrypted persistence) ---
-
-  Stream<List<AiMessageEntry>> watchAiMessages() {
-    return (_db.select(_db.aiMessages)
-          ..orderBy([(t) => OrderingTerm(expression: t.id)]))
-        .watch();
-  }
-
-  Future<int> saveAiMessage({
-    required String role,
-    required String content,
-  }) {
-    return _db.into(_db.aiMessages).insert(
-          AiMessagesCompanion.insert(
-            role: role,
-            content: content,
-            createdAt: Value(DateTime.now()),
-          ),
-        );
-  }
-
-  Future<void> clearAiMessages() {
-    return _db.delete(_db.aiMessages).go();
-  }
-
   // --- SMS Sync Checkpoints (Schema v3 -- NEVER stores raw SMS bodies) ---
 
   Future<({int lastDateMs, int lastId})> getSmsCheckpoint() async {
@@ -823,7 +798,6 @@ class FolioRepository {
   Future<void> clearAllData() async {
     await _db.transaction(() async {
       await _db.delete(_db.smsSyncCheckpoints).go();
-      await _db.delete(_db.aiMessages).go();
       await _db.delete(_db.cardTransactions).go();
       await _db.delete(_db.statementTransactions).go();
       await _db.delete(_db.statements).go();
@@ -845,7 +819,7 @@ class FolioRepository {
     );
   }
 
-  // --- Encrypted Backup Serialization (v4, backward-compatible with v1..v3) ---
+  // --- Encrypted Backup Serialization (v5, backward-compatible with v1..v4) ---
 
   Future<Map<String, dynamic>> exportSnapshot() async {
     final cards = await _db.select(_db.creditCards).get();
@@ -859,7 +833,7 @@ class FolioRepository {
     return {
       'app': 'Folio',
       'exportedAt': DateTime.now().toIso8601String(),
-      'schemaVersion': 4,
+      'schemaVersion': 5,
       'bankAccounts': banks
           .map(
             (b) => {

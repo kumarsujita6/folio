@@ -452,6 +452,14 @@ Page 1 of 3
       expect(unified.single.source, 'pdf');
       expect(unified.single.statementId, 1);
       expect(unified.single.category, 'Insurance');
+
+      // Retired AI chat history table dropped on upgrade to v5
+      final aiTableRows = await db
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ai_messages';",
+          )
+          .get();
+      expect(aiTableRows, isEmpty);
     });
   });
 }

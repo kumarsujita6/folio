@@ -13,7 +13,7 @@ import '../../statements/parser/transaction_categorizer.dart';
 import '../parser/sms_models.dart';
 
 /// Review-First batch confirmation sheet for on-device parsed SMS & IMAP alerts.
-/// Raw message bodies are never stored and are never passed to the AI assistant.
+/// Raw message bodies are never stored and never leave your device.
 class SmsReviewSheet extends ConsumerStatefulWidget {
   const SmsReviewSheet({super.key, required this.updates});
 
@@ -217,7 +217,7 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Parsed strictly on-device. Raw SMS/email bodies are never stored or sent to AI.',
+              'Parsed strictly on-device. Raw SMS/email bodies are never stored or sent off-device.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),

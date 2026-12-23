@@ -59,8 +59,8 @@ jobs:
             echo "No release keystore secrets configured; falling back to debug signing config."
           fi
 
-      - name: Build release Android APK
-        run: flutter build apk --release
+      - name: Build split release Android APKs (ARM64 & ARM32)
+        run: flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 
       - name: Verify release manifest privacy guardrails
         run: |
@@ -86,14 +86,8 @@ jobs:
             exit 1
           fi
 
-      - name: Verify APK installability (aapt2, zipalign & apksigner)
+      - name: Verify split APKs installability (aapt2, zipalign & apksigner)
         run: |
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          if [ ! -f "$APK" ]; then
-            echo "::error::Release APK not found at $APK"
-            exit 1
-          fi
-
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT/build-tools" ]; then
             echo "::error::Android SDK build-tools not found!"
@@ -103,51 +97,90 @@ jobs:
           BUILD_TOOLS="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
           echo "Using Android build-tools: $BUILD_TOOLS"
 
-          BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$APK")"
-          echo "$BADGING" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:" || true
-          if ! echo "$BADGING" | grep -q "package: name='com.folio.finance'"; then
-            echo "::error::APK badging missing package: name='com.folio.finance'!"
-            exit 1
-          fi
+          for ENTRY in "arm64-v8a:armeabi-v7a" "armeabi-v7a:arm64-v8a"; do
+            EXPECTED_ABI="${ENTRY%%:*}"
+            FORBIDDEN_ABI="${ENTRY##*:}"
+            APK="build/app/outputs/flutter-apk/app-${EXPECTED_ABI}-release.apk"
 
-          "$BUILD_TOOLS/zipalign" -c -P 16 4 "$APK"
-          echo "zipalign 4-byte & 16KB page check passed."
-
-          VERIFY_OUT="$("$BUILD_TOOLS/apksigner" verify -Werr --verbose --print-certs "$APK")"
-          echo "$VERIFY_OUT"
-          if ! echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"; then
-            echo "::error::APK Signature Scheme v2 verification failed!"
-            exit 1
-          fi
-
-          if [ -n "${FOLIO_KEYSTORE_PATH:-}" ]; then
-            if echo "$VERIFY_OUT" | grep -q "CN=Android Debug"; then
-              echo "::error::Release keystore secrets were configured, but APK is signed with Android Debug key!"
+            echo "=== Verifying $APK ($EXPECTED_ABI) ==="
+            if [ ! -f "$APK" ]; then
+              echo "::error::Split release APK not found at $APK"
               exit 1
             fi
-          fi
-          echo "APK installability gate passed."
 
-      - name: Upload APK artifact
+            BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$APK")"
+            echo "$BADGING" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:|^native-code:" || true
+            if ! echo "$BADGING" | grep -q "package: name='com.folio.finance'"; then
+              echo "::error::$APK badging missing package: name='com.folio.finance'!"
+              exit 1
+            fi
+
+            NATIVE_CODE="$(echo "$BADGING" | grep -E "^native-code:" || true)"
+            if ! echo "$NATIVE_CODE" | grep -q "'${EXPECTED_ABI}'"; then
+              echo "::error::$APK badging missing expected native-code '${EXPECTED_ABI}' (got: $NATIVE_CODE)!"
+              exit 1
+            fi
+            if echo "$NATIVE_CODE" | grep -q "'${FORBIDDEN_ABI}'"; then
+              echo "::error::$APK unexpectedly bundles forbidden ABI '${FORBIDDEN_ABI}' (got: $NATIVE_CODE)!"
+              exit 1
+            fi
+
+            "$BUILD_TOOLS/zipalign" -c -P 16 4 "$APK"
+            echo "zipalign 4-byte & 16KB page check passed for $EXPECTED_ABI."
+
+            VERIFY_OUT="$("$BUILD_TOOLS/apksigner" verify -Werr --verbose --print-certs "$APK")"
+            echo "$VERIFY_OUT"
+            if ! echo "$VERIFY_OUT" | grep -q "Verified using v2 scheme (APK Signature Scheme v2): true"; then
+              echo "::error::$APK failed APK Signature Scheme v2 verification!"
+              exit 1
+            fi
+            if ! echo "$VERIFY_OUT" | grep -q "Verified using v3 scheme (APK Signature Scheme v3): true"; then
+              echo "::error::$APK failed APK Signature Scheme v3 verification!"
+              exit 1
+            fi
+
+            if [ -n "${FOLIO_KEYSTORE_PATH:-}" ]; then
+              if echo "$VERIFY_OUT" | grep -q "CN=Android Debug"; then
+                echo "::error::Release keystore secrets were configured, but $APK is signed with Android Debug key!"
+                exit 1
+              fi
+            fi
+            echo "APK installability gate passed for $EXPECTED_ABI."
+          done
+
+      - name: Upload split APK artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: folio-android-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: folio-android-release-apks
+          path: |
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           retention-days: 30
 
-      - name: Rename APK and generate SHA-256 checksum
+      - name: Rename split APKs and generate per-file SHA-256 checksums
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          APK_NAME="Folio-${{ github.ref_name }}.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "$APK_NAME"
-          sha256sum "$APK_NAME" > "${APK_NAME}.sha256"
-          cat "${APK_NAME}.sha256"
+          for ABI in arm64-v8a armeabi-v7a; do
+            SRC="build/app/outputs/flutter-apk/app-${ABI}-release.apk"
+            APK_NAME="Folio-${{ github.ref_name }}-${ABI}.apk"
+            cp "$SRC" "$APK_NAME"
+            sha256sum "$APK_NAME" > "${APK_NAME}.sha256"
+            cat "${APK_NAME}.sha256"
+          done
 
       - name: Publish GitHub Release on version tags
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            Folio-${{ github.ref_name }}.apk
-            Folio-${{ github.ref_name }}.apk.sha256
+            Folio-${{ github.ref_name }}-arm64-v8a.apk
+            Folio-${{ github.ref_name }}-arm64-v8a.apk.sha256
+            Folio-${{ github.ref_name }}-armeabi-v7a.apk
+            Folio-${{ github.ref_name }}-armeabi-v7a.apk.sha256
+          body: |
+            ### Which APK should I download?
+            - **`arm64-v8a`** &mdash; Recommended for most modern Android phones (64-bit).
+            - **`armeabi-v7a`** &mdash; For older 32-bit Android phones.
+
+            Folio's in-app updater automatically detects your phone's CPU architecture and downloads only the matching APK with SHA-256 verification.
           generate_release_notes: true

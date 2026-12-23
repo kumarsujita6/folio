@@ -9,7 +9,6 @@ import '../../../core/utils/cash_flow_utils.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
-import '../../ai/screens/ai_brainstorm_screen.dart';
 import '../../sms/widgets/sms_review_sheet.dart';
 import '../../statements/screens/statement_overview_screen.dart';
 import '../../statements/statement_import_coordinator.dart';
@@ -26,8 +25,8 @@ import '../widgets/upi_pay_sheet.dart';
 import 'card_detail_screen.dart';
 
 /// Month-End Command Center (Home / Cards tab) with 120Hz scroll-linked header
-/// compression, sliding spring segmented control, NFC/UPI Quick-Pay, SMS review
-/// banner, and AI Insights launcher.
+/// compression, sliding spring segmented control, NFC/UPI Quick-Pay, and SMS
+/// review banner.
 class CardsHomeScreen extends ConsumerStatefulWidget {
   const CardsHomeScreen({super.key});
 
@@ -312,7 +311,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  // Header + AI Insights + PDF Import + Add
+                                  // Header + PDF Import + Add
                                   Row(
                                     children: [
                                       Text(
@@ -328,23 +327,6 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                       IconButton.filledTonal(
                                         onPressed: () {
                                           HapticFeedback.lightImpact();
-                                          Navigator.of(context).push(
-                                            MaterialPageRoute<void>(
-                                              builder: (_) =>
-                                                  const AiBrainstormScreen(),
-                                            ),
-                                          );
-                                        },
-                                        icon: const Icon(
-                                          Icons.auto_awesome_outlined,
-                                          size: 20,
-                                        ),
-                                        tooltip: 'AI Insights',
-                                      ),
-                                      const SizedBox(width: 6),
-                                      IconButton.filledTonal(
-                                        onPressed: () {
-                                          HapticFeedback.lightImpact();
                                           StatementImportCoordinator
                                               .pickAndImport(
                                             context,
@@ -357,7 +339,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                         ),
                                         tooltip: 'Import Statement PDF',
                                       ),
-                                      const SizedBox(width: 6),
+                                      const SizedBox(width: 8),
                                       IconButton.filledTonal(
                                         onPressed: () {
                                           HapticFeedback.lightImpact();

@@ -22,14 +22,6 @@ class _FakeSettingsService extends SettingsService {
   @override
   Future<bool> readRemindersEnabled() async => false;
   @override
-  Future<bool> readAiEnabled() async => false;
-  @override
-  Future<String?> readGeminiApiKey() async => null;
-  @override
-  Future<String> readGeminiModel() async => SettingsService.defaultGeminiModel;
-  @override
-  Future<bool> readPersistAiChat() async => false;
-  @override
   Future<bool> readSmsSyncEnabled() async => false;
   @override
   Future<bool> readImapEnabled() async => false;
@@ -145,34 +137,168 @@ void main() {
     });
   });
 
-  group('AppUpdateService JSON parser & SHA-256 verification', () {
-    test('selects Folio-*.apk and matching .sha256 assets cleanly', () {
-      final info = AppUpdateService.parseLatestReleaseJson({
-        'tag_name': 'v0.5.0',
-        'body': 'Improved statement parsing and speed.',
-        'assets': [
-          {
-            'name': 'Folio-v0.5.0.apk',
-            'size': 83183577,
-            'browser_download_url':
-                'https://github.com/kumarsujita6/folio/releases/download/v0.5.0/Folio-v0.5.0.apk',
-          },
-          {
-            'name': 'Folio-v0.5.0.apk.sha256',
-            'size': 84,
-            'browser_download_url':
-                'https://github.com/kumarsujita6/folio/releases/download/v0.5.0/Folio-v0.5.0.apk.sha256',
-          },
-        ],
-      });
+  group('AppUpdateService ABI-aware selection & SHA-256 verification', () {
+    const splitAssets = [
+      ReleaseAsset(
+        name: 'Folio-v0.5.1-arm64-v8a.apk',
+        downloadUrl:
+            'https://github.com/kumarsujita6/folio/releases/download/v0.5.1/Folio-v0.5.1-arm64-v8a.apk',
+        sizeBytes: 38168166,
+      ),
+      ReleaseAsset(
+        name: 'Folio-v0.5.1-arm64-v8a.apk.sha256',
+        downloadUrl:
+            'https://github.com/kumarsujita6/folio/releases/download/v0.5.1/Folio-v0.5.1-arm64-v8a.apk.sha256',
+        sizeBytes: 94,
+      ),
+      ReleaseAsset(
+        name: 'Folio-v0.5.1-armeabi-v7a.apk',
+        downloadUrl:
+            'https://github.com/kumarsujita6/folio/releases/download/v0.5.1/Folio-v0.5.1-armeabi-v7a.apk',
+        sizeBytes: 34393292,
+      ),
+      ReleaseAsset(
+        name: 'Folio-v0.5.1-armeabi-v7a.apk.sha256',
+        downloadUrl:
+            'https://github.com/kumarsujita6/folio/releases/download/v0.5.1/Folio-v0.5.1-armeabi-v7a.apk.sha256',
+        sizeBytes: 96,
+      ),
+    ];
+
+    Map<String, dynamic> toReleaseJson(String tag, List<ReleaseAsset> assets) =>
+        {
+          'tag_name': tag,
+          'body': 'Split per-ABI release.',
+          'assets': assets
+              .map(
+                (a) => {
+                  'name': a.name,
+                  'size': a.sizeBytes,
+                  'browser_download_url': a.downloadUrl,
+                },
+              )
+              .toList(),
+        };
+
+    test('64-bit device picks arm64-v8a APK and exact paired checksum', () {
+      final info = AppUpdateService.parseLatestReleaseJson(
+        toReleaseJson('v0.5.1', splitAssets),
+        supportedAbis: const ['arm64-v8a', 'armeabi-v7a'],
+      );
+
+      expect(info, isNotNull);
+      expect(info!.tagName, 'v0.5.1');
+      expect(info.version, const SemVer(0, 5, 1));
+      expect(info.apkFileName, 'Folio-v0.5.1-arm64-v8a.apk');
+      expect(info.architecture, 'arm64-v8a');
+      expect(info.apkSizeBytes, 38168166);
+      expect(info.hasChecksum, isTrue);
+      expect(
+        info.sha256DownloadUrl,
+        endsWith('Folio-v0.5.1-arm64-v8a.apk.sha256'),
+      );
+    });
+
+    test('32-bit-only device picks armeabi-v7a APK and exact paired checksum', () {
+      final info = AppUpdateService.parseLatestReleaseJson(
+        toReleaseJson('v0.5.1', splitAssets),
+        supportedAbis: const ['armeabi-v7a', 'armeabi'],
+      );
+
+      expect(info, isNotNull);
+      expect(info!.apkFileName, 'Folio-v0.5.1-armeabi-v7a.apk');
+      expect(info.architecture, 'armeabi-v7a');
+      expect(info.apkSizeBytes, 34393292);
+      expect(info.hasChecksum, isTrue);
+      expect(
+        info.sha256DownloadUrl,
+        endsWith('Folio-v0.5.1-armeabi-v7a.apk.sha256'),
+      );
+    });
+
+    test('32-bit-only device rejects arm64-only release cleanly', () {
+      final arm64Only = [splitAssets[0], splitAssets[1]];
+      expect(
+        AppUpdateService.selectBestApkAsset(
+          arm64Only,
+          const ['armeabi-v7a', 'armeabi'],
+        ),
+        isNull,
+      );
+      expect(
+        () => AppUpdateService.parseLatestReleaseJson(
+          toReleaseJson('v0.5.1', arm64Only),
+          supportedAbis: const ['armeabi-v7a', 'armeabi'],
+        ),
+        throwsA(
+          isA<AppUpdateException>().having(
+            (e) => e.message,
+            'message',
+            'No compatible APK found for your device architecture (armeabi-v7a).',
+          ),
+        ),
+      );
+    });
+
+    test('falls back cleanly to legacy universal single-APK release', () {
+      final info = AppUpdateService.parseLatestReleaseJson(
+        {
+          'tag_name': 'v0.5.0',
+          'body': 'Legacy single APK release.',
+          'assets': [
+            {
+              'name': 'Folio-v0.5.0.apk',
+              'size': 83183577,
+              'browser_download_url':
+                  'https://github.com/kumarsujita6/folio/releases/download/v0.5.0/Folio-v0.5.0.apk',
+            },
+            {
+              'name': 'Folio-v0.5.0.apk.sha256',
+              'size': 84,
+              'browser_download_url':
+                  'https://github.com/kumarsujita6/folio/releases/download/v0.5.0/Folio-v0.5.0.apk.sha256',
+            },
+          ],
+        },
+        supportedAbis: const ['arm64-v8a', 'armeabi-v7a'],
+      );
 
       expect(info, isNotNull);
       expect(info!.tagName, 'v0.5.0');
       expect(info.version, const SemVer(0, 5, 0));
       expect(info.apkFileName, 'Folio-v0.5.0.apk');
+      expect(info.architecture, isNull);
       expect(info.apkSizeBytes, 83183577);
       expect(info.hasChecksum, isTrue);
       expect(info.sha256DownloadUrl, endsWith('Folio-v0.5.0.apk.sha256'));
+    });
+
+    test('checksum lookup never grabs a mismatched ABI .sha256 asset', () {
+      final mismatched = [
+        splitAssets[2], // armeabi-v7a.apk
+        splitAssets[1], // arm64-v8a.apk.sha256 (wrong file!)
+      ];
+      final info = AppUpdateService.parseLatestReleaseJson(
+        toReleaseJson('v0.5.1', mismatched),
+        supportedAbis: const ['armeabi-v7a'],
+      );
+      expect(info, isNotNull);
+      expect(info!.apkFileName, 'Folio-v0.5.1-armeabi-v7a.apk');
+      expect(info.hasChecksum, isFalse);
+      expect(info.sha256DownloadUrl, isNull);
+    });
+
+    test('x86 device does not falsely match x86_64 APK', () {
+      const x64Asset = ReleaseAsset(
+        name: 'Folio-v0.5.1-x86_64.apk',
+        downloadUrl:
+            'https://github.com/kumarsujita6/folio/releases/download/v0.5.1/Folio-v0.5.1-x86_64.apk',
+        sizeBytes: 35000000,
+      );
+      expect(
+        AppUpdateService.selectBestApkAsset(const [x64Asset], const ['x86']),
+        isNull,
+      );
     });
 
     test('computes and verifies SHA-256 checksums accurately', () async {
@@ -189,14 +315,14 @@ void main() {
       expect(
         await AppUpdateService.verifyFileSha256(
           sampleFile,
-          '${expectedHex.toUpperCase()}  Folio-v0.5.0.apk',
+          '${expectedHex.toUpperCase()}  Folio-v0.5.1-arm64-v8a.apk',
         ),
         isTrue,
       );
       expect(
         await AppUpdateService.verifyFileSha256(
           sampleFile,
-          '0000000000000000000000000000000000000000000000000000000000000000  Folio-v0.5.0.apk',
+          '0000000000000000000000000000000000000000000000000000000000000000  Folio-v0.5.1-arm64-v8a.apk',
         ),
         isFalse,
       );

@@ -2,7 +2,8 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Defense in depth: guarantee release APKs never inherit gallery media
          or broad package-visibility permissions from any transitive dependency.
-         INTERNET is kept intentionally ONLY for opt-in BYOK Gemini AI requests. -->
+         INTERNET is kept intentionally ONLY for user-triggered GitHub Releases
+         update checks and opt-in IMAP TLS sync. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />
 </manifest>

@@ -18,14 +18,6 @@ class _FakeSettingsService extends SettingsService {
   @override
   Future<bool> readRemindersEnabled() async => false;
   @override
-  Future<bool> readAiEnabled() async => false;
-  @override
-  Future<String?> readGeminiApiKey() async => null;
-  @override
-  Future<String> readGeminiModel() async => SettingsService.defaultGeminiModel;
-  @override
-  Future<bool> readPersistAiChat() async => false;
-  @override
   Future<bool> readSmsSyncEnabled() async => false;
   @override
   Future<bool> readImapEnabled() async => false;

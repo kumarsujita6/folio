@@ -25,7 +25,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busy = false;
   bool _checkingUpdates = false;
-  String _currentVersionLabel = 'v0.5.0';
+  String _currentVersionLabel = 'v0.5.1';
+  String? _deviceAbi;
   String? _upToDateMessage;
   String? _updateError;
 
@@ -39,8 +40,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final service = ref.read(appUpdateServiceProvider);
     await service.cleanupStaleCache();
     final version = await service.getInstalledVersion();
+    final abis = await service.getSupportedAbis();
     if (mounted) {
-      setState(() => _currentVersionLabel = version.displayTag);
+      setState(() {
+        _currentVersionLabel = version.displayTag;
+        _deviceAbi = abis.isNotEmpty ? abis.first : null;
+      });
     }
   }
 
@@ -99,7 +104,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'No ads \u00B7 No analytics \u00B7 No background traffic \u00B7 AES-256 SQLCipher + Android Keystore \u00B7 Last 4 digits only. Network access is strictly gated behind opt-in BYOK Gemini AI (generativelanguage.googleapis.com), opt-in IMAP TLS Sync (port 993), and manual GitHub Releases update checks.',
+                    'No ads \u00B7 No analytics \u00B7 No cloud AI \u00B7 No background traffic \u00B7 AES-256 SQLCipher + Android Keystore \u00B7 Last 4 digits only. Network access is strictly gated behind manual GitHub Releases update checks and opt-in IMAP TLS Sync (port 993).',
                     style: TextStyle(
                       color: FolioColors.emerald,
                       fontSize: 12,
@@ -169,83 +174,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ref
                         .read(appSettingsProvider.notifier)
                         .setAllowScreenshots(v);
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-
-            const _SectionHeader('AI ASSISTANT (BYOK GEMINI)'),
-            _SettingsCard(
-              children: [
-                SwitchListTile.adaptive(
-                  secondary: const Icon(Icons.auto_awesome_outlined),
-                  title: const Text('Enable AI Assistant (Opt-In)'),
-                  subtitle: const Text(
-                    'OFF by default. Sends only anonymized JSON to Google Gemini.',
-                  ),
-                  value: settings.aiEnabled,
-                  onChanged: (v) {
-                    HapticFeedback.lightImpact();
-                    ref.read(appSettingsProvider.notifier).setAiEnabled(v);
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.key_rounded),
-                  title: Text(
-                    settings.hasGeminiApiKey
-                        ? 'Gemini API Key (Saved in Keystore)'
-                        : 'Add Gemini API Key',
-                  ),
-                  subtitle: Text(
-                    settings.hasGeminiApiKey
-                        ? '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022 (Google AI Studio BYOK)'
-                        : 'Get a free key at aistudio.google.com',
-                  ),
-                  trailing: settings.hasGeminiApiKey
-                      ? IconButton(
-                          tooltip: 'Delete Key',
-                          icon: const Icon(
-                            Icons.delete_outline_rounded,
-                            color: FolioColors.crimson,
-                          ),
-                          onPressed: () async {
-                            HapticFeedback.heavyImpact();
-                            await ref
-                                .read(appSettingsProvider.notifier)
-                                .deleteGeminiApiKey();
-                            if (context.mounted) {
-                              _showSnack('Gemini API key deleted from Keystore.');
-                            }
-                          },
-                        )
-                      : const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _editGeminiApiKey(context),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.tune_rounded),
-                  title: const Text('Gemini Model'),
-                  subtitle: Text(settings.geminiModel),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _editGeminiModel(context, settings.geminiModel),
-                ),
-                const Divider(height: 1),
-                SwitchListTile.adaptive(
-                  secondary: const Icon(Icons.forum_outlined),
-                  title: const Text('Persist AI Chat in Vault'),
-                  subtitle: Text(
-                    settings.persistAiChat
-                        ? 'Stored inside encrypted SQLCipher database'
-                        : 'Ephemeral \u2014 cleared when you leave',
-                  ),
-                  value: settings.persistAiChat,
-                  onChanged: (v) {
-                    HapticFeedback.lightImpact();
-                    ref
-                        .read(appSettingsProvider.notifier)
-                        .setPersistAiChat(v);
                   },
                 ),
               ],
@@ -437,7 +365,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   leading: const Icon(Icons.system_update_outlined),
                   title: const Text('Check for Updates'),
                   subtitle: Text(
-                    'Current version: Folio $_currentVersionLabel \u00B7 GitHub Releases',
+                    _deviceAbi != null
+                        ? 'Current version: Folio $_currentVersionLabel \u00B7 $_deviceAbi \u00B7 GitHub Releases'
+                        : 'Current version: Folio $_currentVersionLabel \u00B7 GitHub Releases',
                   ),
                   trailing: _checkingUpdates
                       ? const SizedBox(
@@ -530,87 +460,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Future<void> _editGeminiApiKey(BuildContext context) async {
-    final ctrl = TextEditingController();
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Gemini API Key (BYOK)'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Stored exclusively inside Android Keystore. Generate a key at aistudio.google.com.',
-              style: Theme.of(ctx).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              obscureText: true,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'API Key',
-                hintText: 'AIza\u2026',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save to Keystore'),
-          ),
-        ],
-      ),
-    );
-    if (saved == true && ctrl.text.trim().isNotEmpty) {
-      await ref
-          .read(appSettingsProvider.notifier)
-          .setGeminiApiKey(ctrl.text.trim());
-      HapticFeedback.mediumImpact();
-      if (mounted) _showSnack('Gemini API key saved inside Android Keystore.');
-    }
-    ctrl.dispose();
-  }
-
-  Future<void> _editGeminiModel(BuildContext context, String current) async {
-    final ctrl = TextEditingController(text: current);
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Gemini Model Name'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Model ID',
-            hintText: SettingsService.defaultGeminiModel,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    if (saved == true) {
-      await ref.read(appSettingsProvider.notifier).setGeminiModel(ctrl.text);
-      HapticFeedback.selectionClick();
-    }
-    ctrl.dispose();
-  }
-
   Future<void> _toggleSmsSync(BuildContext context, bool enable) async {
     if (!enable) {
       HapticFeedback.lightImpact();
@@ -626,7 +475,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           'Folio reads bank bill, EMI, payment, and balance alerts strictly on this phone.\n\n'
           '\u2022 Raw SMS text never leaves your device.\n'
           '\u2022 Raw SMS bodies are never stored in the database.\n'
-          '\u2022 Raw SMS is never sent to the AI Assistant.\n'
           '\u2022 Every update requires your review before applying.',
         ),
         actions: [

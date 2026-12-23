@@ -224,9 +224,13 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
                     ),
                   ),
                 ),
-                if (update.apkSizeBytes > 0)
+                if (update.architecture != null || update.apkSizeBytes > 0)
                   Text(
-                    '${_formatMb(update.apkSizeBytes)} MB APK',
+                    [
+                      if (update.architecture != null) update.architecture!,
+                      if (update.apkSizeBytes > 0)
+                        '${_formatMb(update.apkSizeBytes)} MB',
+                    ].join(' \u00B7 '),
                     style: TextStyle(
                       color: context.folioTextSecondary,
                       fontSize: 12,

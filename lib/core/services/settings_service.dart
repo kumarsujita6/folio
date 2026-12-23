@@ -1,9 +1,8 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Persists Folio's local preferences, BYOK Gemini API key, and optional IMAP
-/// credentials inside Android Keystore-backed encrypted storage
-/// (`flutter_secure_storage`).
+/// Persists Folio's local preferences and optional IMAP credentials inside
+/// Android Keystore-backed encrypted storage (`flutter_secure_storage`).
 class SettingsService {
   SettingsService({FlutterSecureStorage? storage})
       : _storage = storage ??
@@ -18,11 +17,17 @@ class SettingsService {
   static const _kThemeMode = 'folio_theme_mode';
   static const _kBiometricEnabled = 'folio_biometric_enabled';
   static const _kRemindersEnabled = 'folio_reminders_enabled';
-  static const _kAiEnabled = 'folio_ai_enabled';
-  static const _kGeminiApiKey = 'folio_byok_gemini_api_key';
-  static const _kGeminiModel = 'folio_byok_gemini_model';
-  static const _kPersistAiChat = 'folio_persist_ai_chat';
   static const _kSmsSyncEnabled = 'folio_sms_sync_enabled';
+  static const _kLegacyAiCleaned = 'folio_legacy_ai_cleaned_v1';
+
+  /// Obsolete preference and credential keys from pre-v0.5.1 builds, deleted
+  /// once on startup so no leftover credentials remain in Android Keystore.
+  static const List<String> legacyAiKeys = [
+    'folio_ai_enabled',
+    'folio_byok_gemini_api_key',
+    'folio_byok_gemini_model',
+    'folio_persist_ai_chat',
+  ];
 
   // Phase 4: Optional IMAP Email Sync (OFF by default)
   static const _kImapEnabled = 'folio_imap_enabled';
@@ -32,10 +37,23 @@ class SettingsService {
   static const _kImapLastUid = 'folio_imap_last_uid';
   static const _kImapLastSyncAt = 'folio_imap_last_sync_at';
 
-  static const String defaultGeminiModel = 'gemini-2.5-flash';
   static const String defaultImapHost = 'imap.gmail.com';
 
   final FlutterSecureStorage _storage;
+
+  /// One-time best-effort cleanup removing obsolete BYOK AI keys from Keystore.
+  Future<void> cleanupLegacyAiSecrets() async {
+    try {
+      final done = await _storage.read(key: _kLegacyAiCleaned);
+      if (done == 'true') return;
+      for (final key in legacyAiKeys) {
+        await _storage.delete(key: key);
+      }
+      await _storage.write(key: _kLegacyAiCleaned, value: 'true');
+    } catch (_) {
+      // Never block vault launch if Keystore cleanup fails.
+    }
+  }
 
   Future<ThemeMode> readThemeMode() async {
     final value = await _storage.read(key: _kThemeMode);
@@ -68,59 +86,6 @@ class SettingsService {
 
   Future<void> writeRemindersEnabled(bool enabled) async {
     await _storage.write(key: _kRemindersEnabled, value: enabled.toString());
-  }
-
-  // --- Phase 3: BYOK Gemini AI (OFF by default) ---
-
-  Future<bool> readAiEnabled() async {
-    final value = await _storage.read(key: _kAiEnabled);
-    return value == 'true';
-  }
-
-  Future<void> writeAiEnabled(bool enabled) async {
-    await _storage.write(key: _kAiEnabled, value: enabled.toString());
-  }
-
-  Future<String?> readGeminiApiKey() async {
-    final value = await _storage.read(key: _kGeminiApiKey);
-    if (value == null || value.trim().isEmpty) return null;
-    return value.trim();
-  }
-
-  Future<void> writeGeminiApiKey(String key) async {
-    final trimmed = key.trim();
-    if (trimmed.isEmpty) {
-      await _storage.delete(key: _kGeminiApiKey);
-    } else {
-      await _storage.write(key: _kGeminiApiKey, value: trimmed);
-    }
-  }
-
-  Future<void> deleteGeminiApiKey() async {
-    await _storage.delete(key: _kGeminiApiKey);
-  }
-
-  Future<String> readGeminiModel() async {
-    final value = await _storage.read(key: _kGeminiModel);
-    if (value == null || value.trim().isEmpty) return defaultGeminiModel;
-    return value.trim();
-  }
-
-  Future<void> writeGeminiModel(String model) async {
-    final trimmed = model.trim();
-    await _storage.write(
-      key: _kGeminiModel,
-      value: trimmed.isEmpty ? defaultGeminiModel : trimmed,
-    );
-  }
-
-  Future<bool> readPersistAiChat() async {
-    final value = await _storage.read(key: _kPersistAiChat);
-    return value == 'true';
-  }
-
-  Future<void> writePersistAiChat(bool persist) async {
-    await _storage.write(key: _kPersistAiChat, value: persist.toString());
   }
 
   // --- Phase 3: Optional On-Device SMS Sync (OFF by default) ---

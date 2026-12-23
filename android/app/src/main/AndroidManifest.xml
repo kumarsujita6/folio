@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Explicit permissions:
-         - INTERNET: strictly gated by NetworkPolicyGuard for opt-in BYOK Gemini AI,
-           opt-in IMAP TLS sync, and user-triggered GitHub Releases update checks.
+         - INTERNET: strictly gated by NetworkPolicyGuard for user-triggered
+           GitHub Releases update checks and opt-in IMAP TLS sync.
          - NFC: optional offline Tap-to-Add card reader (hardware not required).
          - READ_SMS: never requested on launch; only on explicit opt-in toggle.
          - REQUEST_INSTALL_PACKAGES: used strictly for user-triggered in-app updates.

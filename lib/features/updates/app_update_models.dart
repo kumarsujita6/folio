@@ -56,6 +56,18 @@ class SemVer implements Comparable<SemVer> {
   String toString() => '$major.$minor.$patch';
 }
 
+class ReleaseAsset {
+  const ReleaseAsset({
+    required this.name,
+    required this.downloadUrl,
+    required this.sizeBytes,
+  });
+
+  final String name;
+  final String downloadUrl;
+  final int sizeBytes;
+}
+
 class AppUpdateInfo {
   const AppUpdateInfo({
     required this.tagName,
@@ -64,6 +76,7 @@ class AppUpdateInfo {
     required this.apkFileName,
     required this.apkDownloadUrl,
     required this.apkSizeBytes,
+    this.architecture,
     this.sha256DownloadUrl,
   });
 
@@ -73,6 +86,7 @@ class AppUpdateInfo {
   final String apkFileName;
   final String apkDownloadUrl;
   final int apkSizeBytes;
+  final String? architecture;
   final String? sha256DownloadUrl;
 
   bool get hasChecksum => sha256DownloadUrl != null && sha256DownloadUrl!.isNotEmpty;

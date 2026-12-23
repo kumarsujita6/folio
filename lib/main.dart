@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'core/services/notification_service.dart';
+import 'core/services/settings_service.dart';
 import 'data/db/app_database.dart';
 import 'data/providers/folio_providers.dart';
 
@@ -19,6 +20,9 @@ Future<void> main() async {
   // Initialize local notifications offline.
   final notifications = NotificationService();
   await notifications.initialize();
+
+  // One-time cleanup of obsolete BYOK Gemini credentials/preferences on upgrade.
+  await SettingsService().cleanupLegacyAiSecrets();
 
   // Open AES-256 SQLCipher encrypted local database using Keystore-managed key.
   final database = await AppDatabase.openEncrypted();

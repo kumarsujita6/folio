@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart' hide Column, isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,7 +7,6 @@ import 'package:folio/core/services/platform_channel_service.dart';
 import 'package:folio/core/services/settings_service.dart';
 import 'package:folio/data/db/app_database.dart';
 import 'package:folio/data/providers/folio_providers.dart';
-import 'package:folio/features/ai/privacy/financial_anonymizer.dart';
 import 'package:folio/features/cards/nfc/emv_apdu_parser.dart';
 import 'package:folio/features/cards/screens/cards_home_screen.dart';
 import 'package:folio/features/cards/skins/card_network.dart';
@@ -28,14 +25,6 @@ class _FakeSettingsService extends SettingsService {
   Future<bool> readBiometricEnabled() async => false;
   @override
   Future<bool> readRemindersEnabled() async => false;
-  @override
-  Future<bool> readAiEnabled() async => false;
-  @override
-  Future<String?> readGeminiApiKey() async => null;
-  @override
-  Future<String> readGeminiModel() async => SettingsService.defaultGeminiModel;
-  @override
-  Future<bool> readPersistAiChat() async => false;
   @override
   Future<bool> readSmsSyncEnabled() async => false;
 }
@@ -242,112 +231,6 @@ void main() {
     });
   });
 
-  group('FinancialAnonymizer', () {
-    test('strips PII, last-4 digits, VPAs, PDF passwords & account names', () {
-      final now = DateTime(2026, 12, 21);
-      final snapshot = FinancialAnonymizer.buildAnonymizedSnapshot(
-        cards: [
-          CreditCardEntry(
-            id: 1,
-            bankName: 'HDFC SECRET BANK',
-            cardName: 'My Personal Infinia',
-            network: 'Diners Club',
-            last4: '4682',
-            creditLimit: 500000,
-            statementDay: 15,
-            dueDay: 4,
-            totalDue: 48250,
-            minDue: 2410,
-            paidAmount: 0,
-            isPaidThisCycle: false,
-            skinId: 'brushed_obsidian',
-            sortOrder: 0,
-            pdfPassword: 'SUPER_SECRET_PASSWORD',
-            billPayVpa: 'secret.vpa@axisbank',
-            preferredUpiPackage: 'com.google.android.apps.nbu.paisa.user',
-            createdAt: now,
-          ),
-        ],
-        loans: [
-          LoanEntry(
-            id: 1,
-            lenderName: 'Private Mortgage Lender',
-            loanName: '123 Main Street Flat',
-            loanType: 'Home',
-            emiAmount: 42500,
-            emiDay: 5,
-            totalEmis: 240,
-            paidEmis: 40,
-            linkedBankAccountId: 1,
-            isPaidThisMonth: false,
-            skinId: 'midnight_cyber',
-            createdAt: now,
-          ),
-        ],
-        banks: [
-          BankAccountEntry(
-            id: 1,
-            bankName: 'State Bank Secret',
-            accountNickname: 'Rahul Salary Acct',
-            accountType: 'Salary',
-            last4: '9034',
-            currentBalance: 140000,
-            skinId: 'oceanic_slate',
-            updatedAt: now,
-          ),
-        ],
-        statements: [
-          StatementEntry(
-            id: 1,
-            cardId: 1,
-            billingMonth: '2026-12',
-            statementDate: now,
-            dueDate: now.add(const Duration(days: 15)),
-            totalDue: 48250,
-            minDue: 2410,
-            totalSpend: 48250,
-            totalCredits: 0,
-            totalFees: 520,
-            parsedAt: now,
-          ),
-        ],
-        transactions: [
-          StatementTransactionEntry(
-            id: 1,
-            statementId: 1,
-            cardId: 1,
-            txDate: now,
-            merchant: 'SWIGGY 42 MG ROAD',
-            amount: 850,
-            isCredit: false,
-            category: 'Food & Dining',
-            isFlaggedFee: false,
-            flagReason: '',
-          ),
-        ],
-      );
-
-      final encoded = jsonEncode(snapshot);
-      expect(encoded.contains('4682'), isFalse);
-      expect(encoded.contains('9034'), isFalse);
-      expect(encoded.contains('SUPER_SECRET_PASSWORD'), isFalse);
-      expect(encoded.contains('secret.vpa@axisbank'), isFalse);
-      expect(encoded.contains('Rahul'), isFalse);
-      expect(encoded.contains('123 Main Street'), isFalse);
-      expect(encoded.contains('SWIGGY'), isFalse);
-      expect(encoded.contains('Card A'), isTrue);
-      expect(encoded.contains('Loan 1'), isTrue);
-      expect(encoded.contains('Food & Dining'), isTrue);
-
-      final scrubbed = FinancialAnonymizer.scrubText(
-        'Check my VPA cc.919876543210@axisbank and card \u2022\u2022 4682 phone 9876543210',
-      );
-      expect(scrubbed.contains('@axisbank'), isFalse);
-      expect(scrubbed.contains('4682'), isFalse);
-      expect(scrubbed.contains('9876543210'), isFalse);
-    });
-  });
-
   group('BankSmsParser (Indian bank fixtures)', () {
     test('parses HDFC credit card bill due alert', () {
       final update = BankSmsParser.parse(
@@ -416,7 +299,7 @@ void main() {
   });
 
   group('AppDatabase migration v2 -> v3', () {
-    test('preserves v2 cards, statements & transactions while adding UPI/AI/SMS tables', () async {
+    test('preserves v2 cards, statements & transactions while adding UPI/SMS and dropping ai_messages', () async {
       final rawDb = sql.sqlite3.openInMemory();
       rawDb.execute('''
         CREATE TABLE credit_cards (
@@ -525,9 +408,6 @@ void main() {
       expect(card.preferredUpiPackage, isNull);
       expect((await db.select(db.statements).get()).length, 1);
 
-      await db.into(db.aiMessages).insert(
-            AiMessagesCompanion.insert(role: 'user', content: 'Hello'),
-          );
       await db.into(db.smsSyncCheckpoints).insert(
             SmsSyncCheckpointsCompanion.insert(
               lastSmsDateMs: const Value(1700000000000),
@@ -535,7 +415,12 @@ void main() {
             ),
           );
 
-      expect((await db.select(db.aiMessages).get()).length, 1);
+      final aiTables = await db
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ai_messages';",
+          )
+          .get();
+      expect(aiTables, isEmpty);
       expect((await db.select(db.smsSyncCheckpoints).get()).single.lastSmsId, 42);
     });
   });

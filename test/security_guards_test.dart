@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:folio/core/network/ai_http_guard.dart';
 import 'package:folio/core/network/network_policy_guard.dart';
 import 'package:folio/core/services/biometric_lock_service.dart';
 import 'package:folio/core/utils/validators.dart';
@@ -53,7 +52,7 @@ void main() {
     });
   });
 
-  group('Phase 4 privacy & consolidated network guardrails', () {
+  group('Folio privacy & consolidated network guardrails', () {
     test('AndroidManifest keeps READ_MEDIA_IMAGES and QUERY_ALL_PACKAGES absent and allowBackup=false', () {
       final manifest =
           File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
@@ -72,6 +71,32 @@ void main() {
       expect(
         manifest.contains('android:authorities="\${applicationId}.folio_updater_provider"'),
         isTrue,
+      );
+      final releaseManifest =
+          File('android/app/src/release/AndroidManifest.xml').readAsStringSync();
+      expect(releaseManifest.contains('READ_MEDIA_IMAGES'), isTrue);
+      expect(releaseManifest.contains('QUERY_ALL_PACKAGES'), isTrue);
+    });
+
+    test('Gemini AI client, endpoints, and lib/features/ai are completely absent', () {
+      expect(Directory('lib/features/ai').existsSync(), isFalse);
+      expect(File('lib/core/network/ai_http_guard.dart').existsSync(), isFalse);
+
+      final forbidden = RegExp(
+        r'(generativelanguage\.googleapis\.com|AiHttpGuard|ai_http_guard|FinancialAnonymizer|AiBrainstormScreen|generateContent|x-goog-api-key)',
+      );
+      final violations = <String>[];
+      for (final entity in Directory('lib').listSync(recursive: true)) {
+        if (entity is! File || !entity.path.endsWith('.dart')) continue;
+        final text = entity.readAsStringSync();
+        if (forbidden.hasMatch(text)) {
+          violations.add(entity.path.replaceAll('\\', '/'));
+        }
+      }
+      expect(
+        violations,
+        isEmpty,
+        reason: 'Unexpected Gemini/AI references remain in lib/: $violations',
       );
     });
 
@@ -101,33 +126,7 @@ void main() {
       );
     });
 
-    test('NetworkPolicyGuard & AiHttpGuard strictly allowlist Gemini HTTPS and IMAP TLS 993', () {
-      expect(AiHttpGuard.allowedHost, 'generativelanguage.googleapis.com');
-      expect(
-        () => AiHttpGuard.validateEndpoint(
-          Uri.parse(
-            'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
-          ),
-        ),
-        returnsNormally,
-      );
-      expect(
-        () => AiHttpGuard.validateEndpoint(
-          Uri.parse(
-            'http://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
-          ),
-        ),
-        throwsA(isA<AiGuardException>()),
-      );
-      expect(
-        () => AiHttpGuard.validateEndpoint(
-          Uri.parse(
-            'https://evil.example.com/v1beta/models/gemini:generateContent',
-          ),
-        ),
-        throwsA(isA<AiGuardException>()),
-      );
-
+    test('NetworkPolicyGuard strictly allowlists IMAP TLS 993', () {
       // IMAP rules
       expect(
         NetworkPolicyGuard.validateImapTarget(
