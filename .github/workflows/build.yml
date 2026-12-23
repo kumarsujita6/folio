@@ -64,27 +64,33 @@ jobs:
 
       - name: Verify release manifest privacy guardrails
         run: |
-          MANIFEST="build/app/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml"
-          if [ -f "$MANIFEST" ]; then
+          MANIFESTS="$(find build/app/intermediates/merged_manifests/release -name AndroidManifest.xml 2>/dev/null | sort || true)"
+          if [ -z "$MANIFESTS" ]; then
+            MANIFESTS="$(find build/app/intermediates/merged_manifest/release -name AndroidManifest.xml 2>/dev/null | sort || true)"
+          fi
+          if [ -z "$MANIFESTS" ]; then
+            echo "::error::No merged release AndroidManifest.xml found under build/app/intermediates/merged_manifest(s)/release!"
+            exit 1
+          fi
+
+          while IFS= read -r MANIFEST; do
+            echo "=== Checking $MANIFEST ==="
             echo "Merged release permissions:"
             grep -E '<uses-permission' "$MANIFEST" || true
             if grep -E '<uses-permission[^>]*android\.permission\.READ_MEDIA_IMAGES' "$MANIFEST"; then
-              echo "::error::Release manifest unexpectedly declares android.permission.READ_MEDIA_IMAGES!"
+              echo "::error::$MANIFEST unexpectedly declares android.permission.READ_MEDIA_IMAGES!"
               exit 1
             fi
             if grep -E '<uses-permission[^>]*android\.permission\.QUERY_ALL_PACKAGES' "$MANIFEST"; then
-              echo "::error::Release manifest unexpectedly declares android.permission.QUERY_ALL_PACKAGES!"
+              echo "::error::$MANIFEST unexpectedly declares android.permission.QUERY_ALL_PACKAGES!"
               exit 1
             fi
             if ! grep -q 'android:allowBackup="false"' "$MANIFEST"; then
-              echo "::error::Release manifest missing android:allowBackup=\"false\"!"
+              echo "::error::$MANIFEST missing android:allowBackup=\"false\"!"
               exit 1
             fi
-            echo "Privacy guardrail passed: zero READ_MEDIA_IMAGES or QUERY_ALL_PACKAGES, allowBackup=false."
-          else
-            echo "::error::Merged release manifest not found at $MANIFEST"
-            exit 1
-          fi
+          done <<< "$MANIFESTS"
+          echo "Privacy guardrail passed for all merged release manifests: zero READ_MEDIA_IMAGES or QUERY_ALL_PACKAGES, allowBackup=false."
 
       - name: Verify split APKs installability (aapt2, zipalign & apksigner)
         run: |
