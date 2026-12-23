@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/motion/folio_motion.dart';
@@ -299,7 +300,12 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                       Expanded(
                         child: ListView(
                           controller: _scrollCtrl,
-                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                          padding: const EdgeInsets.fromLTRB(
+                            FolioSpacing.lg,
+                            FolioSpacing.sm,
+                            FolioSpacing.lg,
+                            FolioSpacing.xl,
+                          ),
                           physics: _deckCtrl.isDragging
                               ? const NeverScrollableScrollPhysics()
                               : const BouncingScrollPhysics(
@@ -319,41 +325,49 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                         style: TextStyle(
                                           color: context.folioTextPrimary,
                                           fontSize: 26,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: -0.8,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing:
+                                              FolioTypography.trackingPx(
+                                            26,
+                                            FolioTypography.displayTrackingEm,
+                                          ),
                                         ),
                                       ),
                                       const Spacer(),
-                                      IconButton.filledTonal(
-                                        onPressed: () {
-                                          HapticFeedback.lightImpact();
-                                          StatementImportCoordinator
-                                              .pickAndImport(
-                                            context,
-                                            ref,
-                                          );
-                                        },
-                                        icon: const Icon(
-                                          Icons.picture_as_pdf_outlined,
-                                          size: 20,
+                                      FolioPressScale(
+                                        child: IconButton.filledTonal(
+                                          onPressed: () {
+                                            HapticFeedback.lightImpact();
+                                            StatementImportCoordinator
+                                                .pickAndImport(
+                                              context,
+                                              ref,
+                                            );
+                                          },
+                                          icon: const Icon(
+                                            LucideIcons.fileUp,
+                                            size: 19,
+                                          ),
+                                          tooltip: 'Import Statement PDF',
                                         ),
-                                        tooltip: 'Import Statement PDF',
                                       ),
-                                      const SizedBox(width: 8),
-                                      IconButton.filledTonal(
-                                        onPressed: () {
-                                          HapticFeedback.lightImpact();
-                                          CardFormSheet.show(context);
-                                        },
-                                        icon: const Icon(
-                                          Icons.add_rounded,
-                                          size: 22,
+                                      const SizedBox(width: FolioSpacing.xs),
+                                      FolioPressScale(
+                                        child: IconButton.filledTonal(
+                                          onPressed: () {
+                                            HapticFeedback.lightImpact();
+                                            CardFormSheet.show(context);
+                                          },
+                                          icon: const Icon(
+                                            LucideIcons.plus,
+                                            size: 20,
+                                          ),
+                                          tooltip: 'Add Credit Card',
                                         ),
-                                        tooltip: 'Add Credit Card',
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 14),
+                                  const SizedBox(height: FolioSpacing.md),
 
                                   // Optional SMS Review Banner Pill
                                   if (pendingSms.updates.isNotEmpty) ...[
@@ -367,7 +381,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                         );
                                       },
                                     ),
-                                    const SizedBox(height: 12),
+                                    const SizedBox(height: FolioSpacing.sm),
                                   ],
 
                                   // Spring-sliding 3-mode segmented pill switcher
@@ -382,7 +396,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                           .setMode(next);
                                     },
                                   ),
-                                  const SizedBox(height: 18),
+                                  const SizedBox(height: FolioSpacing.md),
                                 ],
                               ),
                             ),
@@ -431,7 +445,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: FolioSpacing.md),
 
                               if (allCards.isEmpty)
                                 FolioStaggerEntrance(
@@ -454,33 +468,40 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                   _CascadeChromeFade(
                                     controller: _deckCtrl,
                                     child: Container(
-                                      margin: const EdgeInsets.only(bottom: 14),
+                                      margin: const EdgeInsets.only(
+                                        bottom: FolioSpacing.sm,
+                                      ),
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 10,
+                                        horizontal: FolioSpacing.md,
+                                        vertical: FolioSpacing.sm,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: FolioColors.emerald
+                                        color: context.folioSuccess
                                             .withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(14),
+                                        borderRadius: BorderRadius.circular(
+                                          FolioRadius.md,
+                                        ),
                                         border: Border.all(
-                                          color: FolioColors.emerald
-                                              .withValues(alpha: 0.3),
+                                          color: context.folioSuccess
+                                              .withValues(alpha: 0.28),
+                                          width: FolioBorders.hairline,
                                         ),
                                       ),
-                                      child: const Row(
+                                      child: Row(
                                         children: [
                                           Icon(
-                                            Icons.celebration_rounded,
-                                            size: 18,
-                                            color: FolioColors.emerald,
+                                            LucideIcons.partyPopper,
+                                            size: 17,
+                                            color: context.folioSuccess,
                                           ),
-                                          SizedBox(width: 8),
+                                          const SizedBox(
+                                            width: FolioSpacing.xs,
+                                          ),
                                           Expanded(
                                             child: Text(
                                               'All credit card bills are paid this cycle! Showing all cards below.',
                                               style: TextStyle(
-                                                color: FolioColors.emerald,
+                                                color: context.folioSuccess,
                                                 fontSize: 12.5,
                                                 fontWeight: FontWeight.w600,
                                               ),
@@ -694,11 +715,14 @@ class _SlidingSegmentedSwitcher extends StatelessWidget {
 
     return Container(
       height: 44,
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(FolioSpacing.xxs),
       decoration: BoxDecoration(
-        color: context.folioSurface,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: context.folioBorder),
+        color: context.folioSurface1,
+        borderRadius: BorderRadius.circular(FolioRadius.pill),
+        border: Border.all(
+          color: context.folioBorder,
+          width: FolioBorders.hairline,
+        ),
       ),
       child: Stack(
         children: [
@@ -711,9 +735,10 @@ class _SlidingSegmentedSwitcher extends StatelessWidget {
               heightFactor: 1.0,
               child: Container(
                 decoration: BoxDecoration(
-                  color: context.folioElevated,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: context.folioBorder),
+                  color: context.isDark
+                      ? FolioSurfaces.darkSurface3
+                      : FolioSurfaces.lightSurface2,
+                  borderRadius: BorderRadius.circular(FolioRadius.pill),
                 ),
               ),
             ),
@@ -773,7 +798,7 @@ class _SegmentTabButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5),
+          padding: const EdgeInsets.symmetric(horizontal: FolioSpacing.xxs),
           child: Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -789,32 +814,35 @@ class _SegmentTabButton extends StatelessWidget {
                           ? context.folioTextPrimary
                           : context.folioTextMuted,
                       fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.7,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: FolioTypography.trackingPx(
+                        11,
+                        FolioTypography.microLabelTrackingEm,
+                      ),
                     ),
                   ),
                   if (badgeCount > 0) ...[
-                    const SizedBox(width: 5),
+                    const SizedBox(width: FolioSpacing.xxs),
                     AnimatedScale(
                       duration: dur,
-                      scale: selected ? 1.05 : 0.92,
+                      scale: selected ? 1.04 : 0.92,
                       curve: curve,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 5.5,
-                          vertical: 1.5,
+                          horizontal: 6,
+                          vertical: 2,
                         ),
                         decoration: BoxDecoration(
                           color: badgeColor,
-                          borderRadius: BorderRadius.circular(999),
+                          borderRadius: BorderRadius.circular(FolioRadius.pill),
                         ),
                         child: Text(
                           '$badgeCount',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                          ),
+                            fontWeight: FontWeight.w700,
+                          ).tabular,
                         ),
                       ),
                     ),
@@ -881,11 +909,14 @@ class _UnbilledCycleSection extends StatelessWidget {
       children: [
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.all(FolioSpacing.lg),
           decoration: BoxDecoration(
-            color: context.folioSurface,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: context.folioBorder),
+            color: context.folioSurface1,
+            borderRadius: BorderRadius.circular(FolioRadius.card),
+            border: Border.all(
+              color: context.folioBorder,
+              width: FolioBorders.hairline,
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -897,9 +928,7 @@ class _UnbilledCycleSection extends StatelessWidget {
                       'UNBILLED SPENDS',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            letterSpacing: 1.2,
-                          ),
+                      style: Theme.of(context).textTheme.labelSmall,
                     ),
                   ),
                   Text(
@@ -908,17 +937,17 @@ class _UnbilledCycleSection extends StatelessWidget {
                       color: context.folioTextMuted,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
-                    ),
+                    ).tabular,
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: FolioSpacing.xs),
               OdometerAmount(
                 amount: totalUnbilled,
                 style: Theme.of(context).textTheme.displaySmall ??
-                    const TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
+                    const TextStyle(fontSize: 32, fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: FolioSpacing.xxs),
               Text(
                 'Spends after each card\u2019s last statement date \u00B7 auto-reconciles on PDF import.',
                 style: Theme.of(context).textTheme.bodySmall,
@@ -926,14 +955,17 @@ class _UnbilledCycleSection extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: FolioSpacing.md),
         if (cards.isEmpty)
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(FolioSpacing.lg),
             decoration: BoxDecoration(
-              color: context.folioSurface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: context.folioBorder),
+              color: context.folioSurface1,
+              borderRadius: BorderRadius.circular(FolioRadius.lg),
+              border: Border.all(
+                color: context.folioBorder,
+                width: FolioBorders.hairline,
+              ),
             ),
             child: const Text('Add a credit card to track live unbilled usage.'),
           )
@@ -941,28 +973,30 @@ class _UnbilledCycleSection extends StatelessWidget {
           for (final card in cards) ...[
             _UnbilledCardTile(
               card: card,
-              unbilled: (unbilledByCard[card.id] ?? 0.0).clamp(0.0, double.infinity),
+              unbilled:
+                  (unbilledByCard[card.id] ?? 0.0).clamp(0.0, double.infinity),
               onLogSpend: () => onLogSpend(card),
               onTap: () => onOpenCard(card),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: FolioSpacing.sm),
           ],
         if (unbilledTxs.isNotEmpty) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: FolioSpacing.xs),
           Text(
             'RECENT UNBILLED LEDGER',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.2,
-                ),
+            style: Theme.of(context).textTheme.labelSmall,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: FolioSpacing.xs),
           for (final tx in unbilledTxs.take(15))
             Container(
-              margin: const EdgeInsets.only(bottom: 8),
+              margin: const EdgeInsets.only(bottom: FolioSpacing.xs),
               decoration: BoxDecoration(
-                color: context.folioSurface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: context.folioBorder),
+                color: context.folioSurface1,
+                borderRadius: BorderRadius.circular(FolioRadius.md),
+                border: Border.all(
+                  color: context.folioBorder,
+                  width: FolioBorders.hairline,
+                ),
               ),
               child: ListTile(
                 dense: true,
@@ -970,12 +1004,13 @@ class _UnbilledCycleSection extends StatelessWidget {
                   tx.merchant,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(
                   '${cardMap[tx.cardId]?.bankName ?? 'Card'} \u2022\u2022 ${cardMap[tx.cardId]?.last4 ?? '----'} \u00B7 ${tx.category} \u00B7 ${tx.source.toUpperCase()}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.tabular,
                 ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -984,16 +1019,15 @@ class _UnbilledCycleSection extends StatelessWidget {
                       '${tx.isCredit ? '+' : ''}${CurrencyFormatter.formatInr(tx.amount)}',
                       style: TextStyle(
                         color: tx.isCredit
-                            ? FolioColors.emerald
+                            ? context.folioSuccess
                             : context.folioTextPrimary,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                        fontWeight: FontWeight.w700,
+                      ).tabular,
                     ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       tooltip: 'Delete entry',
-                      icon: const Icon(Icons.close_rounded, size: 16),
+                      icon: const Icon(LucideIcons.x, size: 16),
                       onPressed: () => onDeleteTx(tx.id),
                     ),
                   ],
@@ -1036,108 +1070,114 @@ class _UnbilledCardTile extends StatelessWidget {
         ? (blocked / card.creditLimit).clamp(0.0, 1.0)
         : 0.0;
     final utilColor = util > 0.7
-        ? FolioColors.crimson
-        : (util >= 0.3 ? FolioColors.amber : FolioColors.emerald);
+        ? context.folioError
+        : (util >= 0.3 ? context.folioWarning : context.folioSuccess);
 
-    return Material(
-      color: context.folioSurface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: context.folioBorder),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${card.bankName} ${card.cardName}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
+    return FolioPressScale(
+      child: Material(
+        color: context.folioSurface1,
+        borderRadius: BorderRadius.circular(FolioRadius.lg),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(FolioRadius.lg),
+          child: Container(
+            padding: const EdgeInsets.all(FolioSpacing.md),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(FolioRadius.lg),
+              border: Border.all(
+                color: context.folioBorder,
+                width: FolioBorders.hairline,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${card.bankName} ${card.cardName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                        Text(
-                          '\u2022\u2022 ${card.last4} \u00B7 Next bill in ${cycle.daysUntilNextStatement}d',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  FilledButton.tonalIcon(
-                    onPressed: onLogSpend,
-                    icon: const Icon(Icons.add_rounded, size: 16),
-                    label: const Text('Log Spend'),
-                    style: FilledButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
+                          Text(
+                            '\u2022\u2022 ${card.last4} \u00B7 Next bill in ${cycle.daysUntilNextStatement}d',
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.tabular,
+                          ),
+                        ],
                       ),
                     ),
+                    const SizedBox(width: FolioSpacing.xs),
+                    FilledButton.tonalIcon(
+                      onPressed: onLogSpend,
+                      icon: const Icon(LucideIcons.plus, size: 15),
+                      label: const Text('Log Spend'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: FolioSpacing.sm,
+                          vertical: FolioSpacing.xs,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: FolioSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _TinyMetricCol(
+                        label: 'BILLED DUE',
+                        value: CurrencyFormatter.formatCompact(billedRemaining),
+                      ),
+                    ),
+                    Expanded(
+                      child: _TinyMetricCol(
+                        label: 'UNBILLED',
+                        value: CurrencyFormatter.formatCompact(unbilled),
+                      ),
+                    ),
+                    Expanded(
+                      child: _TinyMetricCol(
+                        label: 'BLOCKED',
+                        value: CurrencyFormatter.formatCompact(blocked),
+                        color: utilColor,
+                      ),
+                    ),
+                  ],
+                ),
+                if (card.creditLimit > 0) ...[
+                  const SizedBox(height: FolioSpacing.sm),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(FolioRadius.pill),
+                    child: LinearProgressIndicator(
+                      value: util,
+                      minHeight: 6,
+                      backgroundColor: context.folioSurface2,
+                      valueColor: AlwaysStoppedAnimation<Color>(utilColor),
+                    ),
+                  ),
+                  const SizedBox(height: FolioSpacing.xxs),
+                  Text(
+                    hasLiveLimit
+                        ? 'Available ${CurrencyFormatter.formatInr(card.availableLimit!)} of ${CurrencyFormatter.formatCompact(card.creditLimit)} (${(util * 100).round()}%)'
+                        : '${(util * 100).round()}% of ${CurrencyFormatter.formatCompact(card.creditLimit)} limit',
+                    style: TextStyle(
+                      color: context.folioTextMuted,
+                      fontSize: 11,
+                    ).tabular,
                   ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _TinyMetricCol(
-                      label: 'BILLED DUE',
-                      value: CurrencyFormatter.formatCompact(billedRemaining),
-                    ),
-                  ),
-                  Expanded(
-                    child: _TinyMetricCol(
-                      label: 'UNBILLED',
-                      value: CurrencyFormatter.formatCompact(unbilled),
-                    ),
-                  ),
-                  Expanded(
-                    child: _TinyMetricCol(
-                      label: 'BLOCKED',
-                      value: CurrencyFormatter.formatCompact(blocked),
-                      color: utilColor,
-                    ),
-                  ),
-                ],
-              ),
-              if (card.creditLimit > 0) ...[
-                const SizedBox(height: 10),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: util,
-                    minHeight: 6,
-                    backgroundColor: context.folioElevated,
-                    valueColor: AlwaysStoppedAnimation<Color>(utilColor),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  hasLiveLimit
-                      ? 'Available ${CurrencyFormatter.formatInr(card.availableLimit!)} of ${CurrencyFormatter.formatCompact(card.creditLimit)} (${(util * 100).round()}%)'
-                      : '${(util * 100).round()}% of ${CurrencyFormatter.formatCompact(card.creditLimit)} limit',
-                  style: TextStyle(
-                    color: context.folioTextMuted,
-                    fontSize: 11,
-                  ),
-                ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -1166,8 +1206,11 @@ class _TinyMetricCol extends StatelessWidget {
           style: TextStyle(
             color: context.folioTextMuted,
             fontSize: 9.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.6,
+            fontWeight: FontWeight.w600,
+            letterSpacing: FolioTypography.trackingPx(
+              9.5,
+              FolioTypography.microLabelTrackingEm,
+            ),
           ),
         ),
         Text(
@@ -1177,9 +1220,8 @@ class _TinyMetricCol extends StatelessWidget {
           style: TextStyle(
             color: color ?? context.folioTextPrimary,
             fontSize: 13.5,
-            fontWeight: FontWeight.w800,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+            fontWeight: FontWeight.w700,
+          ).tabular,
         ),
       ],
     );
@@ -1194,46 +1236,52 @@ class _SmsUpdatesBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: context.folioAccent.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: context.folioAccent.withValues(alpha: 0.35),
+    return FolioPressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(FolioRadius.md),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: FolioSpacing.md,
+              vertical: FolioSpacing.sm,
             ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.sms_outlined,
-                size: 17,
-                color: context.folioAccent,
+            decoration: BoxDecoration(
+              color: context.folioAccent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(FolioRadius.md),
+              border: Border.all(
+                color: context.folioAccent.withValues(alpha: 0.30),
+                width: FolioBorders.hairline,
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  '$count New SMS Update${count == 1 ? '' : 's'} Found \u2014 Tap to review',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.folioAccent,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  LucideIcons.messageSquare,
+                  size: 16,
+                  color: context.folioAccent,
+                ),
+                const SizedBox(width: FolioSpacing.xs),
+                Expanded(
+                  child: Text(
+                    '$count New SMS Update${count == 1 ? '' : 's'} Found \u2014 Tap to review',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: context.folioAccent,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ).tabular,
                   ),
                 ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: context.folioAccent,
-              ),
-            ],
+                Icon(
+                  LucideIcons.chevronRight,
+                  size: 17,
+                  color: context.folioAccent,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1253,11 +1301,14 @@ class _HeroSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(FolioSpacing.lg),
       decoration: BoxDecoration(
-        color: context.folioSurface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: context.folioBorder),
+        color: context.folioSurface1,
+        borderRadius: BorderRadius.circular(FolioRadius.card),
+        border: Border.all(
+          color: context.folioBorder,
+          width: FolioBorders.hairline,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1269,12 +1320,10 @@ class _HeroSummaryCard extends StatelessWidget {
                   'TOTAL REMAINING DUE',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        letterSpacing: 1.2,
-                      ),
+                  style: Theme.of(context).textTheme.labelSmall,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: FolioSpacing.xs),
               Text(
                 'Cards + EMIs',
                 maxLines: 1,
@@ -1282,38 +1331,37 @@ class _HeroSummaryCard extends StatelessWidget {
                 style: TextStyle(
                   color: context.folioTextMuted,
                   fontSize: 11,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: FolioSpacing.xs),
           OdometerAmount(
             amount: summary.totalRemainingDue,
             style: Theme.of(context).textTheme.displaySmall ??
-                const TextStyle(fontSize: 34, fontWeight: FontWeight.w800),
+                const TextStyle(fontSize: 34, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 12),
-
+          const SizedBox(height: FolioSpacing.sm),
           TweenAnimationBuilder<double>(
             tween: Tween<double>(end: summary.paidProgress),
             duration: FolioMotion.durationOf(context, FolioMotion.weighted),
             curve: FolioMotion.curveOf(context, FolioMotion.easeOut),
             builder: (context, value, _) => ClipRRect(
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(FolioRadius.pill),
               child: LinearProgressIndicator(
                 value: value,
                 minHeight: 6,
-                backgroundColor: context.folioElevated,
+                backgroundColor: context.folioSurface2,
                 valueColor: AlwaysStoppedAnimation<Color>(
                   summary.totalRemainingDue <= 0
-                      ? FolioColors.emerald
+                      ? context.folioSuccess
                       : context.folioAccent,
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: FolioSpacing.xs),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -1322,15 +1370,14 @@ class _HeroSummaryCard extends StatelessWidget {
                   '${CurrencyFormatter.formatInr(summary.totalMonthlyPaid)} paid',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: FolioColors.emerald,
+                  style: TextStyle(
+                    color: context.folioSuccess,
                     fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
+                    fontWeight: FontWeight.w600,
+                  ).tabular,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: FolioSpacing.xs),
               Flexible(
                 child: Text(
                   'of ${CurrencyFormatter.formatInr(summary.totalMonthlyDue)}',
@@ -1340,22 +1387,19 @@ class _HeroSummaryCard extends StatelessWidget {
                   style: TextStyle(
                     color: context.folioTextSecondary,
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                    fontWeight: FontWeight.w500,
+                  ).tabular,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: FolioSpacing.md),
           CashFlowPill(summary: summary, onTap: onTapCashFlow),
         ],
       ),
     );
   }
 }
-
-
 
 class _EmptyCardsState extends StatelessWidget {
   const _EmptyCardsState({
@@ -1369,56 +1413,66 @@ class _EmptyCardsState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(28),
+      padding: const EdgeInsets.all(FolioSpacing.xl),
       decoration: BoxDecoration(
-        color: context.folioSurface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: context.folioBorder),
+        color: context.folioSurface1,
+        borderRadius: BorderRadius.circular(FolioRadius.card),
+        border: Border.all(
+          color: context.folioBorder,
+          width: FolioBorders.hairline,
+        ),
       ),
       child: Column(
         children: [
           Container(
-            width: 58,
-            height: 58,
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
-              color: context.folioElevated,
+              color: context.folioSurface2,
               shape: BoxShape.circle,
-              border: Border.all(color: context.folioBorder),
+              border: Border.all(
+                color: context.folioBorder,
+                width: FolioBorders.hairline,
+              ),
             ),
             child: Icon(
-              Icons.credit_card_rounded,
-              size: 28,
+              LucideIcons.creditCard,
+              size: 24,
               color: context.folioAccent,
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: FolioSpacing.md),
           Text(
             'Your private wallet is empty',
             style: Theme.of(context).textTheme.titleLarge,
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: FolioSpacing.xs),
           Text(
             'Add unlimited cards using only their last 4 digits \u2014 stored offline in an AES-256 encrypted vault.',
             style: Theme.of(context).textTheme.bodyMedium,
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: onAdd,
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add First Card'),
+          const SizedBox(height: FolioSpacing.lg),
+          FolioPressScale(
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: onAdd,
+                icon: const Icon(LucideIcons.plus, size: 18),
+                label: const Text('Add First Card'),
+              ),
             ),
           ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: onLoadSample,
-              icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-              label: const Text('Load Sample Data'),
+          const SizedBox(height: FolioSpacing.xs),
+          FolioPressScale(
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onLoadSample,
+                icon: const Icon(LucideIcons.sparkles, size: 17),
+                label: const Text('Load Sample Data'),
+              ),
             ),
           ),
         ],

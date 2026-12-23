@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import 'card_skin.dart';
 import 'procedural_card_widget.dart';
@@ -30,7 +31,7 @@ class SkinCarouselPicker extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         itemCount: CardSkins.all.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        separatorBuilder: (_, _) => const SizedBox(width: FolioSpacing.sm),
         itemBuilder: (context, index) {
           final skin = CardSkins.all[index];
           final isSelected = skin.id == selectedSkinId;
@@ -45,14 +46,14 @@ class SkinCarouselPicker extends StatelessWidget {
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
               width: 108,
-              padding: const EdgeInsets.all(4),
+              padding: const EdgeInsets.all(FolioSpacing.xxs),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(FolioRadius.sm),
                 border: Border.all(
                   color: isSelected
                       ? context.folioAccent
                       : context.folioBorder,
-                  width: isSelected ? 1.8 : 1.0,
+                  width: isSelected ? 1.5 : FolioBorders.hairline,
                 ),
               ),
               child: Column(
@@ -60,7 +61,7 @@ class SkinCarouselPicker extends StatelessWidget {
                 children: [
                   Expanded(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(FolioRadius.xs),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
@@ -75,21 +76,22 @@ class SkinCarouselPicker extends StatelessWidget {
                                   ? previewLast4
                                   : '\u2022\u2022\u2022\u2022',
                               compact: true,
-                              cornerRadius: 9,
+                              cornerRadius: FolioRadius.xs,
                             ),
                           ),
                           if (isSuggested)
                             Positioned(
-                              top: 4,
-                              right: 4,
+                              top: FolioSpacing.xxs,
+                              right: FolioSpacing.xxs,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1.5,
+                                  horizontal: FolioSpacing.xxs,
+                                  vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
                                   color: Colors.black.withValues(alpha: 0.65),
-                                  borderRadius: BorderRadius.circular(999),
+                                  borderRadius:
+                                      BorderRadius.circular(FolioRadius.pill),
                                 ),
                                 child: const Text(
                                   'AUTO',
@@ -98,7 +100,7 @@ class SkinCarouselPicker extends StatelessWidget {
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 7,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                     letterSpacing: 0.5,
                                   ),
                                 ),
@@ -108,7 +110,7 @@ class SkinCarouselPicker extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: FolioSpacing.xxs),
                   Text(
                     skin.name,
                     maxLines: 1,

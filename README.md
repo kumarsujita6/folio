@@ -59,6 +59,9 @@ flutter test
 flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
 ```
 
-## License
+## License & Credits
 
 Released under the [MIT License](LICENSE).
+
+- Typography: **Inter** (bundled locally offline under [`assets/fonts/OFL.txt`](assets/fonts/OFL.txt), SIL Open Font License 1.1).
+- Iconography: **Lucide Icons** (ISC License) via `lucide_icons_flutter` (MIT License), tree-shaken at release build time.

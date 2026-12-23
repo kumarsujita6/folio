@@ -1,9 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../core/utils/validators.dart';
@@ -278,12 +281,17 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: context.folioBorder,
-                borderRadius: BorderRadius.circular(999),
+                color: context.folioBorderFocused,
+                borderRadius: BorderRadius.circular(FolioRadius.pill),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
+              padding: const EdgeInsets.fromLTRB(
+                FolioSpacing.lg,
+                FolioSpacing.sm,
+                FolioSpacing.sm,
+                FolioSpacing.xs,
+              ),
               child: Row(
                 children: [
                   Expanded(
@@ -305,7 +313,7 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                   ),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const Icon(LucideIcons.x, size: 20),
                   ),
                 ],
               ),
@@ -315,15 +323,23 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                 key: _formKey,
                 child: ListView(
                   controller: scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                  padding: const EdgeInsets.fromLTRB(
+                    FolioSpacing.lg,
+                    FolioSpacing.xs,
+                    FolioSpacing.lg,
+                    FolioSpacing.xl,
+                  ),
                   children: [
                     // Quick parsed metrics strip
                     Container(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(FolioSpacing.md),
                       decoration: BoxDecoration(
-                        color: context.folioElevated,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: context.folioBorder),
+                        color: context.folioSurface2,
+                        borderRadius: BorderRadius.circular(FolioRadius.md),
+                        border: Border.all(
+                          color: context.folioBorder,
+                          width: FolioBorders.hairline,
+                        ),
                       ),
                       child: Row(
                         children: [
@@ -342,51 +358,52 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                             value: CurrencyFormatter.formatCompact(
                               result.totalCredits,
                             ),
-                            color: FolioColors.emerald,
+                            color: context.folioSuccess,
                           ),
                           _MiniMetric(
                             label: 'ALERTS',
                             value: '${result.alerts.length}',
                             color: hasAlerts
-                                ? FolioColors.amber
-                                : FolioColors.emerald,
+                                ? context.folioWarning
+                                : context.folioSuccess,
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: FolioSpacing.sm),
 
                     // Reconciliation badge against header PURCHASES/DEBIT
                     if (result.header.purchasesDebit != null) ...[
                       _ReconciliationBadge(result: result),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: FolioSpacing.sm),
                     ],
 
                     // Hidden GST / EMI interest warning when header FINANCE CHARGES is 0.00
                     if (result.hasHiddenEmiOrGstCharges) ...[
                       Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(FolioSpacing.sm),
                         decoration: BoxDecoration(
-                          color: FolioColors.amber.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(14),
+                          color: context.folioWarning.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(FolioRadius.sm),
                           border: Border.all(
-                            color: FolioColors.amber.withValues(alpha: 0.4),
+                            color: context.folioWarning.withValues(alpha: 0.35),
+                            width: FolioBorders.hairline,
                           ),
                         ),
-                        child: const Row(
+                        child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
-                              Icons.info_outline_rounded,
-                              size: 17,
-                              color: FolioColors.amber,
+                              LucideIcons.info,
+                              size: 16,
+                              color: context.folioWarning,
                             ),
-                            SizedBox(width: 8),
+                            const SizedBox(width: FolioSpacing.xs),
                             Expanded(
                               child: Text(
                                 'Header Finance Charges show \u20B90.00, but line-item EMI interest or GST charges were found below.',
                                 style: TextStyle(
-                                  color: FolioColors.amber,
+                                  color: context.folioWarning,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -395,7 +412,7 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: FolioSpacing.sm),
                     ],
 
                     // Extended HDFC summary fields preview
@@ -403,15 +420,18 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                         result.header.availableCreditLimit != null ||
                         result.header.rewardPoints != null) ...[
                       Container(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.all(FolioSpacing.sm),
                         decoration: BoxDecoration(
-                          color: context.folioSurface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: context.folioBorder),
+                          color: context.folioSurface1,
+                          borderRadius: BorderRadius.circular(FolioRadius.sm),
+                          border: Border.all(
+                            color: context.folioBorder,
+                            width: FolioBorders.hairline,
+                          ),
                         ),
                         child: Wrap(
-                          spacing: 14,
-                          runSpacing: 8,
+                          spacing: FolioSpacing.md,
+                          runSpacing: FolioSpacing.xs,
                           children: [
                             if (result.header.previousDues != null)
                               _SummaryChip(
@@ -449,17 +469,18 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: FolioSpacing.sm),
                     ],
 
                     if (hasAlerts) ...[
                       Container(
-                        padding: const EdgeInsets.all(13),
+                        padding: const EdgeInsets.all(FolioSpacing.sm),
                         decoration: BoxDecoration(
-                          color: FolioColors.amber.withValues(alpha: 0.11),
-                          borderRadius: BorderRadius.circular(14),
+                          color: context.folioWarning.withValues(alpha: 0.11),
+                          borderRadius: BorderRadius.circular(FolioRadius.sm),
                           border: Border.all(
-                            color: FolioColors.amber.withValues(alpha: 0.35),
+                            color: context.folioWarning.withValues(alpha: 0.30),
+                            width: FolioBorders.hairline,
                           ),
                         ),
                         child: Column(
@@ -467,19 +488,19 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                           children: [
                             Row(
                               children: [
-                                const Icon(
-                                  Icons.warning_amber_rounded,
-                                  size: 17,
-                                  color: FolioColors.amber,
+                                Icon(
+                                  LucideIcons.triangleAlert,
+                                  size: 16,
+                                  color: context.folioWarning,
                                 ),
-                                const SizedBox(width: 7),
+                                const SizedBox(width: FolioSpacing.xs),
                                 Text(
                                   '${result.alerts.length} fee or anomaly alert${result.alerts.length == 1 ? '' : 's'} detected',
-                                  style: const TextStyle(
-                                    color: FolioColors.amber,
+                                  style: TextStyle(
+                                    color: context.folioWarning,
                                     fontSize: 12.5,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                    fontWeight: FontWeight.w700,
+                                  ).tabular,
                                 ),
                               ],
                             ),
@@ -684,26 +705,26 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                                 child: Row(
                                   children: [
                                     Icon(
-                                      Icons.terminal_rounded,
+                                      LucideIcons.terminal,
                                       size: 16,
                                       color: context.folioTextSecondary,
                                     ),
-                                    const SizedBox(width: 8),
+                                    const SizedBox(width: FolioSpacing.xs),
                                     Expanded(
                                       child: Text(
                                         'Inspect Parsed Text (RAM Only)',
                                         style: TextStyle(
                                           color: context.folioTextPrimary,
                                           fontSize: 12.5,
-                                          fontWeight: FontWeight.w700,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                       ),
                                     ),
                                     Icon(
                                       _showDiagnostic
-                                          ? Icons.expand_less_rounded
-                                          : Icons.expand_more_rounded,
-                                      size: 18,
+                                          ? LucideIcons.chevronUp
+                                          : LucideIcons.chevronDown,
+                                      size: 17,
                                       color: context.folioTextSecondary,
                                     ),
                                   ],
@@ -712,7 +733,12 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                             ),
                             if (_showDiagnostic)
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                                padding: const EdgeInsets.fromLTRB(
+                                  FolioSpacing.sm,
+                                  0,
+                                  FolioSpacing.sm,
+                                  FolioSpacing.sm,
+                                ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -725,7 +751,7 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                                               color: context.folioTextMuted,
                                               fontSize: 11,
                                               fontWeight: FontWeight.w600,
-                                            ),
+                                            ).tabular,
                                           ),
                                         ),
                                         TextButton.icon(
@@ -735,25 +761,21 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                                                 text: result.diagnosticPreview!,
                                               ),
                                             );
-                                            HapticFeedback.lightImpact();
                                             if (context.mounted) {
-                                              ScaffoldMessenger.of(context)
-                                                  .showSnackBar(
-                                                const SnackBar(
-                                                  content: Text(
-                                                    'Diagnostic preview copied to clipboard.',
-                                                  ),
-                                                ),
+                                              FolioToast.success(
+                                                context,
+                                                'Diagnostic preview copied to clipboard.',
                                               );
                                             }
                                           },
                                           icon: const Icon(
-                                            Icons.copy_rounded,
+                                            LucideIcons.copy,
                                             size: 14,
                                           ),
                                           label: const Text('Copy'),
                                           style: TextButton.styleFrom(
-                                            visualDensity: VisualDensity.compact,
+                                            visualDensity:
+                                                VisualDensity.compact,
                                           ),
                                         ),
                                       ],
@@ -763,10 +785,14 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                                       constraints: const BoxConstraints(
                                         maxHeight: 200,
                                       ),
-                                      padding: const EdgeInsets.all(10),
+                                      padding: const EdgeInsets.all(
+                                        FolioSpacing.sm,
+                                      ),
                                       decoration: BoxDecoration(
-                                        color: context.folioElevated,
-                                        borderRadius: BorderRadius.circular(10),
+                                        color: context.folioSurface2,
+                                        borderRadius: BorderRadius.circular(
+                                          FolioRadius.xs,
+                                        ),
                                       ),
                                       child: SingleChildScrollView(
                                         child: SelectableText(
@@ -786,30 +812,35 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: FolioSpacing.md),
                     ],
 
-                    FilledButton.icon(
-                      onPressed:
-                          (_saving || _selectedCardId == null) ? null : _save,
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                    FolioPressScale(
+                      enabled: !(_saving || _selectedCardId == null),
+                      child: FilledButton.icon(
+                        onPressed:
+                            (_saving || _selectedCardId == null) ? null : _save,
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: FolioSpacing.md,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(FolioRadius.sm),
+                          ),
                         ),
-                      ),
-                      icon: const Icon(Icons.check_circle_rounded, size: 19),
-                      label: Text(
-                        _saving
-                            ? 'Saving to Encrypted Vault\u2026'
-                            : 'Save & Update Card',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
+                        icon: const Icon(LucideIcons.circleCheck, size: 18),
+                        label: Text(
+                          _saving
+                              ? 'Saving to Encrypted Vault\u2026'
+                              : 'Save & Update Card',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: FolioSpacing.xs),
                     Center(
                       child: Text(
                         'Raw PDF bytes are discarded immediately after import.',
@@ -838,33 +869,39 @@ class _ReconciliationBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final reconciled = result.isReconciled;
     final delta = result.purchasesDelta ?? 0;
-    final color = reconciled ? FolioColors.emerald : FolioColors.amber;
+    final color = reconciled ? context.folioSuccess : context.folioWarning;
     final label = reconciled
         ? 'Reconciled with Purchases/Debit (${CurrencyFormatter.formatInr(result.header.purchasesDebit!)})'
         : 'Purchases/Debit mismatch by ${CurrencyFormatter.formatInr(delta.abs())} \u2014 a row may have been missed';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: const EdgeInsets.symmetric(
+        horizontal: FolioSpacing.sm,
+        vertical: FolioSpacing.xs,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(FolioRadius.sm),
+        border: Border.all(
+          color: color.withValues(alpha: 0.30),
+          width: FolioBorders.hairline,
+        ),
       ),
       child: Row(
         children: [
           Icon(
-            reconciled ? Icons.verified_rounded : Icons.warning_amber_rounded,
+            reconciled ? LucideIcons.badgeCheck : LucideIcons.triangleAlert,
             size: 16,
             color: color,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: FolioSpacing.xs),
           Expanded(
             child: Text(
               label,
               style: TextStyle(
                 color: color,
                 fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-              ),
+                fontWeight: FontWeight.w600,
+              ).tabular,
             ),
           ),
         ],
@@ -889,8 +926,11 @@ class _SummaryChip extends StatelessWidget {
           style: TextStyle(
             color: context.folioTextMuted,
             fontSize: 9.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: FolioTypography.trackingPx(
+              9.5,
+              FolioTypography.microLabelTrackingEm,
+            ),
           ),
         ),
         Text(
@@ -898,9 +938,8 @@ class _SummaryChip extends StatelessWidget {
           style: TextStyle(
             color: context.folioTextPrimary,
             fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+            fontWeight: FontWeight.w600,
+          ).tabular,
         ),
       ],
     );
@@ -928,9 +967,8 @@ class _MiniMetric extends StatelessWidget {
             style: TextStyle(
               color: color ?? context.folioTextPrimary,
               fontSize: 15,
-              fontWeight: FontWeight.w800,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+              fontWeight: FontWeight.w700,
+            ).tabular,
           ),
           const SizedBox(height: 2),
           Text(
@@ -938,8 +976,11 @@ class _MiniMetric extends StatelessWidget {
             style: TextStyle(
               color: context.folioTextMuted,
               fontSize: 9,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
+              fontWeight: FontWeight.w600,
+              letterSpacing: FolioTypography.trackingPx(
+                9,
+                FolioTypography.microLabelTrackingEm,
+              ),
             ),
           ),
         ],
@@ -963,11 +1004,11 @@ class _DatePickerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(FolioRadius.sm),
       child: InputDecorator(
         decoration: InputDecoration(
           labelText: label,
-          suffixIcon: const Icon(Icons.calendar_today_outlined, size: 16),
+          suffixIcon: const Icon(LucideIcons.calendar, size: 15),
         ),
         child: Text(
           value,
@@ -975,7 +1016,7 @@ class _DatePickerTile extends StatelessWidget {
             color: context.folioTextPrimary,
             fontSize: 13.5,
             fontWeight: FontWeight.w600,
-          ),
+          ).tabular,
         ),
       ),
     );

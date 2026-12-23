@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/services/platform_channel_service.dart';
+import '../../core/ui/folio_toast.dart';
 import '../../data/db/app_database.dart';
 import '../../data/providers/folio_providers.dart';
 import 'parser/statement_models.dart';
@@ -30,16 +31,12 @@ abstract final class StatementImportCoordinator {
       payload = await ref.read(platformChannelProvider).openPdfFile();
     } on UnsupportedError catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message ?? 'Unsupported platform.')),
-        );
+        FolioToast.warning(context, e.message ?? 'Unsupported platform.');
       }
       return;
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open PDF: $e')),
-        );
+        FolioToast.error(context, 'Could not open PDF: $e');
       }
       return;
     }
@@ -61,7 +58,6 @@ abstract final class StatementImportCoordinator {
     required IncomingPdfPayload payload,
     CreditCardEntry? preselectedCard,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
     // Wait for encrypted vault stream's first emission so cold-start PDF
     // intents never race ahead of saved cards loading.
     List<CreditCardEntry> cards;
@@ -128,7 +124,7 @@ abstract final class StatementImportCoordinator {
       }
 
       if (result is PdfUnlockError) {
-        messenger.showSnackBar(SnackBar(content: Text(result.message)));
+        if (context.mounted) FolioToast.error(context, result.message);
         return;
       }
 
@@ -146,12 +142,9 @@ abstract final class StatementImportCoordinator {
     if (extractedText == null || !context.mounted) return;
     if (extractedText.trim().isEmpty &&
         (fallbackLayoutText == null || fallbackLayoutText.trim().isEmpty)) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No selectable text found. Scanned image PDFs are not supported yet.',
-          ),
-        ),
+      FolioToast.warning(
+        context,
+        'No selectable text found. Scanned image PDFs are not supported yet.',
       );
       return;
     }

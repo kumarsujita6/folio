@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/motion/folio_motion.dart';
@@ -167,7 +168,12 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+        padding: const EdgeInsets.fromLTRB(
+          FolioSpacing.lg,
+          FolioSpacing.sm,
+          FolioSpacing.lg,
+          FolioSpacing.xl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,12 +183,12 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: context.folioBorder,
-                  borderRadius: BorderRadius.circular(999),
+                  color: context.folioBorderFocused,
+                  borderRadius: BorderRadius.circular(FolioRadius.pill),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: FolioSpacing.md),
             Row(
               children: [
                 Expanded(
@@ -193,35 +199,38 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
                 ),
                 IconButton(
                   onPressed: _downloading ? null : () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const Icon(LucideIcons.x, size: 20),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: FolioSpacing.xs),
 
             // Version pill + APK size
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: FolioSpacing.xs,
+              runSpacing: FolioSpacing.xs,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FolioSpacing.sm,
+                    vertical: FolioSpacing.xxs,
+                  ),
                   decoration: BoxDecoration(
-                    color: FolioColors.emerald.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
+                    color: context.folioSuccess.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(FolioRadius.pill),
                     border: Border.all(
-                      color: FolioColors.emerald.withValues(alpha: 0.4),
+                      color: context.folioSuccess.withValues(alpha: 0.35),
+                      width: FolioBorders.hairline,
                     ),
                   ),
                   child: Text(
                     '${widget.installedVersion.displayTag} \u2192 ${update.tagName}',
-                    style: const TextStyle(
-                      color: FolioColors.emerald,
+                    style: TextStyle(
+                      color: context.folioSuccess,
                       fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                    ),
+                      fontWeight: FontWeight.w700,
+                    ).tabular,
                   ),
                 ),
                 if (update.architecture != null || update.apkSizeBytes > 0)
@@ -235,44 +244,50 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
                       color: context.folioTextSecondary,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                    ),
+                    ).tabular,
                   ),
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FolioSpacing.xs,
+                    vertical: FolioSpacing.xxs,
+                  ),
                   decoration: BoxDecoration(
-                    color: context.folioElevated,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: context.folioBorder),
+                    color: context.folioSurface2,
+                    borderRadius: BorderRadius.circular(FolioRadius.pill),
+                    border: Border.all(
+                      color: context.folioBorder,
+                      width: FolioBorders.hairline,
+                    ),
                   ),
                   child: Text(
                     update.hasChecksum ? 'SHA-256 ready' : 'Signature checked',
                     style: TextStyle(
                       color: context.folioTextMuted,
                       fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: FolioSpacing.md),
 
             Text(
               'RELEASE NOTES',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    letterSpacing: 1.1,
-                  ),
+              style: Theme.of(context).textTheme.labelSmall,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: FolioSpacing.xs),
             Container(
               width: double.infinity,
               constraints: const BoxConstraints(maxHeight: 190),
-              padding: const EdgeInsets.all(13),
+              padding: const EdgeInsets.all(FolioSpacing.sm),
               decoration: BoxDecoration(
-                color: context.folioElevated,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: context.folioBorder),
+                color: context.folioSurface2,
+                borderRadius: BorderRadius.circular(FolioRadius.sm),
+                border: Border.all(
+                  color: context.folioBorder,
+                  width: FolioBorders.hairline,
+                ),
               ),
               child: SingleChildScrollView(
                 child: Text(
@@ -285,26 +300,26 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: FolioSpacing.md),
 
             if (_downloading) ...[
               ClipRRect(
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(FolioRadius.pill),
                 child: TweenAnimationBuilder<double>(
                   tween: Tween<double>(end: progress),
                   duration: FolioMotion.durationOf(context, FolioMotion.fast),
                   curve: FolioMotion.curveOf(context, FolioMotion.easeOut),
                   builder: (context, val, _) => LinearProgressIndicator(
                     value: _bytesTotal > 0 ? val : null,
-                    minHeight: 7,
-                    backgroundColor: context.folioElevated,
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      FolioColors.emerald,
+                    minHeight: 6,
+                    backgroundColor: context.folioSurface2,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      context.folioSuccess,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 7),
+              const SizedBox(height: FolioSpacing.xs),
               Text(
                 _bytesTotal > 0
                     ? '$pct% \u00B7 ${_formatMb(_bytesReceived)} / ${_formatMb(_bytesTotal)} MB'
@@ -312,102 +327,114 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
                 style: TextStyle(
                   color: context.folioTextSecondary,
                   fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+                  fontWeight: FontWeight.w600,
+                ).tabular,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: FolioSpacing.sm),
             ],
 
             if (_statusBadge != null && !_downloading) ...[
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: FolioSpacing.sm,
+                  vertical: FolioSpacing.xs,
+                ),
                 decoration: BoxDecoration(
-                  color: (_verified ? FolioColors.emerald : FolioColors.amber)
+                  color: (_verified
+                          ? context.folioSuccess
+                          : context.folioWarning)
                       .withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(FolioRadius.sm),
                   border: Border.all(
-                    color: (_verified ? FolioColors.emerald : FolioColors.amber)
-                        .withValues(alpha: 0.35),
+                    color: (_verified
+                            ? context.folioSuccess
+                            : context.folioWarning)
+                        .withValues(alpha: 0.30),
+                    width: FolioBorders.hairline,
                   ),
                 ),
                 child: Row(
                   children: [
                     Icon(
-                      _verified
-                          ? Icons.verified_rounded
-                          : Icons.shield_outlined,
+                      _verified ? LucideIcons.badgeCheck : LucideIcons.shield,
                       size: 16,
-                      color:
-                          _verified ? FolioColors.emerald : FolioColors.amber,
+                      color: _verified
+                          ? context.folioSuccess
+                          : context.folioWarning,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: FolioSpacing.xs),
                     Expanded(
                       child: Text(
                         _statusBadge!,
                         style: TextStyle(
                           color: _verified
-                              ? FolioColors.emerald
-                              : FolioColors.amber,
+                              ? context.folioSuccess
+                              : context.folioWarning,
                           fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: FolioSpacing.sm),
             ],
 
             if (_error != null) ...[
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(11),
+                padding: const EdgeInsets.all(FolioSpacing.sm),
                 decoration: BoxDecoration(
-                  color: FolioColors.crimson.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
+                  color: context.folioError.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(FolioRadius.sm),
                   border: Border.all(
-                    color: FolioColors.crimson.withValues(alpha: 0.35),
+                    color: context.folioError.withValues(alpha: 0.30),
+                    width: FolioBorders.hairline,
                   ),
                 ),
                 child: Text(
                   _error!,
-                  style: const TextStyle(
-                    color: FolioColors.crimson,
+                  style: TextStyle(
+                    color: context.folioError,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: FolioSpacing.sm),
             ],
 
             if (!_canInstall && !_downloading) ...[
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () async {
-                    HapticFeedback.lightImpact();
-                    await ref
-                        .read(appUpdateServiceProvider)
-                        .openUnknownSourcesSettings();
-                  },
-                  icon: const Icon(Icons.admin_panel_settings_outlined, size: 19),
-                  label: const Text('Allow Installs from Folio'),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              FolioPressScale(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () async {
+                      HapticFeedback.lightImpact();
+                      await ref
+                          .read(appUpdateServiceProvider)
+                          .openUnknownSourcesSettings();
+                    },
+                    icon: const Icon(LucideIcons.shieldAlert, size: 18),
+                    label: const Text('Allow Installs from Folio'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: FolioSpacing.sm,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                      ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: FolioSpacing.xs),
               Center(
                 child: Text(
                   'Grant permission once so Android can install the verified APK.',
+                  textAlign: TextAlign.center,
                   style: TextStyle(
                     color: context.folioTextMuted,
                     fontSize: 11,
@@ -415,37 +442,48 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
                 ),
               ),
             ] else if (_downloading) ...[
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    _cancelToken?.cancel();
-                  },
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  label: const Text('Cancel Download'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              FolioPressScale(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      _cancelToken?.cancel();
+                    },
+                    icon: const Icon(LucideIcons.x, size: 17),
+                    label: const Text('Cancel Download'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: FolioSpacing.sm,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                      ),
                     ),
                   ),
                 ),
               ),
             ] else ...[
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _startDownloadAndInstall,
-                  icon: const Icon(Icons.system_update_rounded, size: 19),
-                  label: const Text(
-                    'Download & Install',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                  ),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              FolioPressScale(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _startDownloadAndInstall,
+                    icon: const Icon(LucideIcons.download, size: 18),
+                    label: const Text(
+                      'Download & Install',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: FolioSpacing.sm,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                      ),
                     ),
                   ),
                 ),

@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
@@ -143,17 +145,15 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
       await ref
           .read(pendingSmsUpdatesProvider.notifier)
           .dismissAllAndAdvanceCheckpoint();
-      HapticFeedback.mediumImpact();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              appliedCount > 0
-                  ? 'Applied $appliedCount alert update${appliedCount == 1 ? '' : 's'} locally.'
-                  : 'Checkpoint saved. No matching accounts needed updates.',
-            ),
-          ),
-        );
+        final msg = appliedCount > 0
+            ? 'Applied $appliedCount alert update${appliedCount == 1 ? '' : 's'} locally.'
+            : 'Checkpoint saved. No matching accounts needed updates.';
+        if (appliedCount > 0) {
+          FolioToast.success(context, msg);
+        } else {
+          FolioToast.info(context, msg);
+        }
         Navigator.pop(context);
       }
     } finally {
@@ -195,7 +195,12 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+        padding: const EdgeInsets.fromLTRB(
+          FolioSpacing.lg,
+          FolioSpacing.sm,
+          FolioSpacing.lg,
+          FolioSpacing.xl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -205,42 +210,43 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: context.folioBorder,
-                  borderRadius: BorderRadius.circular(999),
+                  color: context.folioBorderFocused,
+                  borderRadius: BorderRadius.circular(FolioRadius.pill),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: FolioSpacing.md),
             Text(
               'Review Alerts (${widget.updates.length})',
-              style: Theme.of(context).textTheme.titleLarge,
+              style: Theme.of(context).textTheme.titleLarge?.tabular,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: FolioSpacing.xxs),
             Text(
               'Parsed strictly on-device. Raw SMS/email bodies are never stored or sent off-device.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: FolioSpacing.sm),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 340),
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: widget.updates.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                separatorBuilder: (_, _) =>
+                    const SizedBox(height: FolioSpacing.xs),
                 itemBuilder: (context, idx) {
                   final u = widget.updates[idx];
                   final checked = _selectedIndices.contains(idx);
                   final icon = switch (u.type) {
-                    SmsUpdateType.cardBillDue => Icons.credit_card_rounded,
-                    SmsUpdateType.cardSpend => Icons.receipt_long_rounded,
+                    SmsUpdateType.cardBillDue => LucideIcons.creditCard,
+                    SmsUpdateType.cardSpend => LucideIcons.receiptText,
                     SmsUpdateType.paymentConfirmation =>
-                      Icons.check_circle_rounded,
-                    SmsUpdateType.loanEmiDue => Icons.event_repeat_rounded,
-                    SmsUpdateType.bankBalance => Icons.account_balance_rounded,
+                      LucideIcons.circleCheck,
+                    SmsUpdateType.loanEmiDue => LucideIcons.repeat,
+                    SmsUpdateType.bankBalance => LucideIcons.landmark,
                   };
                   final color = u.type == SmsUpdateType.paymentConfirmation ||
                           u.isCredit
-                      ? FolioColors.emerald
+                      ? context.folioSuccess
                       : context.folioAccent;
                   final sourceBadge = u.source == 'imap' ? 'IMAP' : 'SMS';
                   final avlText = u.availableLimit != null
@@ -248,9 +254,12 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                       : '';
                   return Container(
                     decoration: BoxDecoration(
-                      color: context.folioSurface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: context.folioBorder),
+                      color: context.folioSurface1,
+                      borderRadius: BorderRadius.circular(FolioRadius.md),
+                      border: Border.all(
+                        color: context.folioBorder,
+                        width: FolioBorders.hairline,
+                      ),
                     ),
                     child: CheckboxListTile(
                       value: checked,
@@ -264,24 +273,24 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                           }
                         });
                       },
-                      secondary: Icon(icon, color: color, size: 20),
+                      secondary: Icon(icon, color: color, size: 19),
                       title: Text(
                         u.summary,
                         style: const TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
+                          fontWeight: FontWeight.w600,
+                        ).tabular,
                       ),
                       subtitle: Text(
                         '$sourceBadge \u00B7 ${CurrencyFormatter.formatInr(u.amount)}$avlText',
-                        style: Theme.of(context).textTheme.bodySmall,
+                        style: Theme.of(context).textTheme.bodySmall?.tabular,
                       ),
                     ),
                   );
                 },
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: FolioSpacing.md),
             Row(
               children: [
                 Expanded(
@@ -297,7 +306,7 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                     child: const Text('Dismiss'),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: FolioSpacing.sm),
                 Expanded(
                   flex: 2,
                   child: FilledButton(

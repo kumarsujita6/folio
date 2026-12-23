@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_colors.dart';
@@ -89,7 +90,12 @@ class _NfcScanSheetState extends ConsumerState<NfcScanSheet>
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
+        padding: const EdgeInsets.fromLTRB(
+          FolioSpacing.xl,
+          FolioSpacing.sm,
+          FolioSpacing.xl,
+          FolioSpacing.xl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -97,35 +103,35 @@ class _NfcScanSheetState extends ConsumerState<NfcScanSheet>
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: context.folioBorder,
-                borderRadius: BorderRadius.circular(999),
+                color: context.folioBorderFocused,
+                borderRadius: BorderRadius.circular(FolioRadius.pill),
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: FolioSpacing.xl),
             if (_checking)
               const Padding(
-                padding: EdgeInsets.symmetric(vertical: 36),
+                padding: EdgeInsets.symmetric(vertical: FolioSpacing.xxl),
                 child: CircularProgressIndicator(strokeWidth: 2.5),
               )
             else if (_availability == NfcAvailability.unavailable) ...[
               Icon(
-                Icons.nfc_rounded,
-                size: 46,
+                LucideIcons.nfc,
+                size: 40,
                 color: context.folioTextMuted,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: FolioSpacing.sm),
               Text(
                 'NFC unavailable on this device',
                 style: Theme.of(context).textTheme.titleLarge,
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: FolioSpacing.xs),
               Text(
                 'You can add your card manually using only the last 4 digits.',
                 style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: FolioSpacing.lg),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
@@ -134,24 +140,24 @@ class _NfcScanSheetState extends ConsumerState<NfcScanSheet>
                 ),
               ),
             ] else if (_availability == NfcAvailability.disabled) ...[
-              const Icon(
-                Icons.sensors_off_rounded,
-                size: 46,
-                color: FolioColors.amber,
+              Icon(
+                LucideIcons.nfc,
+                size: 40,
+                color: context.folioWarning,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: FolioSpacing.sm),
               Text(
                 'Turn on NFC to tap your card',
                 style: Theme.of(context).textTheme.titleLarge,
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: FolioSpacing.xs),
               Text(
                 'Folio reads only the last 4 digits and network offline. Full card numbers and expiry dates are immediately discarded in RAM.',
                 style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: FolioSpacing.lg),
               Row(
                 children: [
                   Expanded(
@@ -160,7 +166,7 @@ class _NfcScanSheetState extends ConsumerState<NfcScanSheet>
                       child: const Text('Cancel'),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: FolioSpacing.sm),
                   Expanded(
                     child: FilledButton(
                       onPressed: () async {
@@ -202,28 +208,28 @@ class _NfcScanSheetState extends ConsumerState<NfcScanSheet>
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: _succeeded
-                            ? FolioColors.emerald
-                            : context.folioElevated,
+                            ? FolioColors.emeraldLight
+                            : context.folioSurface2,
                         border: Border.all(
                           color: _succeeded
-                              ? FolioColors.emerald
-                              : context.folioAccent.withValues(alpha: 0.65),
-                          width: 1.6,
+                              ? FolioColors.emeraldLight
+                              : context.folioAccent.withValues(alpha: 0.55),
+                          width: 1.5,
                         ),
                       ),
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 220),
                         child: _succeeded
                             ? const Icon(
-                                Icons.check_rounded,
+                                LucideIcons.check,
                                 key: ValueKey('ok'),
-                                size: 36,
+                                size: 32,
                                 color: Colors.white,
                               )
                             : Icon(
-                                Icons.contactless_rounded,
+                                LucideIcons.nfc,
                                 key: const ValueKey('scan'),
-                                size: 34,
+                                size: 30,
                                 color: context.folioAccent,
                               ),
                       ),
@@ -231,28 +237,28 @@ class _NfcScanSheetState extends ConsumerState<NfcScanSheet>
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: FolioSpacing.md),
               Text(
                 _succeeded
                     ? 'Card detected (${_result?.network} \u2022\u2022 ${_result?.last4})'
                     : 'Hold card behind your phone',
-                style: Theme.of(context).textTheme.titleLarge,
+                style: Theme.of(context).textTheme.titleLarge?.tabular,
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: FolioSpacing.xs),
               Text(
                 _statusMessage ??
                     'Reads only last 4 digits and network offline. Full card number & expiry are immediately discarded in RAM.',
                 style: TextStyle(
                   color: _statusMessage != null
-                      ? FolioColors.amber
+                      ? context.folioWarning
                       : context.folioTextSecondary,
                   fontSize: 12.5,
                   height: 1.4,
                 ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: FolioSpacing.xs),
               Text(
                 'Note: contactless support varies by issuer (especially RuPay, Amex & Diners Club).',
                 style: TextStyle(
@@ -261,7 +267,7 @@ class _NfcScanSheetState extends ConsumerState<NfcScanSheet>
                 ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: FolioSpacing.lg),
               if (!_succeeded)
                 SizedBox(
                   width: double.infinity,
@@ -297,7 +303,7 @@ class _NfcRadarPainter extends CustomPainter {
         Paint()
           ..color = color.withValues(alpha: alpha)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6,
+          ..strokeWidth = 1.5,
       );
     }
   }

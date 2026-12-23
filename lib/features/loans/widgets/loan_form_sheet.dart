@@ -1,8 +1,10 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/theme/folio_tokens.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
@@ -139,12 +141,17 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: context.folioBorder,
-                borderRadius: BorderRadius.circular(999),
+                color: context.folioBorderFocused,
+                borderRadius: BorderRadius.circular(FolioRadius.pill),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
+              padding: const EdgeInsets.fromLTRB(
+                FolioSpacing.lg,
+                FolioSpacing.sm,
+                FolioSpacing.sm,
+                FolioSpacing.xs,
+              ),
               child: Row(
                 children: [
                   Text(
@@ -154,7 +161,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
                   const Spacer(),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
+                    icon: const Icon(LucideIcons.x, size: 20),
                   ),
                 ],
               ),

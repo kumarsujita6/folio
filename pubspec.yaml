@@ -1,7 +1,7 @@
 name: folio
 description: "Offline-first, zero-tracking personal wallet for credit cards, loans/EMIs, and bank accounts."
 publish_to: 'none'
-version: 0.5.1+11
+version: 0.5.2+12
 
 environment:
   sdk: ^3.14.3
@@ -16,6 +16,7 @@ dependencies:
   flutter_secure_storage: ^11.2.0
   intl: ^0.20.3
   local_auth: ^3.0.4
+  lucide_icons_flutter: ^4.0.5
   material_ui: ^1.1.0
   path: ^1.9.1
   path_provider: ^2.1.7
@@ -52,3 +53,15 @@ flutter_launcher_icons:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+

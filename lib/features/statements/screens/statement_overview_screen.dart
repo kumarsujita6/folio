@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_colors.dart';
@@ -78,7 +79,7 @@ class _StatementOverviewScreenState
         actions: [
           IconButton(
             tooltip: 'Delete Statement',
-            icon: const Icon(Icons.delete_outline_rounded),
+            icon: const Icon(LucideIcons.trash2, size: 19),
             onPressed: () async {
               final ok = await showDialog<bool>(
                 context: context,
@@ -94,7 +95,8 @@ class _StatementOverviewScreenState
                     ),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: FolioColors.crimson,
+                        backgroundColor: FolioColors.roseLight,
+                        foregroundColor: Colors.white,
                       ),
                       onPressed: () => Navigator.pop(ctx, true),
                       child: const Text('Delete'),
@@ -383,10 +385,10 @@ class _StatementOverviewScreenState
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   hintText: 'Search merchant, category, or alert\u2026',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  prefixIcon: const Icon(LucideIcons.search, size: 18),
                   suffixIcon: _searchCtrl.text.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(Icons.close_rounded, size: 18),
+                          icon: const Icon(LucideIcons.x, size: 17),
                           onPressed: () {
                             _searchCtrl.clear();
                             setState(() {});
@@ -581,17 +583,17 @@ class _StatementOverviewScreenState
 
   IconData _categoryIcon(String category) {
     return switch (category) {
-      StatementCategories.foodDining => Icons.restaurant_rounded,
-      StatementCategories.shopping => Icons.shopping_bag_outlined,
-      StatementCategories.travelFuel => Icons.flight_takeoff_rounded,
-      StatementCategories.billsUtilities => Icons.bolt_rounded,
-      StatementCategories.insurance => Icons.shield_outlined,
-      StatementCategories.subscriptions => Icons.autorenew_rounded,
-      StatementCategories.health => Icons.favorite_border_rounded,
-      StatementCategories.paymentsCredits => Icons.check_circle_outline_rounded,
-      StatementCategories.transfers => Icons.swap_horiz_rounded,
-      StatementCategories.feesInterest => Icons.warning_amber_rounded,
-      _ => Icons.receipt_outlined,
+      StatementCategories.foodDining => LucideIcons.utensilsCrossed,
+      StatementCategories.shopping => LucideIcons.shoppingBag,
+      StatementCategories.travelFuel => LucideIcons.planeTakeoff,
+      StatementCategories.billsUtilities => LucideIcons.zap,
+      StatementCategories.insurance => LucideIcons.shield,
+      StatementCategories.subscriptions => LucideIcons.refreshCw,
+      StatementCategories.health => LucideIcons.heartPulse,
+      StatementCategories.paymentsCredits => LucideIcons.circleCheck,
+      StatementCategories.transfers => LucideIcons.arrowLeftRight,
+      StatementCategories.feesInterest => LucideIcons.triangleAlert,
+      _ => LucideIcons.receipt,
     };
   }
 }
@@ -612,8 +614,11 @@ class _ExtendedStatItem extends StatelessWidget {
           style: TextStyle(
             color: context.folioTextMuted,
             fontSize: 9.5,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.7,
+            fontWeight: FontWeight.w600,
+            letterSpacing: FolioTypography.trackingPx(
+              9.5,
+              FolioTypography.microLabelTrackingEm,
+            ),
           ),
         ),
         const SizedBox(height: 2),
@@ -622,9 +627,8 @@ class _ExtendedStatItem extends StatelessWidget {
           style: TextStyle(
             color: context.folioTextPrimary,
             fontSize: 13,
-            fontWeight: FontWeight.w700,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+            fontWeight: FontWeight.w600,
+          ).tabular,
         ),
       ],
     );
@@ -645,11 +649,14 @@ class _HeroStatBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(FolioSpacing.sm),
       decoration: BoxDecoration(
-        color: context.folioElevated,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.folioBorder),
+        color: context.folioSurface2,
+        borderRadius: BorderRadius.circular(FolioRadius.sm),
+        border: Border.all(
+          color: context.folioBorder,
+          width: FolioBorders.hairline,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -659,19 +666,21 @@ class _HeroStatBox extends StatelessWidget {
             style: TextStyle(
               color: context.folioTextMuted,
               fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
+              fontWeight: FontWeight.w600,
+              letterSpacing: FolioTypography.trackingPx(
+                10,
+                FolioTypography.microLabelTrackingEm,
+              ),
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: FolioSpacing.xxs),
           Text(
             value,
             style: TextStyle(
               color: valueColor ?? context.folioTextPrimary,
               fontSize: 16,
-              fontWeight: FontWeight.w800,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+              fontWeight: FontWeight.w700,
+            ).tabular,
           ),
         ],
       ),
@@ -693,18 +702,21 @@ class _FeeAlertBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isSevere = totalFees > 0;
-    final color = isSevere ? FolioColors.crimson : FolioColors.amber;
+    final color = isSevere ? context.folioError : context.folioWarning;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(FolioRadius.lg),
         child: Container(
-          padding: const EdgeInsets.all(15),
+          padding: const EdgeInsets.all(FolioSpacing.md),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.11),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: color.withValues(alpha: 0.4)),
+            borderRadius: BorderRadius.circular(FolioRadius.lg),
+            border: Border.all(
+              color: color.withValues(alpha: 0.35),
+              width: FolioBorders.hairline,
+            ),
           ),
           child: Row(
             children: [
@@ -712,18 +724,16 @@ class _FeeAlertBanner extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(12),
+                  color: color.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(FolioRadius.sm),
                 ),
                 child: Icon(
-                  isSevere
-                      ? Icons.report_problem_rounded
-                      : Icons.warning_amber_rounded,
+                  isSevere ? LucideIcons.circleAlert : LucideIcons.triangleAlert,
                   color: color,
-                  size: 21,
+                  size: 19,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: FolioSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -735,17 +745,17 @@ class _FeeAlertBanner extends StatelessWidget {
                       style: TextStyle(
                         color: color,
                         fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
+                        fontWeight: FontWeight.w700,
+                      ).tabular,
                     ),
                     Text(
                       'Tap to filter ${flaggedTxs.length} flagged item${flaggedTxs.length == 1 ? '' : 's'} below',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: Theme.of(context).textTheme.bodySmall?.tabular,
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: color),
+              Icon(LucideIcons.chevronRight, size: 18, color: color),
             ],
           ),
         ),
@@ -775,9 +785,12 @@ class _CategoryBarRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(FolioRadius.sm),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+        padding: const EdgeInsets.symmetric(
+          vertical: FolioSpacing.xs,
+          horizontal: FolioSpacing.xxs,
+        ),
         child: Column(
           children: [
             Row(
@@ -790,14 +803,14 @@ class _CategoryBarRow extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: FolioSpacing.xs),
                 Expanded(
                   child: Text(
                     category,
                     style: TextStyle(
                       color: context.folioTextPrimary,
                       fontSize: 13,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                     ),
                   ),
                 ),
@@ -806,19 +819,18 @@ class _CategoryBarRow extends StatelessWidget {
                   style: TextStyle(
                     color: context.folioTextSecondary,
                     fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                    fontWeight: FontWeight.w600,
+                  ).tabular,
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: FolioSpacing.xs),
             ClipRRect(
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: BorderRadius.circular(FolioRadius.pill),
               child: LinearProgressIndicator(
                 value: fraction.clamp(0.02, 1.0),
-                minHeight: selected ? 7 : 5,
-                backgroundColor: context.folioElevated,
+                minHeight: selected ? 6 : 4,
+                backgroundColor: context.folioSurface2,
                 valueColor: AlwaysStoppedAnimation<Color>(color),
               ),
             ),
@@ -848,14 +860,18 @@ class _FilterChipPill extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        padding: const EdgeInsets.symmetric(
+          horizontal: FolioSpacing.sm,
+          vertical: FolioSpacing.xs,
+        ),
         decoration: BoxDecoration(
           color: selected
               ? activeColor.withValues(alpha: 0.16)
-              : context.folioSurface,
-          borderRadius: BorderRadius.circular(999),
+              : context.folioSurface1,
+          borderRadius: BorderRadius.circular(FolioRadius.pill),
           border: Border.all(
             color: selected ? activeColor : context.folioBorder,
+            width: FolioBorders.hairline,
           ),
         ),
         child: Text(
@@ -863,8 +879,8 @@ class _FilterChipPill extends StatelessWidget {
           style: TextStyle(
             color: selected ? activeColor : context.folioTextSecondary,
             fontSize: 12,
-            fontWeight: FontWeight.w700,
-          ),
+            fontWeight: FontWeight.w600,
+          ).tabular,
         ),
       ),
     );
@@ -887,21 +903,22 @@ class _TransactionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 9),
+      margin: const EdgeInsets.only(bottom: FolioSpacing.xs),
       decoration: BoxDecoration(
-        color: context.folioSurface,
-        borderRadius: BorderRadius.circular(16),
+        color: context.folioSurface1,
+        borderRadius: BorderRadius.circular(FolioRadius.md),
         border: Border.all(
           color: tx.isFlaggedFee
-              ? FolioColors.amber.withValues(alpha: 0.45)
+              ? context.folioWarning.withValues(alpha: 0.45)
               : context.folioBorder,
+          width: FolioBorders.hairline,
         ),
       ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(FolioRadius.md),
         child: Padding(
-          padding: const EdgeInsets.all(13),
+          padding: const EdgeInsets.all(FolioSpacing.sm),
           child: Row(
             children: [
               Container(
@@ -909,11 +926,11 @@ class _TransactionRow extends StatelessWidget {
                 height: 38,
                 decoration: BoxDecoration(
                   color: categoryColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(FolioRadius.sm),
                 ),
                 child: Icon(categoryIcon, size: 18, color: categoryColor),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: FolioSpacing.sm),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -925,53 +942,58 @@ class _TransactionRow extends StatelessWidget {
                       style: TextStyle(
                         color: context.folioTextPrimary,
                         fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '${DueDateUtils.formatShort(tx.txDate)} \u00B7 ${tx.category}',
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: Theme.of(context).textTheme.bodySmall?.tabular,
                     ),
-                    if (StatementTextUtils.isEmiInstallmentMerchant(tx.merchant)) ...[
-                      const SizedBox(height: 4),
+                    if (StatementTextUtils.isEmiInstallmentMerchant(
+                      tx.merchant,
+                    )) ...[
+                      const SizedBox(height: FolioSpacing.xxs),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
+                          horizontal: FolioSpacing.xs,
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: context.folioElevated,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: context.folioBorder),
+                          color: context.folioSurface2,
+                          borderRadius: BorderRadius.circular(FolioRadius.xs),
+                          border: Border.all(
+                            color: context.folioBorder,
+                            width: FolioBorders.hairline,
+                          ),
                         ),
                         child: Text(
                           'EMI Installment',
                           style: TextStyle(
                             color: context.folioTextSecondary,
                             fontSize: 10,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                     ],
                     if (tx.isFlaggedFee && tx.flagReason.isNotEmpty) ...[
-                      const SizedBox(height: 4),
+                      const SizedBox(height: FolioSpacing.xxs),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
+                          horizontal: FolioSpacing.xs,
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: FolioColors.amber.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(6),
+                          color: context.folioWarning.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(FolioRadius.xs),
                         ),
                         child: Text(
                           tx.flagReason,
-                          style: const TextStyle(
-                            color: FolioColors.amber,
+                          style: TextStyle(
+                            color: context.folioWarning,
                             fontSize: 10,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -979,19 +1001,18 @@ class _TransactionRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: FolioSpacing.sm),
               Text(
                 '${tx.isCredit ? '+' : ''}${CurrencyFormatter.formatInr(tx.amount)}',
                 style: TextStyle(
                   color: tx.isCredit
-                      ? FolioColors.emerald
+                      ? context.folioSuccess
                       : (tx.isFlaggedFee
-                          ? FolioColors.amber
+                          ? context.folioWarning
                           : context.folioTextPrimary),
                   fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+                  fontWeight: FontWeight.w700,
+                ).tabular,
               ),
             ],
           ),

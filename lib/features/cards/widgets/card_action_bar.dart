@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
@@ -43,18 +45,21 @@ class CardActionBar extends StatelessWidget {
     );
 
     final urgencyColor = switch (urgency) {
-      DueUrgency.paid => FolioColors.emerald,
-      DueUrgency.critical => FolioColors.crimson,
-      DueUrgency.warning => FolioColors.amber,
+      DueUrgency.paid => context.folioSuccess,
+      DueUrgency.critical => context.folioError,
+      DueUrgency.warning => context.folioWarning,
       DueUrgency.normal => context.folioTextSecondary,
     };
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(FolioSpacing.md),
       decoration: BoxDecoration(
-        color: context.folioSurface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: context.folioBorder),
+        color: context.folioSurface1,
+        borderRadius: BorderRadius.circular(FolioRadius.lg),
+        border: Border.all(
+          color: context.folioBorder,
+          width: FolioBorders.hairline,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,14 +70,16 @@ class CardActionBar extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: FolioSpacing.sm,
+                      vertical: FolioSpacing.xxs,
+                    ),
                     decoration: BoxDecoration(
                       color: urgencyColor.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(FolioRadius.pill),
                       border: Border.all(
-                        color: urgencyColor.withValues(alpha: 0.35),
-                        width: 0.9,
+                        color: urgencyColor.withValues(alpha: 0.32),
+                        width: FolioBorders.hairline,
                       ),
                     ),
                     child: Row(
@@ -86,7 +93,7 @@ class CardActionBar extends StatelessWidget {
                             color: urgencyColor,
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: FolioSpacing.xs),
                         Flexible(
                           child: Text(
                             statusLabel,
@@ -96,8 +103,8 @@ class CardActionBar extends StatelessWidget {
                             style: TextStyle(
                               color: urgencyColor,
                               fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
+                              fontWeight: FontWeight.w600,
+                            ).tabular,
                           ),
                         ),
                       ],
@@ -105,41 +112,45 @@ class CardActionBar extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: () {
-                  HapticFeedback.lightImpact();
-                  onOpenDetail();
-                },
-                style: TextButton.styleFrom(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Details',
-                      style: TextStyle(
-                        color: context.folioTextSecondary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+              const SizedBox(width: FolioSpacing.xs),
+              FolioPressScale(
+                child: TextButton(
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    onOpenDetail();
+                  },
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: FolioSpacing.xs,
+                      vertical: FolioSpacing.xxs,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Details',
+                        style: TextStyle(
+                          color: context.folioTextSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 16,
-                      color: context.folioTextSecondary,
-                    ),
-                  ],
+                      const SizedBox(width: FolioSpacing.xxs),
+                      Icon(
+                        LucideIcons.chevronRight,
+                        size: 15,
+                        color: context.folioTextSecondary,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: FolioSpacing.md),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -151,7 +162,7 @@ class CardActionBar extends StatelessWidget {
                       isEffectivelyPaid ? 'STATEMENT TOTAL' : 'REMAINING DUE',
                       style: Theme.of(context).textTheme.labelSmall,
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: FolioSpacing.xxs),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -163,19 +174,18 @@ class CardActionBar extends StatelessWidget {
                         softWrap: false,
                         style: TextStyle(
                           color: isEffectivelyPaid
-                              ? FolioColors.emerald
+                              ? context.folioSuccess
                               : context.folioTextPrimary,
                           fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.6,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: FolioTypography.trackingPx(24, -0.025),
+                        ).tabular,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: FolioSpacing.sm),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -183,14 +193,14 @@ class CardActionBar extends StatelessWidget {
                     'DUE DATE',
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: FolioSpacing.xxs),
                   Text(
                     DueDateUtils.formatShort(dueDate),
                     style: TextStyle(
                       color: context.folioTextPrimary,
                       fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
+                      fontWeight: FontWeight.w600,
+                    ).tabular,
                   ),
                   if (card.minDue > 0 && !isEffectivelyPaid)
                     Text(
@@ -199,84 +209,90 @@ class CardActionBar extends StatelessWidget {
                         color: context.folioTextMuted,
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
-                      ),
+                      ).tabular,
                     ),
                 ],
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: FolioSpacing.md),
           Row(
             children: [
               // Compact Copy \u20B9 icon button
-              IconButton.outlined(
-                tooltip: 'Copy \u20B9',
-                onPressed: () async {
-                  HapticFeedback.lightImpact();
-                  final copyVal = CurrencyFormatter.formatForClipboard(
-                    isEffectivelyPaid ? card.totalDue : remaining,
-                  );
-                  await Clipboard.setData(ClipboardData(text: copyVal));
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Copied \u20B9$copyVal for ${card.bankName} \u2022\u2022 ${card.last4}',
-                        ),
-                        duration: const Duration(seconds: 2),
-                      ),
+              FolioPressScale(
+                child: IconButton.outlined(
+                  tooltip: 'Copy \u20B9',
+                  onPressed: () async {
+                    final copyVal = CurrencyFormatter.formatForClipboard(
+                      isEffectivelyPaid ? card.totalDue : remaining,
                     );
-                  }
-                },
-                style: IconButton.styleFrom(
-                  side: BorderSide(color: context.folioBorder),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    await Clipboard.setData(ClipboardData(text: copyVal));
+                    if (context.mounted) {
+                      FolioToast.success(
+                        context,
+                        'Copied \u20B9$copyVal for ${card.bankName} \u2022\u2022 ${card.last4}',
+                      );
+                    }
+                  },
+                  style: IconButton.styleFrom(
+                    side: BorderSide(
+                      color: context.folioBorder,
+                      width: FolioBorders.hairline,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(FolioRadius.sm),
+                    ),
+                    minimumSize: const Size(44, 44),
                   ),
-                  minimumSize: const Size(44, 44),
+                  icon: const Icon(LucideIcons.copy, size: 17),
                 ),
-                icon: const Icon(Icons.copy_rounded, size: 17),
               ),
               if (!isEffectivelyPaid && onPayTap != null) ...[
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    onPayTap!();
-                  },
-                  icon: const Icon(Icons.bolt_rounded, size: 16),
-                  label: const Text('Pay'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: context.folioAccent,
-                    side: BorderSide(
-                      color: context.folioAccent.withValues(alpha: 0.55),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 11,
-                    ),
-                    minimumSize: const Size(0, 44),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
+                const SizedBox(width: FolioSpacing.xs),
+                FolioPressScale(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      onPayTap!();
+                    },
+                    icon: const Icon(LucideIcons.zap, size: 16),
+                    label: const Text('Pay'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: context.folioAccent,
+                      side: BorderSide(
+                        color: context.folioAccent.withValues(alpha: 0.45),
+                        width: FolioBorders.hairline,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: FolioSpacing.md,
+                        vertical: FolioSpacing.sm,
+                      ),
+                      minimumSize: const Size(0, 44),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                      ),
+                      textStyle: const TextStyle(
+                        fontFamily: FolioTypography.fontFamily,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
               ],
-              const SizedBox(width: 8),
+              const SizedBox(width: FolioSpacing.xs),
               // Morphing emerald checkmark Mark Paid button with burst effect
               Expanded(
                 child: FolioPaidBurstOverlay(
                   triggerKey: card.isPaidThisCycle,
-                  child: _MorphMarkPaidButton(
-                    isPaid: card.isPaidThisCycle,
-                    onTap: () {
-                      HapticFeedback.mediumImpact();
-                      onTogglePaid();
-                    },
+                  child: FolioPressScale(
+                    child: _MorphMarkPaidButton(
+                      isPaid: card.isPaidThisCycle,
+                      onTap: () {
+                        HapticFeedback.mediumImpact();
+                        onTogglePaid();
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -300,7 +316,7 @@ class _MorphMarkPaidButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bgColor = isPaid
-        ? FolioColors.emerald
+        ? FolioColors.emeraldLight
         : (context.isDark
             ? FolioColors.darkTextPrimary
             : const Color(0xFF111318));
@@ -311,16 +327,17 @@ class _MorphMarkPaidButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: FolioMotion.durationOf(context, const Duration(milliseconds: 280)),
+        duration:
+            FolioMotion.durationOf(context, const Duration(milliseconds: 280)),
         curve: FolioMotion.curveOf(context, Curves.easeOutBack),
         height: 44,
         decoration: BoxDecoration(
           color: bgColor,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(FolioRadius.sm),
           boxShadow: isPaid
               ? [
                   BoxShadow(
-                    color: FolioColors.emerald.withValues(alpha: 0.35),
+                    color: FolioColors.emerald.withValues(alpha: 0.30),
                     blurRadius: 16,
                     offset: const Offset(0, 6),
                   ),
@@ -329,7 +346,7 @@ class _MorphMarkPaidButton extends StatelessWidget {
         ),
         child: Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: FolioSpacing.xs),
             child: AnimatedSwitcher(
               duration: FolioMotion.durationOf(
                 context,
@@ -347,9 +364,12 @@ class _MorphMarkPaidButton extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.check_circle_rounded,
-                              size: 18, color: Colors.white),
-                          SizedBox(width: 7),
+                          Icon(
+                            LucideIcons.circleCheck,
+                            size: 17,
+                            color: Colors.white,
+                          ),
+                          SizedBox(width: FolioSpacing.xs),
                           Text(
                             'Paid \u00B7 Undo',
                             maxLines: 1,
@@ -357,20 +377,20 @@ class _MorphMarkPaidButton extends StatelessWidget {
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
                       ),
                     )
                   : FittedBox(
-                      key: ValueKey('unpaid'),
+                      key: const ValueKey('unpaid'),
                       fit: BoxFit.scaleDown,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.check_rounded, size: 18, color: fgColor),
-                          const SizedBox(width: 7),
+                          Icon(LucideIcons.check, size: 17, color: fgColor),
+                          const SizedBox(width: FolioSpacing.xs),
                           Text(
                             'Mark Paid',
                             maxLines: 1,
@@ -378,7 +398,7 @@ class _MorphMarkPaidButton extends StatelessWidget {
                             style: TextStyle(
                               color: fgColor,
                               fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],

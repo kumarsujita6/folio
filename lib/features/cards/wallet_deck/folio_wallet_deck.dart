@@ -211,13 +211,17 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
                             },
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 5,
+                                horizontal: FolioSpacing.sm,
+                                vertical: FolioSpacing.xxs,
                               ),
                               decoration: BoxDecoration(
-                                color: context.folioSurface,
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(color: context.folioBorder),
+                                color: context.folioSurface1,
+                                borderRadius:
+                                    BorderRadius.circular(FolioRadius.pill),
+                                border: Border.all(
+                                  color: context.folioBorder,
+                                  width: FolioBorders.hairline,
+                                ),
                               ),
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -228,9 +232,9 @@ class _FolioWalletDeckState extends State<FolioWalletDeck> {
                                   style: TextStyle(
                                     color: context.folioTextPrimary,
                                     fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w600,
                                     letterSpacing: 0.2,
-                                  ),
+                                  ).tabular,
                                 ),
                               ),
                             ),

@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
@@ -42,10 +43,12 @@ class BankDetailScreen extends ConsumerWidget {
         title: Text(account.accountNickname),
         actions: [
           IconButton(
+            tooltip: 'Edit Account',
             onPressed: () => BankFormSheet.show(context, existing: account),
-            icon: const Icon(Icons.edit_outlined),
+            icon: const Icon(LucideIcons.pencil, size: 19),
           ),
           IconButton(
+            tooltip: 'Delete Account',
             onPressed: () async {
               final ok = await showDialog<bool>(
                 context: context,
@@ -61,7 +64,8 @@ class BankDetailScreen extends ConsumerWidget {
                     ),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: FolioColors.crimson,
+                        backgroundColor: FolioColors.roseLight,
+                        foregroundColor: Colors.white,
                       ),
                       onPressed: () => Navigator.pop(ctx, true),
                       child: const Text('Delete'),
@@ -77,12 +81,17 @@ class BankDetailScreen extends ConsumerWidget {
                 if (context.mounted) Navigator.pop(context);
               }
             },
-            icon: const Icon(Icons.delete_outline_rounded),
+            icon: const Icon(LucideIcons.trash2, size: 19),
           ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+        padding: const EdgeInsets.fromLTRB(
+          FolioSpacing.lg,
+          FolioSpacing.sm,
+          FolioSpacing.lg,
+          FolioSpacing.xxl,
+        ),
         physics: const BouncingScrollPhysics(),
         children: [
           Hero(
@@ -90,9 +99,12 @@ class BankDetailScreen extends ConsumerWidget {
             child: Material(
               type: MaterialType.transparency,
               child: CustomPaint(
-                painter: ProceduralCardPainter(skin: skin, cornerRadius: 22),
+                painter: ProceduralCardPainter(
+                  skin: skin,
+                  cornerRadius: FolioRadius.card,
+                ),
                 child: Padding(
-                  padding: const EdgeInsets.all(22),
+                  padding: const EdgeInsets.all(FolioSpacing.lg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -101,27 +113,33 @@ class BankDetailScreen extends ConsumerWidget {
                         style: TextStyle(
                           color: skin.subtleTextColor,
                           fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.4,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: FolioTypography.trackingPx(
+                            11,
+                            FolioTypography.microLabelTrackingEm,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: FolioSpacing.xs),
                       Text(
                         CurrencyFormatter.formatInr(account.currentBalance),
                         style: TextStyle(
                           color: skin.textColor,
                           fontSize: 32,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: FolioTypography.trackingPx(
+                            32,
+                            FolioTypography.displayTrackingEm,
+                          ),
+                        ).tabular,
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: FolioSpacing.xs),
                       Text(
                         'Account \u2022\u2022 ${account.last4} \u00B7 Updated ${DueDateUtils.formatFull(account.updatedAt)}',
                         style: TextStyle(
                           color: skin.subtleTextColor,
                           fontSize: 12,
-                        ),
+                        ).tabular,
                       ),
                     ],
                   ),
@@ -129,21 +147,22 @@ class BankDetailScreen extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: FolioSpacing.xl),
           Text(
             'LINKED AUTO-DEBIT EMIS',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.2,
-                ),
+            style: Theme.of(context).textTheme.labelSmall,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: FolioSpacing.sm),
           if (linkedLoans.isEmpty)
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(FolioSpacing.lg),
               decoration: BoxDecoration(
-                color: context.folioSurface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: context.folioBorder),
+                color: context.folioSurface1,
+                borderRadius: BorderRadius.circular(FolioRadius.md),
+                border: Border.all(
+                  color: context.folioBorder,
+                  width: FolioBorders.hairline,
+                ),
               ),
               child: Text(
                 'No loan EMIs linked to this bank account.',
@@ -153,26 +172,30 @@ class BankDetailScreen extends ConsumerWidget {
           else
             for (final loan in linkedLoans)
               Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: FolioSpacing.xs),
+                padding: const EdgeInsets.all(FolioSpacing.md),
                 decoration: BoxDecoration(
-                  color: context.folioSurface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: context.folioBorder),
+                  color: context.folioSurface1,
+                  borderRadius: BorderRadius.circular(FolioRadius.md),
+                  border: Border.all(
+                    color: context.folioBorder,
+                    width: FolioBorders.hairline,
+                  ),
                 ),
                 child: Row(
                   children: [
                     Icon(
                       account.currentBalance < loan.emiAmount &&
                               !loan.isPaidThisMonth
-                          ? Icons.warning_amber_rounded
-                          : Icons.event_repeat_rounded,
+                          ? LucideIcons.triangleAlert
+                          : LucideIcons.repeat,
+                      size: 19,
                       color: account.currentBalance < loan.emiAmount &&
                               !loan.isPaidThisMonth
-                          ? FolioColors.crimson
-                          : FolioColors.emerald,
+                          ? context.folioError
+                          : context.folioSuccess,
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: FolioSpacing.sm),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,12 +204,13 @@ class BankDetailScreen extends ConsumerWidget {
                             loan.loanName,
                             style: TextStyle(
                               color: context.folioTextPrimary,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           Text(
                             'Debit on day ${loan.emiDay} \u00B7 ${loan.isPaidThisMonth ? "Paid this month" : "Pending"}',
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style:
+                                Theme.of(context).textTheme.bodySmall?.tabular,
                           ),
                         ],
                       ),
@@ -195,8 +219,8 @@ class BankDetailScreen extends ConsumerWidget {
                       CurrencyFormatter.formatInr(loan.emiAmount),
                       style: TextStyle(
                         color: context.folioTextPrimary,
-                        fontWeight: FontWeight.w800,
-                      ),
+                        fontWeight: FontWeight.w700,
+                      ).tabular,
                     ),
                   ],
                 ),

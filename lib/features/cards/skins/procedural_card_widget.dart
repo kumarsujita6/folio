@@ -113,8 +113,8 @@ class ProceduralCardWidget extends StatelessWidget {
                     ),
                   Padding(
                     padding: compact
-                        ? const EdgeInsets.symmetric(horizontal: 7, vertical: 6)
-                        : const EdgeInsets.all(18),
+                        ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+                        : const EdgeInsets.all(20),
                     child: compact ? _buildCompact(skin) : _buildFull(skin),
                   ),
                 ],

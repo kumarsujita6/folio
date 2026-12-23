@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_colors.dart';
@@ -165,8 +166,8 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
                                       style: TextStyle(
                                         color: context.folioTextSecondary,
                                         fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                      ),
+                                        fontWeight: FontWeight.w700,
+                                      ).tabular,
                                     ),
                                   ),
                                   const Spacer(),
@@ -175,7 +176,8 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
                                     tooltip: 'Close Stack',
                                     onPressed: onClose,
                                     icon: Icon(
-                                      Icons.close_rounded,
+                                      LucideIcons.x,
+                                      size: 20,
                                       color: isDark
                                           ? Colors.white70
                                           : Colors.black54,
@@ -247,7 +249,7 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
                                   TextButton.icon(
                                     onPressed: onManageAddCard,
                                     icon: const Icon(
-                                      Icons.add_card_rounded,
+                                      LucideIcons.creditCardPlus,
                                       size: 16,
                                     ),
                                     label: const Text('Manage / Add >'),

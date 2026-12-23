@@ -1,6 +1,7 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
 import 'core/services/notification_service.dart';
@@ -10,6 +11,8 @@ import 'data/providers/folio_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Strip unused Lucide weight fonts down to a single glyph in release builds.
+  LucideIcons.forceCompileTimeTreeShaking();
 
   // Lock portrait ergonomics for tactile card wallet experience.
   await SystemChrome.setPreferredOrientations([

@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -62,7 +64,7 @@ class HeroCardActionTray extends StatelessWidget {
           child: Transform.translate(
             offset: Offset(0, -18.0 * t),
             child: Padding(
-              padding: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.only(top: FolioSpacing.sm),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -71,22 +73,30 @@ class HeroCardActionTray extends StatelessWidget {
                       statement: latestStatement!,
                       onTap: onOpenStatement!,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: FolioSpacing.xs),
                   ],
                   // Compact Unbilled / + Log strip
                   Container(
-                    padding: const EdgeInsets.fromLTRB(13, 8, 8, 8),
+                    padding: const EdgeInsets.fromLTRB(
+                      FolioSpacing.sm,
+                      FolioSpacing.xs,
+                      FolioSpacing.xs,
+                      FolioSpacing.xs,
+                    ),
                     decoration: BoxDecoration(
-                      color: context.folioSurface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: context.folioBorder),
+                      color: context.folioSurface1,
+                      borderRadius: BorderRadius.circular(FolioRadius.sm),
+                      border: Border.all(
+                        color: context.folioBorder,
+                        width: FolioBorders.hairline,
+                      ),
                     ),
                     child: Row(
                       children: [
                         Expanded(
                           child: InkWell(
                             onTap: onOpenUnbilled,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(FolioRadius.xs),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -97,9 +107,12 @@ class HeroCardActionTray extends StatelessWidget {
                                   style: TextStyle(
                                     color: context.folioTextPrimary,
                                     fontSize: 11.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.4,
-                                  ),
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: FolioTypography.trackingPx(
+                                      11.5,
+                                      0.04,
+                                    ),
+                                  ).tabular,
                                 ),
                                 Text(
                                   'Next bill in ${cycle.daysUntilNextStatement} day${cycle.daysUntilNextStatement == 1 ? '' : 's'}',
@@ -108,34 +121,36 @@ class HeroCardActionTray extends StatelessWidget {
                                   style: TextStyle(
                                     color: context.folioTextMuted,
                                     fontSize: 11,
-                                  ),
+                                  ).tabular,
                                 ),
                               ],
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        TextButton.icon(
-                          onPressed: () {
-                            HapticFeedback.lightImpact();
-                            onLogSpend();
-                          },
-                          icon: const Icon(Icons.add_rounded, size: 16),
-                          label: const Text('Log'),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
+                        const SizedBox(width: FolioSpacing.xs),
+                        FolioPressScale(
+                          child: TextButton.icon(
+                            onPressed: () {
+                              HapticFeedback.lightImpact();
+                              onLogSpend();
+                            },
+                            icon: const Icon(LucideIcons.plus, size: 15),
+                            label: const Text('Log'),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: FolioSpacing.sm,
+                                vertical: FolioSpacing.xxs,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: FolioSpacing.sm),
                   CardActionBar(
                     card: card,
                     onPayTap: onPayTap,
@@ -166,46 +181,52 @@ class _StatementPillMini extends StatelessWidget {
     final month =
         StatementTextUtils.monthNameFromBillingMonth(statement.billingMonth);
     final hasFees = statement.totalFees > 0;
-    final accent = hasFees ? FolioColors.amber : FolioColors.emerald;
+    final accent = hasFees ? context.folioWarning : context.folioSuccess;
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: accent.withValues(alpha: 0.35)),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                hasFees
-                    ? Icons.warning_amber_rounded
-                    : Icons.auto_awesome_rounded,
-                size: 16,
-                color: accent,
+    return FolioPressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(FolioRadius.pill),
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: FolioSpacing.md,
+              vertical: FolioSpacing.xs,
+            ),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(FolioRadius.pill),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.30),
+                width: FolioBorders.hairline,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  hasFees
-                      ? '$month statement ready \u00B7 fees detected'
-                      : '$month statement ready',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  hasFees ? LucideIcons.triangleAlert : LucideIcons.sparkles,
+                  size: 15,
+                  color: accent,
+                ),
+                const SizedBox(width: FolioSpacing.xs),
+                Expanded(
+                  child: Text(
+                    hasFees
+                        ? '$month statement ready \u00B7 fees detected'
+                        : '$month statement ready',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: accent,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              Icon(Icons.chevron_right_rounded, size: 18, color: accent),
-            ],
+                Icon(LucideIcons.chevronRight, size: 16, color: accent),
+              ],
+            ),
           ),
         ),
       ),

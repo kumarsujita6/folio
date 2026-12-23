@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Shared 120Hz motion tokens and physics specs used across Folio.
@@ -24,10 +26,12 @@ abstract final class FolioMotion {
   static const Duration staggerStep = Duration(milliseconds: 35);
   static const Duration entryDuration = Duration(milliseconds: 480);
   static const Duration trayDuration = Duration(milliseconds: 220);
+  static const Duration toastExitDuration = Duration(milliseconds: 160);
 
   static const Curve easeOut = Curves.easeOutCubic;
   static const Curve easeInOut = Curves.easeInOutQuart;
   static const Curve cascadeCurve = Curves.easeOutQuart;
+  static const Curve toastExitCurve = Curves.easeInCubic;
 
   static Duration durationOf(BuildContext context, Duration target) {
     return MediaQuery.disableAnimationsOf(context) ? Duration.zero : target;
@@ -231,3 +235,101 @@ class _RingBurstPainter extends CustomPainter {
   bool shouldRepaint(covariant _RingBurstPainter oldDelegate) =>
       oldDelegate.progress != progress || oldDelegate.color != color;
 }
+
+/// Tactile press-scale wrapper (`1.0 -> 0.97` over `90ms`, spring release back
+/// to `1.0`) powered by a passive [Listener] so it never competes with vertical
+/// scroll views or the Samsung Wallet cascade pull-down gesture.
+class FolioPressScale extends StatefulWidget {
+  const FolioPressScale({
+    super.key,
+    required this.child,
+    this.pressedScale = 0.97,
+    this.enabled = true,
+    this.enableHaptic = false,
+  });
+
+  final Widget child;
+  final double pressedScale;
+  final bool enabled;
+  final bool enableHaptic;
+
+  @override
+  State<FolioPressScale> createState() => _FolioPressScaleState();
+}
+
+class _FolioPressScaleState extends State<FolioPressScale>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  bool _pressed = false;
+  int? _pointerId;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      value: 1.0,
+      lowerBound: 0.9,
+      upperBound: 1.05,
+    );
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _pressDown(PointerDownEvent event) {
+    if (!widget.enabled || _pointerId != null) return;
+    _pointerId = event.pointer;
+    _pressed = true;
+    if (widget.enableHaptic) {
+      HapticFeedback.selectionClick();
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ctrl.value = widget.pressedScale;
+      return;
+    }
+    _ctrl.animateTo(
+      widget.pressedScale,
+      duration: const Duration(milliseconds: 90),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _release(PointerEvent event) {
+    if (event.pointer != _pointerId) return;
+    _pointerId = null;
+    if (!_pressed) return;
+    _pressed = false;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _ctrl.value = 1.0;
+      return;
+    }
+    _ctrl.animateWith(
+      SpringSimulation(FolioMotion.spring, _ctrl.value, 1.0, 0.0),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled) return widget.child;
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _pressDown,
+      onPointerUp: _release,
+      onPointerCancel: _release,
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, child) => Transform.scale(
+          scale: _ctrl.value,
+          alignment: Alignment.center,
+          child: child,
+        ),
+        child: widget.child,
+      ),
+    );
+  }
+}
+

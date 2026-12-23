@@ -1,6 +1,8 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -39,7 +41,7 @@ class LoanCardTile extends StatelessWidget {
     );
     final urgencyColor = switch (urgency) {
       DueUrgency.paid => FolioColors.emerald,
-      DueUrgency.critical => FolioColors.crimson,
+      DueUrgency.critical => FolioColors.rose,
       DueUrgency.warning => FolioColors.amber,
       DueUrgency.normal => context.folioTextSecondary,
     };
@@ -55,276 +57,295 @@ class LoanCardTile extends StatelessWidget {
         linkedBank != null &&
         linkedBank!.currentBalance < loan.emiAmount;
 
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.lightImpact();
-        onTap();
-      },
-      child: Hero(
-        tag: 'loan_card_${loan.id}',
-        child: Material(
-          type: MaterialType.transparency,
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.28),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                  spreadRadius: -6,
-                ),
-              ],
-            ),
-            child: CustomPaint(
-              painter: ProceduralCardPainter(
-                skin: skin,
-                cornerRadius: 22,
-                isCompact: false,
+    return FolioPressScale(
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        child: Hero(
+          tag: 'loan_card_${loan.id}',
+          child: Material(
+            type: MaterialType.transparency,
+            child: Container(
+              margin: const EdgeInsets.only(bottom: FolioSpacing.sm),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(FolioRadius.card),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                    spreadRadius: -6,
+                  ),
+                ],
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${loan.lenderName.toUpperCase()} \u00B7 ${loan.loanType.toUpperCase()}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: skin.subtleTextColor,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.4,
+              child: CustomPaint(
+                painter: ProceduralCardPainter(
+                  skin: skin,
+                  cornerRadius: FolioRadius.card,
+                  isCompact: false,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(FolioSpacing.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${loan.lenderName.toUpperCase()} \u00B7 ${loan.loanType.toUpperCase()}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: skin.subtleTextColor,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: FolioTypography.trackingPx(
+                                      10.5,
+                                      FolioTypography.microLabelTrackingEm,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                loan.loanName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: skin.textColor,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.2,
+                                const SizedBox(height: FolioSpacing.xxs),
+                                Text(
+                                  loan.loanName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: skin.textColor,
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: urgencyColor.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: urgencyColor.withValues(alpha: 0.5),
+                              ],
                             ),
                           ),
-                          child: Text(
-                            statusLabel,
-                            style: TextStyle(
-                              color: skin.textColor,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
+                          const SizedBox(width: FolioSpacing.xs),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: FolioSpacing.xs,
+                              vertical: FolioSpacing.xxs,
+                            ),
+                            decoration: BoxDecoration(
+                              color: urgencyColor.withValues(alpha: 0.22),
+                              borderRadius:
+                                  BorderRadius.circular(FolioRadius.pill),
+                              border: Border.all(
+                                color: urgencyColor.withValues(alpha: 0.45),
+                                width: FolioBorders.hairline,
+                              ),
+                            ),
+                            child: Text(
+                              statusLabel,
+                              style: TextStyle(
+                                color: skin.textColor,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                              ).tabular,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                        ],
+                      ),
+                      const SizedBox(height: FolioSpacing.md),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'MONTHLY EMI',
+                                  style: TextStyle(
+                                    color: skin.subtleTextColor
+                                        .withValues(alpha: 0.8),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: FolioTypography.trackingPx(
+                                      10,
+                                      FolioTypography.microLabelTrackingEm,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  CurrencyFormatter.formatInr(loan.emiAmount),
+                                  style: TextStyle(
+                                    color: skin.textColor,
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.4,
+                                  ).tabular,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                'MONTHLY EMI',
+                                'NEXT DEBIT',
                                 style: TextStyle(
                                   color: skin.subtleTextColor
                                       .withValues(alpha: 0.8),
                                   fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.0,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: FolioTypography.trackingPx(
+                                    10,
+                                    FolioTypography.microLabelTrackingEm,
+                                  ),
                                 ),
                               ),
                               Text(
-                                CurrencyFormatter.formatInr(loan.emiAmount),
+                                DueDateUtils.formatShort(nextDebit),
                                 style: TextStyle(
                                   color: skin.textColor,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ).tabular,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: FolioSpacing.md),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 6,
+                          backgroundColor: Colors.black.withValues(alpha: 0.28),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            completed ? FolioColors.emerald : skin.accentColor,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: FolioSpacing.xs),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '${loan.paidEmis} / ${loan.totalEmis} EMIs paid (${(progress * 100).round()}%)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: skin.subtleTextColor,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ).tabular,
+                            ),
+                          ),
+                          const SizedBox(width: FolioSpacing.xs),
+                          if (!completed)
+                            GestureDetector(
+                              onTap: () {
+                                HapticFeedback.mediumImpact();
+                                onTogglePaid();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: FolioSpacing.sm,
+                                  vertical: FolioSpacing.xxs,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: loan.isPaidThisMonth
+                                      ? FolioColors.emeraldLight
+                                      : Colors.white.withValues(alpha: 0.16),
+                                  borderRadius:
+                                      BorderRadius.circular(FolioRadius.pill),
+                                  border: Border.all(
+                                    color: loan.isPaidThisMonth
+                                        ? FolioColors.emeraldLight
+                                        : Colors.white.withValues(alpha: 0.35),
+                                    width: FolioBorders.hairline,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      loan.isPaidThisMonth
+                                          ? LucideIcons.circleCheck
+                                          : LucideIcons.check,
+                                      size: 13,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: FolioSpacing.xxs),
+                                    Text(
+                                      loan.isPaidThisMonth
+                                          ? 'Paid'
+                                          : 'Mark Paid',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      if (linkedBank != null) ...[
+                        const SizedBox(height: FolioSpacing.sm),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: FolioSpacing.sm,
+                            vertical: FolioSpacing.xs,
+                          ),
+                          decoration: BoxDecoration(
+                            color: bankShort
+                                ? FolioColors.rose.withValues(alpha: 0.25)
+                                : Colors.black.withValues(alpha: 0.25),
+                            borderRadius: BorderRadius.circular(FolioRadius.xs),
+                            border: Border.all(
+                              color: bankShort
+                                  ? FolioColors.rose.withValues(alpha: 0.6)
+                                  : Colors.white.withValues(alpha: 0.14),
+                              width: FolioBorders.hairline,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                bankShort
+                                    ? LucideIcons.triangleAlert
+                                    : LucideIcons.landmark,
+                                size: 14,
+                                color: bankShort
+                                    ? const Color(0xFFFFC5CA)
+                                    : skin.subtleTextColor,
+                              ),
+                              const SizedBox(width: FolioSpacing.xs),
+                              Expanded(
+                                child: Text(
+                                  bankShort
+                                      ? 'Low balance in ${linkedBank!.bankName} \u2022\u2022 ${linkedBank!.last4} (${CurrencyFormatter.formatInr(linkedBank!.currentBalance)})'
+                                      : 'Auto-debit: ${linkedBank!.bankName} \u2022\u2022 ${linkedBank!.last4} (${CurrencyFormatter.formatCompact(linkedBank!.currentBalance)})',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: bankShort
+                                        ? const Color(0xFFFFE4E6)
+                                        : skin.subtleTextColor,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ).tabular,
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              'NEXT DEBIT',
-                              style: TextStyle(
-                                color:
-                                    skin.subtleTextColor.withValues(alpha: 0.8),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.0,
-                              ),
-                            ),
-                            Text(
-                              DueDateUtils.formatShort(nextDebit),
-                              style: TextStyle(
-                                color: skin.textColor,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
                       ],
-                    ),
-                    const SizedBox(height: 14),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 5.5,
-                        backgroundColor: Colors.black.withValues(alpha: 0.28),
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          completed ? FolioColors.emerald : skin.accentColor,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    Row(
-                      children: [
-                        Text(
-                          '${loan.paidEmis} / ${loan.totalEmis} EMIs paid (${(progress * 100).round()}%)',
-                          style: TextStyle(
-                            color: skin.subtleTextColor,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const Spacer(),
-                        if (!completed)
-                          GestureDetector(
-                            onTap: () {
-                              HapticFeedback.mediumImpact();
-                              onTogglePaid();
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 11,
-                                vertical: 5.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: loan.isPaidThisMonth
-                                    ? FolioColors.emerald
-                                    : Colors.white.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(999),
-                                border: Border.all(
-                                  color: loan.isPaidThisMonth
-                                      ? FolioColors.emerald
-                                      : Colors.white.withValues(alpha: 0.35),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    loan.isPaidThisMonth
-                                        ? Icons.check_circle_rounded
-                                        : Icons.check_rounded,
-                                    size: 13.5,
-                                    color: Colors.white,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    loan.isPaidThisMonth ? 'Paid' : 'Mark Paid',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    if (linkedBank != null) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: bankShort
-                              ? FolioColors.crimson.withValues(alpha: 0.25)
-                              : Colors.black.withValues(alpha: 0.25),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: bankShort
-                                ? FolioColors.crimson.withValues(alpha: 0.65)
-                                : Colors.white.withValues(alpha: 0.14),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              bankShort
-                                  ? Icons.warning_amber_rounded
-                                  : Icons.account_balance_rounded,
-                              size: 14,
-                              color: bankShort
-                                  ? const Color(0xFFFFB4B4)
-                                  : skin.subtleTextColor,
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                bankShort
-                                    ? 'Low balance in ${linkedBank!.bankName} \u2022\u2022 ${linkedBank!.last4} (${CurrencyFormatter.formatInr(linkedBank!.currentBalance)})'
-                                    : 'Auto-debit: ${linkedBank!.bankName} \u2022\u2022 ${linkedBank!.last4} (${CurrencyFormatter.formatCompact(linkedBank!.currentBalance)})',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: bankShort
-                                      ? const Color(0xFFFFDFDF)
-                                      : skin.subtleTextColor,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

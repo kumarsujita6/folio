@@ -1,7 +1,9 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
@@ -47,17 +49,20 @@ class LoanDetailScreen extends ConsumerWidget {
     final progress = loan.totalEmis > 0
         ? (loan.paidEmis / loan.totalEmis).clamp(0.0, 1.0)
         : 0.0;
-    final remainingEmis = (loan.totalEmis - loan.paidEmis).clamp(0, loan.totalEmis);
+    final remainingEmis =
+        (loan.totalEmis - loan.paidEmis).clamp(0, loan.totalEmis);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(loan.loanName),
         actions: [
           IconButton(
+            tooltip: 'Edit Loan',
             onPressed: () => LoanFormSheet.show(context, existing: loan),
-            icon: const Icon(Icons.edit_outlined),
+            icon: const Icon(LucideIcons.pencil, size: 19),
           ),
           IconButton(
+            tooltip: 'Delete Loan',
             onPressed: () async {
               final ok = await showDialog<bool>(
                 context: context,
@@ -73,7 +78,8 @@ class LoanDetailScreen extends ConsumerWidget {
                     ),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: FolioColors.crimson,
+                        backgroundColor: FolioColors.roseLight,
+                        foregroundColor: Colors.white,
                       ),
                       onPressed: () => Navigator.pop(ctx, true),
                       child: const Text('Delete'),
@@ -86,12 +92,17 @@ class LoanDetailScreen extends ConsumerWidget {
                 if (context.mounted) Navigator.pop(context);
               }
             },
-            icon: const Icon(Icons.delete_outline_rounded),
+            icon: const Icon(LucideIcons.trash2, size: 19),
           ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+        padding: const EdgeInsets.fromLTRB(
+          FolioSpacing.lg,
+          FolioSpacing.sm,
+          FolioSpacing.lg,
+          FolioSpacing.xxl,
+        ),
         physics: const BouncingScrollPhysics(),
         children: [
           Hero(
@@ -99,9 +110,12 @@ class LoanDetailScreen extends ConsumerWidget {
             child: Material(
               type: MaterialType.transparency,
               child: CustomPaint(
-                painter: ProceduralCardPainter(skin: skin, cornerRadius: 22),
+                painter: ProceduralCardPainter(
+                  skin: skin,
+                  cornerRadius: FolioRadius.card,
+                ),
                 child: Padding(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(FolioSpacing.lg),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -110,39 +124,45 @@ class LoanDetailScreen extends ConsumerWidget {
                         style: TextStyle(
                           color: skin.subtleTextColor,
                           fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.4,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: FolioTypography.trackingPx(
+                            11,
+                            FolioTypography.microLabelTrackingEm,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: FolioSpacing.xs),
                       Text(
                         CurrencyFormatter.formatInr(loan.emiAmount),
                         style: TextStyle(
                           color: skin.textColor,
                           fontSize: 30,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: FolioTypography.trackingPx(
+                            30,
+                            FolioTypography.displayTrackingEm,
+                          ),
+                        ).tabular,
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: FolioSpacing.md),
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
                         child: LinearProgressIndicator(
                           value: progress,
-                          minHeight: 7,
+                          minHeight: 6,
                           backgroundColor: Colors.black.withValues(alpha: 0.3),
                           valueColor:
                               AlwaysStoppedAnimation<Color>(skin.accentColor),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: FolioSpacing.xs),
                       Text(
                         '${loan.paidEmis} paid \u00B7 $remainingEmis remaining of ${loan.totalEmis} EMIs',
                         style: TextStyle(
                           color: skin.subtleTextColor,
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
+                          fontWeight: FontWeight.w500,
+                        ).tabular,
                       ),
                     ],
                   ),
@@ -150,13 +170,16 @@ class LoanDetailScreen extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: FolioSpacing.md),
           Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(FolioSpacing.md),
             decoration: BoxDecoration(
-              color: context.folioSurface,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: context.folioBorder),
+              color: context.folioSurface1,
+              borderRadius: BorderRadius.circular(FolioRadius.lg),
+              border: Border.all(
+                color: context.folioBorder,
+                width: FolioBorders.hairline,
+              ),
             ),
             child: Column(
               children: [
@@ -166,7 +189,7 @@ class LoanDetailScreen extends ConsumerWidget {
                     DueDateUtils.nextDueDate(loan.emiDay),
                   ),
                 ),
-                const Divider(height: 20),
+                const Divider(height: FolioSpacing.lg),
                 _InfoRow(
                   label: 'Est. Remaining Outflow',
                   value: CurrencyFormatter.formatInr(
@@ -174,73 +197,78 @@ class LoanDetailScreen extends ConsumerWidget {
                   ),
                 ),
                 if (linkedBank != null) ...[
-                  const Divider(height: 20),
+                  const Divider(height: FolioSpacing.lg),
                   _InfoRow(
                     label: 'Auto-Debit Account',
                     value:
                         '${linkedBank.bankName} \u2022\u2022 ${linkedBank.last4} (${CurrencyFormatter.formatInr(linkedBank.currentBalance)})',
                     valueColor: linkedBank.currentBalance < loan.emiAmount
-                        ? FolioColors.crimson
-                        : FolioColors.emerald,
+                        ? context.folioError
+                        : context.folioSuccess,
                   ),
                 ],
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: remainingEmis == 0 && !loan.isPaidThisMonth
-                ? null
-                : () {
-                    HapticFeedback.mediumImpact();
-                    ref.read(folioRepositoryProvider).toggleLoanPaid(
-                          loan,
-                          markPaid: !loan.isPaidThisMonth,
-                          remindersEnabled: remindersEnabled,
-                        );
-                  },
-            style: FilledButton.styleFrom(
-              backgroundColor: loan.isPaidThisMonth
-                  ? context.folioElevated
-                  : FolioColors.emerald,
-              foregroundColor: loan.isPaidThisMonth
-                  ? context.folioTextPrimary
-                  : Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+          const SizedBox(height: FolioSpacing.md),
+          FolioPressScale(
+            enabled: !(remainingEmis == 0 && !loan.isPaidThisMonth),
+            child: FilledButton.icon(
+              onPressed: remainingEmis == 0 && !loan.isPaidThisMonth
+                  ? null
+                  : () {
+                      HapticFeedback.mediumImpact();
+                      ref.read(folioRepositoryProvider).toggleLoanPaid(
+                            loan,
+                            markPaid: !loan.isPaidThisMonth,
+                            remindersEnabled: remindersEnabled,
+                          );
+                    },
+              style: FilledButton.styleFrom(
+                backgroundColor: loan.isPaidThisMonth
+                    ? context.folioSurface2
+                    : FolioColors.emeraldLight,
+                foregroundColor: loan.isPaidThisMonth
+                    ? context.folioTextPrimary
+                    : Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: FolioSpacing.md),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(FolioRadius.sm),
+                ),
+              ),
+              icon: Icon(
+                loan.isPaidThisMonth
+                    ? LucideIcons.undo2
+                    : LucideIcons.circleCheck,
+                size: 18,
+              ),
+              label: Text(
+                loan.isPaidThisMonth
+                    ? "Undo This Month's EMI"
+                    : 'Mark EMI Paid This Month',
               ),
             ),
-            icon: Icon(
-              loan.isPaidThisMonth
-                  ? Icons.undo_rounded
-                  : Icons.check_circle_rounded,
-            ),
-            label: Text(
-              loan.isPaidThisMonth
-                  ? 'Undo This Month\'s EMI'
-                  : 'Mark EMI Paid This Month',
-            ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: FolioSpacing.xl),
           Text(
             'EMI HISTORY',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.2,
-                ),
+            style: Theme.of(context).textTheme.labelSmall,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: FolioSpacing.sm),
           historyAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => Text('Error: $e'),
             data: (entries) {
               if (entries.isEmpty) {
                 return Container(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(FolioSpacing.lg),
                   decoration: BoxDecoration(
-                    color: context.folioSurface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: context.folioBorder),
+                    color: context.folioSurface1,
+                    borderRadius: BorderRadius.circular(FolioRadius.md),
+                    border: Border.all(
+                      color: context.folioBorder,
+                      width: FolioBorders.hairline,
+                    ),
                   ),
                   child: Text(
                     'No EMI payments recorded yet.',
@@ -252,21 +280,24 @@ class LoanDetailScreen extends ConsumerWidget {
                 children: entries
                     .map(
                       (entry) => Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(14),
+                        margin: const EdgeInsets.only(bottom: FolioSpacing.xs),
+                        padding: const EdgeInsets.all(FolioSpacing.md),
                         decoration: BoxDecoration(
-                          color: context.folioSurface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: context.folioBorder),
+                          color: context.folioSurface1,
+                          borderRadius: BorderRadius.circular(FolioRadius.md),
+                          border: Border.all(
+                            color: context.folioBorder,
+                            width: FolioBorders.hairline,
+                          ),
                         ),
                         child: Row(
                           children: [
-                            const Icon(
-                              Icons.check_circle_rounded,
-                              color: FolioColors.emerald,
-                              size: 20,
+                            Icon(
+                              LucideIcons.circleCheck,
+                              color: context.folioSuccess,
+                              size: 19,
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: FolioSpacing.sm),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -282,18 +313,20 @@ class LoanDetailScreen extends ConsumerWidget {
                                   ),
                                   Text(
                                     DueDateUtils.formatFull(entry.paidAt),
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.tabular,
                                   ),
                                 ],
                               ),
                             ),
                             Text(
                               CurrencyFormatter.formatInr(entry.amount),
-                              style: const TextStyle(
-                                color: FolioColors.emerald,
-                                fontWeight: FontWeight.w800,
-                              ),
+                              style: TextStyle(
+                                color: context.folioSuccess,
+                                fontWeight: FontWeight.w700,
+                              ).tabular,
                             ),
                           ],
                         ),
@@ -325,16 +358,15 @@ class _InfoRow extends StatelessWidget {
     return Row(
       children: [
         Text(label, style: Theme.of(context).textTheme.bodyMedium),
-        const SizedBox(width: 12),
+        const SizedBox(width: FolioSpacing.sm),
         Expanded(
           child: Text(
             value,
             textAlign: TextAlign.end,
             style: TextStyle(
               color: valueColor ?? context.folioTextPrimary,
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+              fontWeight: FontWeight.w600,
+            ).tabular,
           ),
         ),
       ],

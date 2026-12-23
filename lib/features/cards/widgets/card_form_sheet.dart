@@ -1,9 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
@@ -135,12 +137,9 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
         _skinId = result.suggestedSkinId!;
       }
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Added ${result.network} \u2022\u2022 ${result.last4} via NFC (full PAN discarded).',
-        ),
-      ),
+    FolioToast.success(
+      context,
+      'Added ${result.network} \u2022\u2022 ${result.last4} via NFC (full PAN discarded).',
     );
   }
 
@@ -231,7 +230,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                     const Spacer(),
                     IconButton(
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: const Icon(LucideIcons.x, size: 20),
                     ),
                   ],
                 ),
@@ -241,25 +240,30 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                   key: _formKey,
                   child: ListView(
                     controller: scrollController,
-                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 28),
+                    padding: const EdgeInsets.fromLTRB(
+                      FolioSpacing.lg,
+                      FolioSpacing.xs,
+                      FolioSpacing.lg,
+                      FolioSpacing.xl,
+                    ),
                     children: [
                       // Tap Card via NFC pill button
                       Align(
                         alignment: Alignment.center,
                         child: ActionChip(
                           avatar: Icon(
-                            Icons.contactless_rounded,
-                            size: 18,
+                            LucideIcons.nfc,
+                            size: 17,
                             color: context.folioAccent,
                           ),
                           label: const Text(
                             'Tap Card via NFC',
-                            style: TextStyle(fontWeight: FontWeight.w700),
+                            style: TextStyle(fontWeight: FontWeight.w600),
                           ),
                           onPressed: _tapViaNfc,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: FolioSpacing.sm),
 
                       // Live procedural preview
                       ProceduralCardWidget(
@@ -275,34 +279,35 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                             : _last4Ctrl.text.trim(),
                         network: _network,
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: FolioSpacing.md),
 
                       // Privacy reassurance banner
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 9,
+                          horizontal: FolioSpacing.sm,
+                          vertical: FolioSpacing.xs,
                         ),
                         decoration: BoxDecoration(
-                          color: FolioColors.emerald.withValues(alpha: 0.09),
-                          borderRadius: BorderRadius.circular(12),
+                          color: context.folioSuccess.withValues(alpha: 0.09),
+                          borderRadius: BorderRadius.circular(FolioRadius.sm),
                           border: Border.all(
-                            color: FolioColors.emerald.withValues(alpha: 0.25),
+                            color: context.folioSuccess.withValues(alpha: 0.25),
+                            width: FolioBorders.hairline,
                           ),
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
                             Icon(
-                              Icons.shield_outlined,
+                              LucideIcons.shield,
                               size: 16,
-                              color: FolioColors.emerald,
+                              color: context.folioSuccess,
                             ),
-                            SizedBox(width: 8),
+                            const SizedBox(width: FolioSpacing.xs),
                             Expanded(
                               child: Text(
                                 'Last 4 digits only. Never enter full card numbers, CVV, PIN, or expiry.',
                                 style: TextStyle(
-                                  color: FolioColors.emerald,
+                                  color: context.folioSuccess,
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.w600,
                                 ),

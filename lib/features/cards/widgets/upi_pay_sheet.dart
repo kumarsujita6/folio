@@ -1,10 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/services/platform_channel_service.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
@@ -89,7 +92,6 @@ class _UpiPaySheetState extends ConsumerState<UpiPaySheet> {
   }
 
   Future<void> _launchBbpsFallback(String? packageName) async {
-    HapticFeedback.lightImpact();
     await _copyAmount();
     final ok = await ref
         .read(upiQuickPayServiceProvider)
@@ -100,12 +102,9 @@ class _UpiPaySheetState extends ConsumerState<UpiPaySheet> {
           .updateCardPreferredUpiApp(widget.card.id, packageName);
     }
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Copied \u20B9${CurrencyFormatter.formatForClipboard(widget.remainingAmount)} \u2014 finish via BBPS inside your UPI app.',
-          ),
-        ),
+      FolioToast.info(
+        context,
+        'Copied \u20B9${CurrencyFormatter.formatForClipboard(widget.remainingAmount)} \u2014 finish via BBPS inside your UPI app.',
       );
       Navigator.pop(context, ok);
     }
@@ -113,13 +112,18 @@ class _UpiPaySheetState extends ConsumerState<UpiPaySheet> {
 
   @override
   Widget build(BuildContext context) {
-    final hasVpa =
-        widget.card.billPayVpa != null && widget.card.billPayVpa!.trim().isNotEmpty;
+    final hasVpa = widget.card.billPayVpa != null &&
+        widget.card.billPayVpa!.trim().isNotEmpty;
     final formatted = CurrencyFormatter.formatInr(widget.remainingAmount);
 
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+        padding: const EdgeInsets.fromLTRB(
+          FolioSpacing.lg,
+          FolioSpacing.sm,
+          FolioSpacing.lg,
+          FolioSpacing.xl,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -129,36 +133,36 @@ class _UpiPaySheetState extends ConsumerState<UpiPaySheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: context.folioBorder,
-                  borderRadius: BorderRadius.circular(999),
+                  color: context.folioBorderFocused,
+                  borderRadius: BorderRadius.circular(FolioRadius.pill),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: FolioSpacing.md),
             Text(
               'Pay ${widget.card.bankName} \u2022\u2022 ${widget.card.last4}',
-              style: Theme.of(context).textTheme.titleLarge,
+              style: Theme.of(context).textTheme.titleLarge?.tabular,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: FolioSpacing.xxs),
             Text(
               'Exact remaining due: $formatted',
               style: TextStyle(
                 color: context.folioAccent,
                 fontSize: 14,
-                fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+                fontWeight: FontWeight.w700,
+              ).tabular,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: FolioSpacing.sm),
 
             if (hasVpa) ...[
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(FolioSpacing.sm),
                 decoration: BoxDecoration(
-                  color: FolioColors.amber.withValues(alpha: 0.11),
-                  borderRadius: BorderRadius.circular(14),
+                  color: context.folioWarning.withValues(alpha: 0.11),
+                  borderRadius: BorderRadius.circular(FolioRadius.sm),
                   border: Border.all(
-                    color: FolioColors.amber.withValues(alpha: 0.35),
+                    color: context.folioWarning.withValues(alpha: 0.30),
+                    width: FolioBorders.hairline,
                   ),
                 ),
                 child: Column(
@@ -166,27 +170,27 @@ class _UpiPaySheetState extends ConsumerState<UpiPaySheet> {
                   children: [
                     Row(
                       children: [
-                        const Icon(
-                          Icons.verified_user_outlined,
+                        Icon(
+                          LucideIcons.shieldCheck,
                           size: 16,
-                          color: FolioColors.amber,
+                          color: context.folioWarning,
                         ),
-                        const SizedBox(width: 7),
+                        const SizedBox(width: FolioSpacing.xs),
                         Expanded(
                           child: Text(
                             'VPA: ${widget.card.billPayVpa}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: FolioColors.amber,
+                            style: TextStyle(
+                              color: context.folioWarning,
                               fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: FolioSpacing.xxs),
                     Text(
                       'Always verify the recipient shows ${widget.card.bankName} inside your UPI app before entering your UPI PIN.',
                       style: Theme.of(context).textTheme.bodySmall,
@@ -196,84 +200,97 @@ class _UpiPaySheetState extends ConsumerState<UpiPaySheet> {
               ),
             ] else ...[
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(FolioSpacing.sm),
                 decoration: BoxDecoration(
-                  color: context.folioElevated,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: context.folioBorder),
+                  color: context.folioSurface2,
+                  borderRadius: BorderRadius.circular(FolioRadius.sm),
+                  border: Border.all(
+                    color: context.folioBorder,
+                    width: FolioBorders.hairline,
+                  ),
                 ),
                 child: Text(
                   'No bill-pay VPA saved for this card. Folio will copy $formatted to clipboard and open your chosen UPI app for BBPS bill payment.',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall?.tabular,
                 ),
               ),
             ],
-            const SizedBox(height: 14),
+            const SizedBox(height: FolioSpacing.md),
 
             if (_loading)
               const Padding(
-                padding: EdgeInsets.all(20),
+                padding: EdgeInsets.all(FolioSpacing.lg),
                 child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
               )
             else if (_apps.isEmpty)
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () =>
-                      hasVpa ? _launchWithVpa(null) : _launchBbpsFallback(null),
-                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                  label: Text(
-                    hasVpa
-                        ? 'Open UPI App ($formatted)'
-                        : 'Copy \u20B9 & Open UPI App',
+              FolioPressScale(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => hasVpa
+                        ? _launchWithVpa(null)
+                        : _launchBbpsFallback(null),
+                    icon: const Icon(LucideIcons.externalLink, size: 17),
+                    label: Text(
+                      hasVpa
+                          ? 'Open UPI App ($formatted)'
+                          : 'Copy \u20B9 & Open UPI App',
+                    ),
                   ),
                 ),
               )
             else ...[
               Text(
                 'CHOOSE UPI APP',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      letterSpacing: 1.1,
-                    ),
+                style: Theme.of(context).textTheme.labelSmall,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: FolioSpacing.xs),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 240),
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: _apps.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: FolioSpacing.xs),
                   itemBuilder: (context, idx) {
                     final app = _apps[idx];
                     final isPreferred =
                         app.packageName == widget.card.preferredUpiPackage;
                     return Container(
                       decoration: BoxDecoration(
-                        color: context.folioSurface,
-                        borderRadius: BorderRadius.circular(14),
+                        color: context.folioSurface1,
+                        borderRadius: BorderRadius.circular(FolioRadius.md),
                         border: Border.all(
                           color: isPreferred
                               ? context.folioAccent
                               : context.folioBorder,
+                          width: FolioBorders.hairline,
                         ),
                       ),
                       child: ListTile(
                         dense: true,
                         leading: Icon(
-                          Icons.account_balance_wallet_rounded,
+                          LucideIcons.wallet,
+                          size: 19,
                           color: isPreferred
                               ? context.folioAccent
                               : context.folioTextSecondary,
                         ),
                         title: Text(
                           app.appName,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         subtitle: Text(
-                          hasVpa ? 'Pre-fill exact amount' : 'Copy \u20B9 & launch',
+                          hasVpa
+                              ? 'Pre-fill exact amount'
+                              : 'Copy \u20B9 & launch',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
+                        trailing: Icon(
+                          LucideIcons.chevronRight,
+                          size: 18,
+                          color: context.folioTextMuted,
+                        ),
                         onTap: () => hasVpa
                             ? _launchWithVpa(app.packageName)
                             : _launchBbpsFallback(app.packageName),
@@ -283,14 +300,14 @@ class _UpiPaySheetState extends ConsumerState<UpiPaySheet> {
                 ),
               ),
               if (hasVpa) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: FolioSpacing.sm),
                 SizedBox(
                   width: double.infinity,
                   child: TextButton.icon(
                     onPressed: () => _launchBbpsFallback(
                       widget.card.preferredUpiPackage,
                     ),
-                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    icon: const Icon(LucideIcons.copy, size: 15),
                     label: const Text('Copy \u20B9 & Pay via BBPS instead'),
                   ),
                 ),

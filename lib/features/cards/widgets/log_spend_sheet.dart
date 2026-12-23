@@ -1,7 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/utils/due_date_utils.dart';
@@ -102,7 +104,12 @@ class _LogSpendSheetState extends ConsumerState<LogSpendSheet> {
       padding: EdgeInsets.only(bottom: insets.bottom),
       child: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+          padding: const EdgeInsets.fromLTRB(
+            FolioSpacing.lg,
+            FolioSpacing.sm,
+            FolioSpacing.lg,
+            FolioSpacing.xl,
+          ),
           child: Form(
             key: _formKey,
             child: Column(
@@ -114,22 +121,25 @@ class _LogSpendSheetState extends ConsumerState<LogSpendSheet> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: context.folioBorder,
-                      borderRadius: BorderRadius.circular(999),
+                      color: context.folioBorderFocused,
+                      borderRadius: BorderRadius.circular(FolioRadius.pill),
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: FolioSpacing.md),
                 Text(
                   'Log Unbilled ${_isCredit ? 'Refund' : 'Spend'}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text(
                   '${widget.card.bankName} ${widget.card.cardName} (\u2022\u2022 ${widget.card.last4})',
-                  style: Theme.of(context).textTheme.bodySmall,
+                  style: Theme.of(context).textTheme.bodySmall?.tabular,
                 ),
-                const SizedBox(height: 14),
-                Row(
+                const SizedBox(height: FolioSpacing.md),
+                Wrap(
+                  spacing: FolioSpacing.xs,
+                  runSpacing: FolioSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     ChoiceChip(
                       label: const Text('Spend'),
@@ -139,25 +149,24 @@ class _LogSpendSheetState extends ConsumerState<LogSpendSheet> {
                         setState(() => _isCredit = false);
                       },
                     ),
-                    const SizedBox(width: 8),
                     ChoiceChip(
                       label: const Text('Refund / Credit'),
                       selected: _isCredit,
-                      selectedColor: FolioColors.emerald.withValues(alpha: 0.2),
+                      selectedColor:
+                          context.folioSuccess.withValues(alpha: 0.2),
                       onSelected: (_) {
                         HapticFeedback.selectionClick();
                         setState(() => _isCredit = true);
                       },
                     ),
-                    const Spacer(),
                     TextButton.icon(
                       onPressed: _pickDate,
-                      icon: const Icon(Icons.calendar_today_outlined, size: 15),
+                      icon: const Icon(LucideIcons.calendar, size: 15),
                       label: Text(DueDateUtils.formatShort(_txDate)),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: FolioSpacing.sm),
                 TextFormField(
                   controller: _amountCtrl,
                   autofocus: true,
@@ -173,7 +182,7 @@ class _LogSpendSheetState extends ConsumerState<LogSpendSheet> {
                     allowZero: false,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: FolioSpacing.sm),
                 TextFormField(
                   controller: _merchantCtrl,
                   textCapitalization: TextCapitalization.words,
@@ -184,17 +193,15 @@ class _LogSpendSheetState extends ConsumerState<LogSpendSheet> {
                   validator: (v) =>
                       FolioValidators.requiredText(v, label: 'merchant'),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: FolioSpacing.md),
                 Text(
                   'CATEGORY',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        letterSpacing: 1.1,
-                      ),
+                  style: Theme.of(context).textTheme.labelSmall,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: FolioSpacing.xs),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: FolioSpacing.xs,
+                  runSpacing: FolioSpacing.xs,
                   children: [
                     for (final cat in _quickCategories)
                       ChoiceChip(
@@ -207,25 +214,28 @@ class _LogSpendSheetState extends ConsumerState<LogSpendSheet> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _saving ? null : _save,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                const SizedBox(height: FolioSpacing.lg),
+                FolioPressScale(
+                  enabled: !_saving,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _saving ? null : _save,
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: FolioSpacing.sm,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(FolioRadius.sm),
+                        ),
                       ),
-                    ),
-                    icon: const Icon(Icons.add_circle_outline_rounded, size: 19),
-                    label: Text(
-                      _saving
-                          ? 'Saving\u2026'
-                          : 'Save to Unbilled Cycle',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
+                      icon: const Icon(LucideIcons.circlePlus, size: 18),
+                      label: Text(
+                        _saving ? 'Saving\u2026' : 'Save to Unbilled Cycle',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),

@@ -1,9 +1,12 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../core/utils/validators.dart';
@@ -46,7 +49,8 @@ class CardDetailScreen extends ConsumerWidget {
       paymentHistoryProvider((entityType: 'card', entityId: card.id)),
     );
     final statementsAsync = ref.watch(cardStatementsProvider(card.id));
-    final cardTxs = ref.watch(cardTransactionsProvider(card.id)).value ?? const [];
+    final cardTxs =
+        ref.watch(cardTransactionsProvider(card.id)).value ?? const [];
     final unbilledTxs = cardTxs.where((t) => t.statementId == null).toList();
     final unbilledTotal = unbilledTxs
         .fold<double>(0, (s, t) => s + (t.isCredit ? -t.amount : t.amount))
@@ -69,8 +73,8 @@ class CardDetailScreen extends ConsumerWidget {
         ? (blockedLimit / card.creditLimit).clamp(0.0, 1.0)
         : 0.0;
     final utilColor = utilization > 0.7
-        ? FolioColors.crimson
-        : (utilization >= 0.3 ? FolioColors.amber : FolioColors.emerald);
+        ? context.folioError
+        : (utilization >= 0.3 ? context.folioWarning : context.folioSuccess);
     final latestStmt = statementsAsync.value?.isNotEmpty == true
         ? statementsAsync.value!.first
         : null;
@@ -98,17 +102,22 @@ class CardDetailScreen extends ConsumerWidget {
               HapticFeedback.lightImpact();
               CardFormSheet.show(context, existing: card);
             },
-            icon: const Icon(Icons.edit_outlined),
+            icon: const Icon(LucideIcons.pencil, size: 19),
           ),
           IconButton(
             tooltip: 'Delete Card',
             onPressed: () => _confirmDelete(context, ref, card),
-            icon: const Icon(Icons.delete_outline_rounded),
+            icon: const Icon(LucideIcons.trash2, size: 19),
           ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
+        padding: const EdgeInsets.fromLTRB(
+          FolioSpacing.lg,
+          FolioSpacing.sm,
+          FolioSpacing.lg,
+          FolioSpacing.xxl,
+        ),
         physics: const BouncingScrollPhysics(),
         children: [
           TiltCardWrapper(
@@ -132,7 +141,7 @@ class CardDetailScreen extends ConsumerWidget {
               );
             },
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: FolioSpacing.lg),
 
           // Cycle & Due snapshot grid
           Row(
@@ -141,11 +150,10 @@ class CardDetailScreen extends ConsumerWidget {
                 child: _StatTile(
                   label: 'BILLED DUE',
                   value: CurrencyFormatter.formatInr(remaining),
-                  valueColor:
-                      card.isPaidThisCycle ? FolioColors.emerald : null,
+                  valueColor: card.isPaidThisCycle ? context.folioSuccess : null,
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: FolioSpacing.sm),
               Expanded(
                 child: _StatTile(
                   label: 'UNBILLED THIS CYCLE',
@@ -154,7 +162,7 @@ class CardDetailScreen extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: FolioSpacing.sm),
           Row(
             children: [
               Expanded(
@@ -163,7 +171,7 @@ class CardDetailScreen extends ConsumerWidget {
                   value: CurrencyFormatter.formatInr(card.minDue),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: FolioSpacing.sm),
               Expanded(
                 child: _StatTile(
                   label: 'NEXT BILL',
@@ -173,7 +181,7 @@ class CardDetailScreen extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: FolioSpacing.sm),
           Row(
             children: [
               Expanded(
@@ -182,7 +190,7 @@ class CardDetailScreen extends ConsumerWidget {
                   value: DueDateUtils.formatFull(stmtDate),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: FolioSpacing.sm),
               Expanded(
                 child: _StatTile(
                   label: 'DUE DATE',
@@ -191,16 +199,19 @@ class CardDetailScreen extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: FolioSpacing.md),
 
           // Total Blocked Limit & Credit utilization card
-          if (card.creditLimit > 0)
+          if (card.creditLimit > 0) ...[
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(FolioSpacing.md),
               decoration: BoxDecoration(
-                color: context.folioSurface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: context.folioBorder),
+                color: context.folioSurface1,
+                borderRadius: BorderRadius.circular(FolioRadius.lg),
+                border: Border.all(
+                  color: context.folioBorder,
+                  width: FolioBorders.hairline,
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,18 +226,18 @@ class CardDetailScreen extends ConsumerWidget {
                           style: Theme.of(context).textTheme.labelSmall,
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: FolioSpacing.xs),
                       Text(
                         '${(utilization * 100).toStringAsFixed(1)}% of ${CurrencyFormatter.formatCompact(card.creditLimit)}',
                         style: TextStyle(
                           color: utilColor,
                           fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+                          fontWeight: FontWeight.w600,
+                        ).tabular,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: FolioSpacing.xs),
                   Row(
                     children: [
                       Expanded(
@@ -234,9 +245,8 @@ class CardDetailScreen extends ConsumerWidget {
                           CurrencyFormatter.formatInr(blockedLimit),
                           style: const TextStyle(
                             fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
+                            fontWeight: FontWeight.w700,
+                          ).tabular,
                         ),
                       ),
                       if (card.availableLimit != null)
@@ -245,23 +255,23 @@ class CardDetailScreen extends ConsumerWidget {
                           style: TextStyle(
                             color: context.folioTextSecondary,
                             fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
+                            fontWeight: FontWeight.w500,
+                          ).tabular,
                         ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: FolioSpacing.sm),
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: BorderRadius.circular(FolioRadius.pill),
                     child: LinearProgressIndicator(
                       value: utilization,
-                      minHeight: 7,
-                      backgroundColor: context.folioElevated,
+                      minHeight: 6,
+                      backgroundColor: context.folioSurface2,
                       valueColor: AlwaysStoppedAnimation<Color>(utilColor),
                     ),
                   ),
                   if (includesEmiPrincipal) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: FolioSpacing.xs),
                     Text(
                       'Blocked limit exceeds Billed + Unbilled \u2014 likely includes active EMI principal.',
                       style: TextStyle(
@@ -273,126 +283,170 @@ class CardDetailScreen extends ConsumerWidget {
                 ],
               ),
             ),
-          const SizedBox(height: 16),
+            const SizedBox(height: FolioSpacing.md),
+          ],
 
-          // Actions
+          // Primary Actions
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: card.isPaidThisCycle
-                      ? null
-                      : () => _showPartialPaymentDialog(
-                            context,
-                            ref,
-                            card,
-                            remindersEnabled,
-                          ),
-                  icon: const Icon(Icons.payments_outlined, size: 18),
-                  label: const Text('Log Partial'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                child: FolioPressScale(
+                  enabled: !card.isPaidThisCycle,
+                  child: OutlinedButton.icon(
+                    onPressed: card.isPaidThisCycle
+                        ? null
+                        : () => _showPartialPaymentDialog(
+                              context,
+                              ref,
+                              card,
+                              remindersEnabled,
+                            ),
+                    icon: const Icon(LucideIcons.banknote, size: 17),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Log Partial'),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: FolioSpacing.sm,
+                        horizontal: FolioSpacing.xs,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                      ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: FolioSpacing.sm),
               Expanded(
-                child: FilledButton.icon(
-                  onPressed: () {
-                    HapticFeedback.mediumImpact();
-                    ref.read(folioRepositoryProvider).toggleCardPaid(
-                          card,
-                          markPaid: !card.isPaidThisCycle,
-                          remindersEnabled: remindersEnabled,
-                        );
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: card.isPaidThisCycle
-                        ? context.folioElevated
-                        : FolioColors.emerald,
-                    foregroundColor: card.isPaidThisCycle
-                        ? context.folioTextPrimary
-                        : Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                child: FolioPressScale(
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      HapticFeedback.mediumImpact();
+                      ref.read(folioRepositoryProvider).toggleCardPaid(
+                            card,
+                            markPaid: !card.isPaidThisCycle,
+                            remindersEnabled: remindersEnabled,
+                          );
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: card.isPaidThisCycle
+                          ? context.folioSurface2
+                          : FolioColors.emeraldLight,
+                      foregroundColor: card.isPaidThisCycle
+                          ? context.folioTextPrimary
+                          : Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: FolioSpacing.sm,
+                        horizontal: FolioSpacing.xs,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                      ),
+                    ),
+                    icon: Icon(
+                      card.isPaidThisCycle
+                          ? LucideIcons.undo2
+                          : LucideIcons.circleCheck,
+                      size: 17,
+                    ),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        card.isPaidThisCycle ? 'Mark Unpaid' : 'Mark Paid',
+                      ),
                     ),
                   ),
-                  icon: Icon(
-                    card.isPaidThisCycle
-                        ? Icons.undo_rounded
-                        : Icons.check_circle_rounded,
-                    size: 18,
-                  ),
-                  label: Text(card.isPaidThisCycle ? 'Mark Unpaid' : 'Mark Paid'),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: FolioSpacing.sm),
 
           // Log Spend, UPI Quick-Pay & Import Statement PDF quick actions
           Row(
             children: [
               Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    LogSpendSheet.show(context, card: card);
-                  },
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Log Spend'),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                child: FolioPressScale(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      LogSpendSheet.show(context, card: card);
+                    },
+                    icon: const Icon(LucideIcons.plus, size: 16),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Log Spend'),
+                    ),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: FolioSpacing.sm,
+                        horizontal: FolioSpacing.xs,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                      ),
                     ),
                   ),
                 ),
               ),
               if (!card.isPaidThisCycle && remaining > 0) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: FolioSpacing.xs),
                 Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      UpiPaySheet.show(
-                        context,
-                        card: card,
-                        remainingAmount: remaining,
-                      );
-                    },
-                    icon: const Icon(Icons.bolt_rounded, size: 18),
-                    label: const Text('UPI Pay'),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                  child: FolioPressScale(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        UpiPaySheet.show(
+                          context,
+                          card: card,
+                          remainingAmount: remaining,
+                        );
+                      },
+                      icon: const Icon(LucideIcons.zap, size: 16),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('UPI Pay'),
+                      ),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: FolioSpacing.sm,
+                          horizontal: FolioSpacing.xs,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(FolioRadius.sm),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ],
-              const SizedBox(width: 8),
+              const SizedBox(width: FolioSpacing.xs),
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    StatementImportCoordinator.pickAndImport(
-                      context,
-                      ref,
-                      preselectedCard: card,
-                    );
-                  },
-                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-                  label: const Text('PDF'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                child: FolioPressScale(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      StatementImportCoordinator.pickAndImport(
+                        context,
+                        ref,
+                        preselectedCard: card,
+                      );
+                    },
+                    icon: const Icon(LucideIcons.fileUp, size: 16),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('PDF'),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: FolioSpacing.sm,
+                        horizontal: FolioSpacing.xs,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(FolioRadius.sm),
+                      ),
                     ),
                   ),
                 ),
@@ -401,21 +455,22 @@ class CardDetailScreen extends ConsumerWidget {
           ),
 
           if (unbilledTxs.isNotEmpty) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: FolioSpacing.lg),
             Text(
               'UNBILLED SPENDS (${unbilledTxs.length})',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    letterSpacing: 1.2,
-                  ),
+              style: Theme.of(context).textTheme.labelSmall?.tabular,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: FolioSpacing.xs),
             for (final tx in unbilledTxs)
               Container(
-                margin: const EdgeInsets.only(bottom: 8),
+                margin: const EdgeInsets.only(bottom: FolioSpacing.xs),
                 decoration: BoxDecoration(
-                  color: context.folioSurface,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: context.folioBorder),
+                  color: context.folioSurface1,
+                  borderRadius: BorderRadius.circular(FolioRadius.md),
+                  border: Border.all(
+                    color: context.folioBorder,
+                    width: FolioBorders.hairline,
+                  ),
                 ),
                 child: ListTile(
                   dense: true,
@@ -423,10 +478,11 @@ class CardDetailScreen extends ConsumerWidget {
                     tx.merchant,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     '${DueDateUtils.formatShort(tx.txDate)} \u00B7 ${tx.category} \u00B7 ${tx.source.toUpperCase()}',
+                    style: Theme.of(context).textTheme.bodySmall?.tabular,
                   ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -435,16 +491,15 @@ class CardDetailScreen extends ConsumerWidget {
                         '${tx.isCredit ? '+' : ''}${CurrencyFormatter.formatInr(tx.amount)}',
                         style: TextStyle(
                           color: tx.isCredit
-                              ? FolioColors.emerald
+                              ? context.folioSuccess
                               : context.folioTextPrimary,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                          fontWeight: FontWeight.w700,
+                        ).tabular,
                       ),
                       IconButton(
                         visualDensity: VisualDensity.compact,
                         tooltip: 'Delete',
-                        icon: const Icon(Icons.close_rounded, size: 16),
+                        icon: const Icon(LucideIcons.x, size: 16),
                         onPressed: () => ref
                             .read(folioRepositoryProvider)
                             .deleteCardTransaction(tx.id),
@@ -456,7 +511,7 @@ class CardDetailScreen extends ConsumerWidget {
           ],
 
           if (card.pdfPassword != null && card.pdfPassword!.isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: FolioSpacing.xs),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton.icon(
@@ -465,38 +520,35 @@ class CardDetailScreen extends ConsumerWidget {
                       .read(folioRepositoryProvider)
                       .saveCardPdfPassword(card.id, null);
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Saved PDF password removed.'),
-                      ),
-                    );
+                    FolioToast.success(context, 'Saved PDF password removed.');
                   }
                 },
-                icon: const Icon(Icons.lock_reset_rounded, size: 15),
+                icon: const Icon(LucideIcons.keyRound, size: 15),
                 label: const Text('Clear saved PDF password'),
               ),
             ),
           ],
 
-          const SizedBox(height: 16),
+          const SizedBox(height: FolioSpacing.lg),
           Text(
             'PARSED STATEMENTS',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.2,
-                ),
+            style: Theme.of(context).textTheme.labelSmall,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: FolioSpacing.sm),
           statementsAsync.when(
             loading: () => const SizedBox.shrink(),
             error: (_, _) => const SizedBox.shrink(),
             data: (stmts) {
               if (stmts.isEmpty) {
                 return Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(FolioSpacing.md),
                   decoration: BoxDecoration(
-                    color: context.folioSurface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: context.folioBorder),
+                    color: context.folioSurface1,
+                    borderRadius: BorderRadius.circular(FolioRadius.md),
+                    border: Border.all(
+                      color: context.folioBorder,
+                      width: FolioBorders.hairline,
+                    ),
                   ),
                   child: Text(
                     'Import a PDF statement (or share it from Gmail) to analyze spend, categories, and hidden fees offline.',
@@ -508,33 +560,43 @@ class CardDetailScreen extends ConsumerWidget {
                 children: [
                   for (final stmt in stmts)
                     Container(
-                      margin: const EdgeInsets.only(bottom: 9),
+                      margin: const EdgeInsets.only(bottom: FolioSpacing.xs),
                       decoration: BoxDecoration(
-                        color: context.folioSurface,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: context.folioBorder),
+                        color: context.folioSurface1,
+                        borderRadius: BorderRadius.circular(FolioRadius.md),
+                        border: Border.all(
+                          color: context.folioBorder,
+                          width: FolioBorders.hairline,
+                        ),
                       ),
                       child: ListTile(
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                          borderRadius: BorderRadius.circular(FolioRadius.md),
                         ),
                         leading: Icon(
                           stmt.totalFees > 0
-                              ? Icons.warning_amber_rounded
-                              : Icons.description_outlined,
+                              ? LucideIcons.triangleAlert
+                              : LucideIcons.fileText,
+                          size: 19,
                           color: stmt.totalFees > 0
-                              ? FolioColors.amber
+                              ? context.folioWarning
                               : context.folioAccent,
                         ),
                         title: Text(
                           '${StatementTextUtils.monthNameFromBillingMonth(stmt.billingMonth)} ${stmt.billingMonth.split('-').first}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: const TextStyle(fontWeight: FontWeight.w600)
+                              .tabular,
                         ),
                         subtitle: Text(
                           'Spend ${CurrencyFormatter.formatInr(stmt.totalSpend)}'
                           '${stmt.totalFees > 0 ? ' \u00B7 Fees ${CurrencyFormatter.formatInr(stmt.totalFees)}' : ''}',
+                          style: Theme.of(context).textTheme.bodySmall?.tabular,
                         ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
+                        trailing: Icon(
+                          LucideIcons.chevronRight,
+                          size: 18,
+                          color: context.folioTextMuted,
+                        ),
                         onTap: () {
                           HapticFeedback.selectionClick();
                           Navigator.of(context).push(
@@ -552,26 +614,27 @@ class CardDetailScreen extends ConsumerWidget {
               );
             },
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: FolioSpacing.xl),
 
           Text(
             'PAYMENT HISTORY',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.2,
-                ),
+            style: Theme.of(context).textTheme.labelSmall,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: FolioSpacing.sm),
           historyAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (e, _) => Text('Error: $e'),
             data: (entries) {
               if (entries.isEmpty) {
                 return Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(FolioSpacing.lg),
                   decoration: BoxDecoration(
-                    color: context.folioSurface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: context.folioBorder),
+                    color: context.folioSurface1,
+                    borderRadius: BorderRadius.circular(FolioRadius.md),
+                    border: Border.all(
+                      color: context.folioBorder,
+                      width: FolioBorders.hairline,
+                    ),
                   ),
                   child: Text(
                     'No payments logged yet for this card.',
@@ -583,12 +646,15 @@ class CardDetailScreen extends ConsumerWidget {
                 children: entries
                     .map(
                       (entry) => Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(14),
+                        margin: const EdgeInsets.only(bottom: FolioSpacing.xs),
+                        padding: const EdgeInsets.all(FolioSpacing.md),
                         decoration: BoxDecoration(
-                          color: context.folioSurface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: context.folioBorder),
+                          color: context.folioSurface1,
+                          borderRadius: BorderRadius.circular(FolioRadius.md),
+                          border: Border.all(
+                            color: context.folioBorder,
+                            width: FolioBorders.hairline,
+                          ),
                         ),
                         child: Row(
                           children: [
@@ -596,17 +662,17 @@ class CardDetailScreen extends ConsumerWidget {
                               width: 36,
                               height: 36,
                               decoration: BoxDecoration(
-                                color:
-                                    FolioColors.emerald.withValues(alpha: 0.14),
+                                color: context.folioSuccess
+                                    .withValues(alpha: 0.14),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
-                                Icons.check_rounded,
-                                size: 18,
-                                color: FolioColors.emerald,
+                              child: Icon(
+                                LucideIcons.check,
+                                size: 17,
+                                color: context.folioSuccess,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: FolioSpacing.sm),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -622,19 +688,20 @@ class CardDetailScreen extends ConsumerWidget {
                                   ),
                                   Text(
                                     DueDateUtils.formatFull(entry.paidAt),
-                                    style:
-                                        Theme.of(context).textTheme.bodySmall,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.tabular,
                                   ),
                                 ],
                               ),
                             ),
                             Text(
                               CurrencyFormatter.formatInr(entry.amount),
-                              style: const TextStyle(
-                                color: FolioColors.emerald,
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
+                              style: TextStyle(
+                                color: context.folioSuccess,
+                                fontWeight: FontWeight.w700,
+                              ).tabular,
                             ),
                           ],
                         ),
@@ -682,7 +749,7 @@ class CardDetailScreen extends ConsumerWidget {
                   allowZero: false,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: FolioSpacing.sm),
               TextFormField(
                 controller: noteCtrl,
                 decoration: const InputDecoration(labelText: 'Note'),
@@ -738,7 +805,10 @@ class CardDetailScreen extends ConsumerWidget {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: FolioColors.crimson),
+            style: FilledButton.styleFrom(
+              backgroundColor: FolioColors.roseLight,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete'),
           ),
@@ -766,24 +836,36 @@ class _StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(FolioSpacing.md),
       decoration: BoxDecoration(
-        color: context.folioSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.folioBorder),
+        color: context.folioSurface1,
+        borderRadius: BorderRadius.circular(FolioRadius.md),
+        border: Border.all(
+          color: context.folioBorder,
+          width: FolioBorders.hairline,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: 5),
           Text(
-            value,
-            style: TextStyle(
-              color: valueColor ?? context.folioTextPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              fontFeatures: const [FontFeature.tabularFigures()],
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+          const SizedBox(height: FolioSpacing.xxs),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              style: TextStyle(
+                color: valueColor ?? context.folioTextPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ).tabular,
             ),
           ),
         ],
