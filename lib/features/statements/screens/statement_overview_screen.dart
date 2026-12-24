@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../../../data/repositories/folio_repository.dart';
 import '../parser/statement_models.dart';
 import '../parser/statement_text_utils.dart';
 
@@ -68,13 +70,23 @@ class _StatementOverviewScreenState
 
     final monthLabel =
         StatementTextUtils.monthNameFromBillingMonth(statement.billingMonth);
+    final shortMonth =
+        StatementTextUtils.shortMonthNameFromBillingMonth(statement.billingMonth);
+    final yearLabel = statement.billingMonth.split('-').first;
+    final headerTitle = card != null
+        ? '$shortMonth $yearLabel \u00B7 ${card.bankName} \u2022\u2022 ${card.last4}'
+        : '$shortMonth $yearLabel Statement';
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          card != null
-              ? '$monthLabel \u00B7 ${card.bankName}'
-              : '$monthLabel Statement',
+          headerTitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
+          ).tabular,
         ),
         actions: [
           IconButton(
@@ -86,7 +98,7 @@ class _StatementOverviewScreenState
                 builder: (ctx) => AlertDialog(
                   title: const Text('Delete Statement?'),
                   content: Text(
-                    'Remove the $monthLabel statement and its parsed transactions from your vault?',
+                    'Remove the $monthLabel $yearLabel statement and its parsed transactions from your vault?',
                   ),
                   actions: [
                     TextButton(
@@ -105,10 +117,36 @@ class _StatementOverviewScreenState
                 ),
               );
               if (ok == true && context.mounted) {
-                await ref
+                final reminders =
+                    ref.read(appSettingsProvider).remindersEnabled;
+                final result = await ref
                     .read(folioRepositoryProvider)
-                    .deleteStatement(statement.id);
-                if (context.mounted) Navigator.pop(context);
+                    .deleteStatement(
+                      statement.id,
+                      remindersEnabled: reminders,
+                    );
+                if (context.mounted) {
+                  switch (result.outcome) {
+                    case DeleteStatementOutcome.activeResetToSchedule:
+                      FolioToast.info(
+                        context,
+                        'Statement deleted \u2014 update current due if needed',
+                      );
+                    case DeleteStatementOutcome.activeRestoredFromPrevious:
+                      final prevMonth = result.restoredBillingMonth != null
+                          ? StatementTextUtils.shortMonthNameFromBillingMonth(
+                              result.restoredBillingMonth!,
+                            )
+                          : 'previous statement';
+                      FolioToast.info(
+                        context,
+                        'Statement deleted \u2014 restored due from $prevMonth',
+                      );
+                    case DeleteStatementOutcome.archivedDeleted:
+                      FolioToast.info(context, 'Statement deleted.');
+                  }
+                  Navigator.pop(context);
+                }
               }
             },
           ),

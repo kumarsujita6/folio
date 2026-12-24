@@ -264,6 +264,63 @@ abstract final class BillingCycleUtils {
     );
   }
 
+  /// Returns true when a parsed statement PDF represents an older/historical
+  /// billing cycle that should default strictly to Archive Only rather than
+  /// mutating the card's current active bill.
+  static bool isHistoricalStatement({
+    required DateTime parsedStatementDate,
+    DateTime? parsedDueDate,
+    required CreditCardEntry card,
+    DateTime? now,
+  }) {
+    final today = dayOnly(now ?? DateTime.now());
+    final stmtDay = dayOnly(parsedStatementDate);
+    final activeStmt = card.activeStatementDate != null
+        ? dayOnly(card.activeStatementDate!)
+        : lastStatementDate(card.statementDay, today);
+
+    // Strictly older than the card's active cycle (or scheduled cycle) by > 4 days.
+    if (stmtDay.difference(activeStmt).inDays < -4) {
+      return true;
+    }
+
+    // Past due date while the card tracks a newer cycle or was manually updated
+    // more recently than this statement date.
+    if (parsedDueDate != null && dayOnly(parsedDueDate).isBefore(today)) {
+      final tracksNewerCycle = card.activeStatementDate != null &&
+          dayOnly(card.activeStatementDate!).isAfter(stmtDay);
+      final manuallyUpdatedMoreRecently = card.manualBillAnchorAt != null &&
+          card.manualBillAnchorAt!.isAfter(stmtDay);
+      if (tracksNewerCycle ||
+          manuallyUpdatedMoreRecently ||
+          activeStmt.isAfter(stmtDay)) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /// Returns payments applied strictly to the card's current billing cycle
+  /// (on or after `startOfDay(activeStatementDate ?? lastStatementDate)`).
+  static List<PaymentHistoryEntry> paymentsForCurrentCycle(
+    CreditCardEntry card,
+    List<PaymentHistoryEntry> allCardPayments, {
+    DateTime? now,
+  }) {
+    final cycleStart = dayOnly(
+      card.activeStatementDate ?? lastStatementDate(card.statementDay, now),
+    );
+    return allCardPayments
+        .where(
+          (p) =>
+              p.entityType == 'card' &&
+              p.entityId == card.id &&
+              !dayOnly(p.paidAt).isBefore(cycleStart),
+        )
+        .toList();
+  }
+
   /// True when a credit card spend dated [txDate] occurred strictly after the
   /// card's current closed statement date and belongs in **Unbilled**.
   static bool isUnbilledSpendDate(

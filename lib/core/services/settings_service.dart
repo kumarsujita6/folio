@@ -20,6 +20,7 @@ class SettingsService {
   static const _kSmsSyncEnabled = 'folio_sms_sync_enabled';
   static const _kSmsAutoScanOnOpen = 'folio_sms_auto_scan_on_open';
   static const _kSmsAutoApplyUpdates = 'folio_sms_auto_apply_updates';
+  static const _kLastSmsScanTimestamp = 'folio_last_sms_scan_timestamp_ms';
   static const _kLegacyAiCleaned = 'folio_legacy_ai_cleaned_v1';
 
   /// Obsolete preference and credential keys from pre-v0.5.1 builds, deleted
@@ -117,6 +118,24 @@ class SettingsService {
 
   Future<void> writeSmsAutoApplyUpdates(bool enabled) async {
     await _storage.write(key: _kSmsAutoApplyUpdates, value: enabled.toString());
+  }
+
+  Future<int> readLastSmsScanTimestamp() async {
+    final value = await _storage.read(key: _kLastSmsScanTimestamp);
+    return int.tryParse(value ?? '') ?? 0;
+  }
+
+  /// Persists the last SMS scan timestamp monotonically so relaunches never
+  /// reset the scan window backward.
+  Future<void> writeLastSmsScanTimestamp(int timestampMs) async {
+    if (timestampMs <= 0) return;
+    final current = await readLastSmsScanTimestamp();
+    if (timestampMs > current) {
+      await _storage.write(
+        key: _kLastSmsScanTimestamp,
+        value: timestampMs.toString(),
+      );
+    }
   }
 
   // --- Phase 4: Optional IMAP Email Statement Sync (OFF by default) ---

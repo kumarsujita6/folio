@@ -8,7 +8,9 @@ import '../../../core/theme/folio_theme.dart';
 import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../../banks/domain/bank_balance_engine.dart';
 import '../domain/sms_apply_service.dart';
+import '../domain/sms_payment_guard.dart';
 import '../parser/sms_models.dart';
 
 /// Review-First batch confirmation sheet for on-device parsed SMS & IMAP alerts.
@@ -55,6 +57,10 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
       final selected = [
         for (final idx in _selectedIndices) widget.updates[idx],
       ];
+      final unselected = [
+        for (var i = 0; i < widget.updates.length; i++)
+          if (!_selectedIndices.contains(i)) widget.updates[i],
+      ];
       final result = await SmsApplyService.applyUpdates(
         repo: repo,
         updates: selected,
@@ -63,9 +69,29 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
         remindersEnabled: reminders,
       );
 
+      // Persist dismissed keys for any unchecked CC Payment items so they are
+      // not re-prompted on subsequent scans.
+      for (final u in unselected) {
+        if (u.type == SmsUpdateType.paymentConfirmation) {
+          final key = await SmsPaymentGuard.dedupeKeyForUpdate(u);
+          final matchedCard = BankBalanceEngine.matchCreditCard(
+            cards,
+            bankName: u.bankName,
+            last4: u.last4,
+            requireExactLast4: true,
+          );
+          await repo.upsertProcessedSmsKey(
+            dedupeKey: key,
+            cardId: matchedCard?.id,
+            status: 'dismissed',
+            smsDateMs: u.smsDateMs,
+          );
+        }
+      }
+
       await ref
           .read(pendingSmsUpdatesProvider.notifier)
-          .dismissAllAndAdvanceCheckpoint();
+          .dismissAllAndAdvanceCheckpoint(persistDismissedKeys: false);
       if (mounted) {
         if (result.totalApplied > 0) {
           FolioToast.success(context, result.toToastMessage());

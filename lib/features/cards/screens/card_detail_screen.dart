@@ -78,9 +78,12 @@ class CardDetailScreen extends ConsumerWidget {
         : (utilization >= 0.3 ? context.folioWarning : context.folioSuccess);
     final stmtDate = cycleStatus.statementDate;
     final dueDate = cycleStatus.dueDate;
-    final sourceSuffix = cycleStatus.billSource != 'none'
-        ? ' (${cycleStatus.billSource.toUpperCase()})'
-        : '';
+    final sourcePill = switch (cycleStatus.billSource.toLowerCase()) {
+      'pdf' => 'PDF',
+      'sms' => 'SMS',
+      'manual' => 'MAN',
+      _ => 'EST',
+    };
 
     return Scaffold(
       appBar: AppBar(
@@ -188,7 +191,8 @@ class CardDetailScreen extends ConsumerWidget {
             children: [
               Expanded(
                 child: _StatTile(
-                  label: 'STATEMENT DATE$sourceSuffix',
+                  label: 'STATEMENT DATE',
+                  trailingBadge: sourcePill,
                   value: DueDateUtils.formatFull(stmtDate),
                 ),
               ),
@@ -552,6 +556,61 @@ class CardDetailScreen extends ConsumerWidget {
 
           const SizedBox(height: FolioSpacing.lg),
           Text(
+            'PAYMENTS THIS CYCLE',
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+          const SizedBox(height: FolioSpacing.sm),
+          historyAsync.when(
+            loading: () => const SizedBox.shrink(),
+            error: (_, _) => const SizedBox.shrink(),
+            data: (entries) {
+              final cyclePayments =
+                  BillingCycleUtils.paymentsForCurrentCycle(card, entries);
+              if (cyclePayments.isEmpty) {
+                return Container(
+                  padding: const EdgeInsets.all(FolioSpacing.md),
+                  decoration: BoxDecoration(
+                    color: context.folioSurface1,
+                    borderRadius: BorderRadius.circular(FolioRadius.md),
+                    border: Border.all(
+                      color: context.folioBorder,
+                      width: FolioBorders.hairline,
+                    ),
+                  ),
+                  child: Text(
+                    'No payments applied this cycle.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                );
+              }
+              return Column(
+                children: [
+                  for (final entry in cyclePayments)
+                    _CyclePaymentRow(
+                      entry: entry,
+                      onRevert: () async {
+                        HapticFeedback.mediumImpact();
+                        final reverted = await ref
+                            .read(folioRepositoryProvider)
+                            .revertCardPayment(
+                              entry.id,
+                              remindersEnabled: remindersEnabled,
+                            );
+                        if (reverted && context.mounted) {
+                          FolioToast.info(
+                            context,
+                            'Payment reverted \u2014 remaining due updated.',
+                          );
+                        }
+                      },
+                    ),
+                ],
+              );
+            },
+          ),
+
+          const SizedBox(height: FolioSpacing.lg),
+          Text(
             'PARSED STATEMENTS',
             style: Theme.of(context).textTheme.labelSmall,
           ),
@@ -848,11 +907,13 @@ class _StatTile extends StatelessWidget {
     required this.label,
     required this.value,
     this.valueColor,
+    this.trailingBadge,
   });
 
   final String label;
   final String value;
   final Color? valueColor;
+  final String? trailingBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -869,11 +930,45 @@ class _StatTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontSize: trailingBadge != null ? 9.5 : null,
+                      ),
+                ),
+              ),
+              if (trailingBadge != null) ...[
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: context.folioSurface2,
+                    borderRadius: BorderRadius.circular(FolioRadius.pill),
+                    border: Border.all(
+                      color: context.folioBorder,
+                      width: FolioBorders.hairline,
+                    ),
+                  ),
+                  child: Text(
+                    trailingBadge!,
+                    style: TextStyle(
+                      color: context.folioTextSecondary,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: FolioSpacing.xxs),
           FittedBox(
@@ -887,6 +982,104 @@ class _StatTile extends StatelessWidget {
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
               ).tabular,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CyclePaymentRow extends StatelessWidget {
+  const _CyclePaymentRow({
+    required this.entry,
+    required this.onRevert,
+  });
+
+  final PaymentHistoryEntry entry;
+  final VoidCallback onRevert;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSms = entry.sourceSmsKey != null ||
+        entry.note.toUpperCase().contains('SMS');
+    final isImap = entry.note.toUpperCase().contains('IMAP');
+    final badgeLabel = isImap ? 'IMAP' : (isSms ? 'SMS' : 'Manual');
+    final badgeColor = isSms || isImap
+        ? context.folioAccent
+        : context.folioTextSecondary;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: FolioSpacing.xs),
+      padding: const EdgeInsets.fromLTRB(
+        FolioSpacing.md,
+        FolioSpacing.xs + 2,
+        FolioSpacing.xs,
+        FolioSpacing.xs + 2,
+      ),
+      decoration: BoxDecoration(
+        color: context.folioSurface1,
+        borderRadius: BorderRadius.circular(FolioRadius.md),
+        border: Border.all(
+          color: context.folioBorder,
+          width: FolioBorders.hairline,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      DueDateUtils.formatShort(entry.paidAt),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: context.folioTextSecondary,
+                            fontWeight: FontWeight.w600,
+                          ).tabular,
+                    ),
+                    const SizedBox(width: FolioSpacing.xs),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(FolioRadius.pill),
+                      ),
+                      child: Text(
+                        badgeLabel,
+                        style: TextStyle(
+                          color: badgeColor,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  CurrencyFormatter.formatInr(entry.amount),
+                  style: TextStyle(
+                    color: context.folioSuccess,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ).tabular,
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Revert payment',
+            onPressed: onRevert,
+            icon: Icon(
+              LucideIcons.undo2,
+              size: 17,
+              color: context.folioError,
             ),
           ),
         ],

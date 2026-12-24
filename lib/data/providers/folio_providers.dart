@@ -11,7 +11,9 @@ import '../../core/utils/cash_flow_utils.dart';
 import '../../features/cards/nfc/nfc_card_reader_service.dart';
 import '../../features/cards/upi/upi_quick_pay_service.dart';
 import '../../features/imap/imap_sync_service.dart';
+import '../../features/banks/domain/bank_balance_engine.dart';
 import '../../features/sms/domain/sms_apply_service.dart';
+import '../../features/sms/domain/sms_payment_guard.dart';
 import '../../features/sms/parser/sms_models.dart';
 import '../../features/sms/parser/sms_parser.dart';
 import '../../features/updates/app_update_service.dart';
@@ -439,11 +441,15 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
 
     try {
       final repo = ref.read(folioRepositoryProvider);
+      final scanStartedMs = DateTime.now().millisecondsSinceEpoch;
       final checkpoint = await repo.getSmsCheckpoint();
       final envelopes = await platform.readInboxSmsSince(
         lastDateMs: checkpoint.lastDateMs,
         lastId: checkpoint.lastId,
       );
+      // Persist scan timestamp monotonically after every scan (manual or auto).
+      await settingsService.writeLastSmsScanTimestamp(scanStartedMs);
+
       if (envelopes.isEmpty) {
         state = PendingSmsUpdatesState(
           updates: state.updates,
@@ -451,7 +457,7 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
           latestId: checkpoint.lastId,
           scanning: false,
         );
-        return const PendingSmsScanResult(pendingCount: 0);
+        return PendingSmsScanResult(pendingCount: state.updates.length);
       }
 
       var maxDate = checkpoint.lastDateMs;
@@ -477,46 +483,104 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
       if (parsed.isEmpty) {
         await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
         state = PendingSmsUpdatesState(
-          updates: const [],
+          updates: state.updates,
           latestDateMs: maxDate,
           latestId: maxId,
           scanning: false,
         );
-        return const PendingSmsScanResult(pendingCount: 0);
+        return PendingSmsScanResult(pendingCount: state.updates.length);
+      }
+
+      final db = ref.read(appDatabaseProvider);
+      final cards = await db.select(db.creditCards).get();
+      final banks = await db.select(db.bankAccounts).get();
+      final processedStatuses = await repo.getProcessedSmsKeyStatuses();
+
+      // Partition parsed alerts strictly:
+      // - CC Payment confirmations are NEVER silently auto-applied even when
+      //   Auto-Apply Updates is ON; only eligible payments queue for review.
+      // - Pre-statement, pre-manual-edit, reverted/dismissed, or missing-last4
+      //   payments are dropped immediately and never queued or applied.
+      final autoEligible = <SmsParsedUpdate>[];
+      final queuedPayments = <SmsParsedUpdate>[];
+      final queuedNonPayments = <SmsParsedUpdate>[];
+
+      for (final u in parsed) {
+        if (u.type == SmsUpdateType.paymentConfirmation) {
+          final key = await SmsPaymentGuard.dedupeKeyForUpdate(u);
+          final eval = SmsPaymentGuard.evaluatePayment(
+            update: u,
+            dedupeKey: key,
+            cards: cards,
+            processedStatuses: processedStatuses,
+          );
+          if (eval.allowed) {
+            queuedPayments.add(u);
+          }
+          continue;
+        }
+        if (u.type == SmsUpdateType.cardBillDue) {
+          final matchedCard = BankBalanceEngine.matchCreditCard(
+            cards,
+            bankName: u.bankName,
+            last4: u.last4,
+          );
+          final smsDate = DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
+          if (matchedCard != null &&
+              matchedCard.manualBillAnchorAt != null &&
+              !smsDate.isAfter(matchedCard.manualBillAnchorAt!)) {
+            continue;
+          }
+        }
+        if (autoApply) {
+          autoEligible.add(u);
+        } else {
+          queuedNonPayments.add(u);
+        }
       }
 
       if (autoApply) {
-        final db = ref.read(appDatabaseProvider);
-        final cards = await db.select(db.creditCards).get();
-        final banks = await db.select(db.bankAccounts).get();
         final applyResult = await SmsApplyService.applyUpdates(
           repo: repo,
-          updates: parsed,
+          updates: autoEligible,
           cards: cards,
           banks: banks,
           remindersEnabled: reminders,
         );
-        await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
+        // Only advance the inbox checkpoint when no CC payment confirmation
+        // awaits 1-tap review in the Home pill.
+        if (queuedPayments.isEmpty) {
+          await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
+        }
+        final mergedPending = await _dedupePending(
+          [...state.updates, ...queuedPayments],
+        );
         state = PendingSmsUpdatesState(
-          updates: const [],
+          updates: mergedPending,
           latestDateMs: maxDate,
           latestId: maxId,
           scanning: false,
         );
         return PendingSmsScanResult(
-          pendingCount: 0,
+          pendingCount: mergedPending.length,
           autoAppliedMessage:
               applyResult.totalApplied > 0 ? applyResult.toToastMessage() : null,
         );
       }
 
+      final combined = await _dedupePending(
+        [...queuedNonPayments, ...queuedPayments],
+      );
+      if (combined.isEmpty) {
+        await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
+      }
       state = PendingSmsUpdatesState(
-        updates: parsed,
+        updates: combined,
         latestDateMs: maxDate,
         latestId: maxId,
         scanning: false,
       );
-      return PendingSmsScanResult(pendingCount: parsed.length);
+      return PendingSmsScanResult(pendingCount: combined.length);
     } catch (_) {
       state = PendingSmsUpdatesState(
         updates: state.updates,
@@ -528,22 +592,79 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
     }
   }
 
-  void queueExternalUpdates(List<SmsParsedUpdate> incoming) {
+  static Future<List<SmsParsedUpdate>> _dedupePending(
+    List<SmsParsedUpdate> updates,
+  ) async {
+    final seen = <String>{};
+    final out = <SmsParsedUpdate>[];
+    for (final u in updates) {
+      final k = await SmsPaymentGuard.dedupeKeyForUpdate(u);
+      if (seen.add(k)) out.add(u);
+    }
+    return out;
+  }
+
+  Future<void> queueExternalUpdates(List<SmsParsedUpdate> incoming) async {
     if (incoming.isEmpty) return;
+    final repo = ref.read(folioRepositoryProvider);
+    final db = ref.read(appDatabaseProvider);
+    final cards = await db.select(db.creditCards).get();
+    final processedStatuses = await repo.getProcessedSmsKeyStatuses();
+
+    final filtered = <SmsParsedUpdate>[];
+    for (final u in incoming) {
+      if (u.type == SmsUpdateType.paymentConfirmation) {
+        final key = await SmsPaymentGuard.dedupeKeyForUpdate(u);
+        final eval = SmsPaymentGuard.evaluatePayment(
+          update: u,
+          dedupeKey: key,
+          cards: cards,
+          processedStatuses: processedStatuses,
+        );
+        if (!eval.allowed) continue;
+      }
+      filtered.add(u);
+    }
+    if (filtered.isEmpty) return;
+    final merged = await _dedupePending([...state.updates, ...filtered]);
     state = PendingSmsUpdatesState(
-      updates: [...state.updates, ...incoming],
+      updates: merged,
       latestDateMs: state.latestDateMs,
       latestId: state.latestId,
       scanning: false,
     );
   }
 
-  Future<void> dismissAllAndAdvanceCheckpoint() async {
-    if (state.latestDateMs > 0 || state.latestId > 0) {
-      await ref.read(folioRepositoryProvider).saveSmsCheckpoint(
-            lastDateMs: state.latestDateMs,
-            lastId: state.latestId,
+  Future<void> dismissAllAndAdvanceCheckpoint({
+    bool persistDismissedKeys = true,
+  }) async {
+    final repo = ref.read(folioRepositoryProvider);
+    if (persistDismissedKeys && state.updates.isNotEmpty) {
+      final db = ref.read(appDatabaseProvider);
+      final cards = await db.select(db.creditCards).get();
+      for (final u in state.updates) {
+        if (u.type == SmsUpdateType.paymentConfirmation) {
+          final key = await SmsPaymentGuard.dedupeKeyForUpdate(u);
+          final matchedCard = BankBalanceEngine.matchCreditCard(
+            cards,
+            bankName: u.bankName,
+            last4: u.last4,
+            requireExactLast4: true,
           );
+          await repo.upsertProcessedSmsKey(
+            dedupeKey: key,
+            cardId: matchedCard?.id,
+            status: 'dismissed',
+            smsDateMs: u.smsDateMs,
+          );
+        }
+      }
+    }
+    if (state.latestDateMs > 0 || state.latestId > 0) {
+      await repo.saveSmsCheckpoint(
+        lastDateMs: state.latestDateMs,
+        lastId: state.latestId,
+      );
     }
     state = const PendingSmsUpdatesState();
   }

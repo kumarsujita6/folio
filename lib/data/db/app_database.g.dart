@@ -294,6 +294,17 @@ class $CreditCardsTable extends CreditCards
         type: DriftSqlType.dateTime,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _manualBillAnchorAtMeta =
+      const VerificationMeta('manualBillAnchorAt');
+  @override
+  late final GeneratedColumn<DateTime> manualBillAnchorAt =
+      GeneratedColumn<DateTime>(
+        'manual_bill_anchor_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -332,6 +343,7 @@ class $CreditCardsTable extends CreditCards
     activeDueDate,
     billSource,
     lastPaidCycleDate,
+    manualBillAnchorAt,
     createdAt,
   ];
   @override
@@ -530,6 +542,15 @@ class $CreditCardsTable extends CreditCards
         ),
       );
     }
+    if (data.containsKey('manual_bill_anchor_at')) {
+      context.handle(
+        _manualBillAnchorAtMeta,
+        manualBillAnchorAt.isAcceptableOrUnknown(
+          data['manual_bill_anchor_at']!,
+          _manualBillAnchorAtMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -641,6 +662,10 @@ class $CreditCardsTable extends CreditCards
         DriftSqlType.dateTime,
         data['${effectivePrefix}last_paid_cycle_date'],
       ),
+      manualBillAnchorAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}manual_bill_anchor_at'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -679,6 +704,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
   final DateTime? activeDueDate;
   final String billSource;
   final DateTime? lastPaidCycleDate;
+  final DateTime? manualBillAnchorAt;
   final DateTime createdAt;
   const CreditCardEntry({
     required this.id,
@@ -705,6 +731,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     this.activeDueDate,
     required this.billSource,
     this.lastPaidCycleDate,
+    this.manualBillAnchorAt,
     required this.createdAt,
   });
   @override
@@ -751,6 +778,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     map['bill_source'] = Variable<String>(billSource);
     if (!nullToAbsent || lastPaidCycleDate != null) {
       map['last_paid_cycle_date'] = Variable<DateTime>(lastPaidCycleDate);
+    }
+    if (!nullToAbsent || manualBillAnchorAt != null) {
+      map['manual_bill_anchor_at'] = Variable<DateTime>(manualBillAnchorAt);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -800,6 +830,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       lastPaidCycleDate: lastPaidCycleDate == null && nullToAbsent
           ? const Value.absent()
           : Value(lastPaidCycleDate),
+      manualBillAnchorAt: manualBillAnchorAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(manualBillAnchorAt),
       createdAt: Value(createdAt),
     );
   }
@@ -840,6 +873,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       lastPaidCycleDate: serializer.fromJson<DateTime?>(
         json['lastPaidCycleDate'],
       ),
+      manualBillAnchorAt: serializer.fromJson<DateTime?>(
+        json['manualBillAnchorAt'],
+      ),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -871,6 +907,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       'activeDueDate': serializer.toJson<DateTime?>(activeDueDate),
       'billSource': serializer.toJson<String>(billSource),
       'lastPaidCycleDate': serializer.toJson<DateTime?>(lastPaidCycleDate),
+      'manualBillAnchorAt': serializer.toJson<DateTime?>(manualBillAnchorAt),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -900,6 +937,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     Value<DateTime?> activeDueDate = const Value.absent(),
     String? billSource,
     Value<DateTime?> lastPaidCycleDate = const Value.absent(),
+    Value<DateTime?> manualBillAnchorAt = const Value.absent(),
     DateTime? createdAt,
   }) => CreditCardEntry(
     id: id ?? this.id,
@@ -938,6 +976,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     lastPaidCycleDate: lastPaidCycleDate.present
         ? lastPaidCycleDate.value
         : this.lastPaidCycleDate,
+    manualBillAnchorAt: manualBillAnchorAt.present
+        ? manualBillAnchorAt.value
+        : this.manualBillAnchorAt,
     createdAt: createdAt ?? this.createdAt,
   );
   CreditCardEntry copyWithCompanion(CreditCardsCompanion data) {
@@ -992,6 +1033,9 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
       lastPaidCycleDate: data.lastPaidCycleDate.present
           ? data.lastPaidCycleDate.value
           : this.lastPaidCycleDate,
+      manualBillAnchorAt: data.manualBillAnchorAt.present
+          ? data.manualBillAnchorAt.value
+          : this.manualBillAnchorAt,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -1023,6 +1067,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           ..write('activeDueDate: $activeDueDate, ')
           ..write('billSource: $billSource, ')
           ..write('lastPaidCycleDate: $lastPaidCycleDate, ')
+          ..write('manualBillAnchorAt: $manualBillAnchorAt, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -1054,6 +1099,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
     activeDueDate,
     billSource,
     lastPaidCycleDate,
+    manualBillAnchorAt,
     createdAt,
   ]);
   @override
@@ -1084,6 +1130,7 @@ class CreditCardEntry extends DataClass implements Insertable<CreditCardEntry> {
           other.activeDueDate == this.activeDueDate &&
           other.billSource == this.billSource &&
           other.lastPaidCycleDate == this.lastPaidCycleDate &&
+          other.manualBillAnchorAt == this.manualBillAnchorAt &&
           other.createdAt == this.createdAt);
 }
 
@@ -1112,6 +1159,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
   final Value<DateTime?> activeDueDate;
   final Value<String> billSource;
   final Value<DateTime?> lastPaidCycleDate;
+  final Value<DateTime?> manualBillAnchorAt;
   final Value<DateTime> createdAt;
   const CreditCardsCompanion({
     this.id = const Value.absent(),
@@ -1138,6 +1186,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     this.activeDueDate = const Value.absent(),
     this.billSource = const Value.absent(),
     this.lastPaidCycleDate = const Value.absent(),
+    this.manualBillAnchorAt = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   CreditCardsCompanion.insert({
@@ -1165,6 +1214,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     this.activeDueDate = const Value.absent(),
     this.billSource = const Value.absent(),
     this.lastPaidCycleDate = const Value.absent(),
+    this.manualBillAnchorAt = const Value.absent(),
     this.createdAt = const Value.absent(),
   }) : bankName = Value(bankName),
        cardName = Value(cardName),
@@ -1196,6 +1246,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     Expression<DateTime>? activeDueDate,
     Expression<String>? billSource,
     Expression<DateTime>? lastPaidCycleDate,
+    Expression<DateTime>? manualBillAnchorAt,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
@@ -1225,6 +1276,8 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
       if (activeDueDate != null) 'active_due_date': activeDueDate,
       if (billSource != null) 'bill_source': billSource,
       if (lastPaidCycleDate != null) 'last_paid_cycle_date': lastPaidCycleDate,
+      if (manualBillAnchorAt != null)
+        'manual_bill_anchor_at': manualBillAnchorAt,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
@@ -1254,6 +1307,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     Value<DateTime?>? activeDueDate,
     Value<String>? billSource,
     Value<DateTime?>? lastPaidCycleDate,
+    Value<DateTime?>? manualBillAnchorAt,
     Value<DateTime>? createdAt,
   }) {
     return CreditCardsCompanion(
@@ -1281,6 +1335,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
       activeDueDate: activeDueDate ?? this.activeDueDate,
       billSource: billSource ?? this.billSource,
       lastPaidCycleDate: lastPaidCycleDate ?? this.lastPaidCycleDate,
+      manualBillAnchorAt: manualBillAnchorAt ?? this.manualBillAnchorAt,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -1364,6 +1419,11 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
     if (lastPaidCycleDate.present) {
       map['last_paid_cycle_date'] = Variable<DateTime>(lastPaidCycleDate.value);
     }
+    if (manualBillAnchorAt.present) {
+      map['manual_bill_anchor_at'] = Variable<DateTime>(
+        manualBillAnchorAt.value,
+      );
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -1397,6 +1457,7 @@ class CreditCardsCompanion extends UpdateCompanion<CreditCardEntry> {
           ..write('activeDueDate: $activeDueDate, ')
           ..write('billSource: $billSource, ')
           ..write('lastPaidCycleDate: $lastPaidCycleDate, ')
+          ..write('manualBillAnchorAt: $manualBillAnchorAt, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -3564,6 +3625,17 @@ class $PaymentHistoryTable extends PaymentHistory
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _sourceSmsKeyMeta = const VerificationMeta(
+    'sourceSmsKey',
+  );
+  @override
+  late final GeneratedColumn<String> sourceSmsKey = GeneratedColumn<String>(
+    'source_sms_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3572,6 +3644,7 @@ class $PaymentHistoryTable extends PaymentHistory
     amount,
     paidAt,
     note,
+    sourceSmsKey,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3624,6 +3697,15 @@ class $PaymentHistoryTable extends PaymentHistory
         note.isAcceptableOrUnknown(data['note']!, _noteMeta),
       );
     }
+    if (data.containsKey('source_sms_key')) {
+      context.handle(
+        _sourceSmsKeyMeta,
+        sourceSmsKey.isAcceptableOrUnknown(
+          data['source_sms_key']!,
+          _sourceSmsKeyMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3657,6 +3739,10 @@ class $PaymentHistoryTable extends PaymentHistory
         DriftSqlType.string,
         data['${effectivePrefix}note'],
       )!,
+      sourceSmsKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_sms_key'],
+      ),
     );
   }
 
@@ -3674,6 +3760,7 @@ class PaymentHistoryEntry extends DataClass
   final double amount;
   final DateTime paidAt;
   final String note;
+  final String? sourceSmsKey;
   const PaymentHistoryEntry({
     required this.id,
     required this.entityType,
@@ -3681,6 +3768,7 @@ class PaymentHistoryEntry extends DataClass
     required this.amount,
     required this.paidAt,
     required this.note,
+    this.sourceSmsKey,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3691,6 +3779,9 @@ class PaymentHistoryEntry extends DataClass
     map['amount'] = Variable<double>(amount);
     map['paid_at'] = Variable<DateTime>(paidAt);
     map['note'] = Variable<String>(note);
+    if (!nullToAbsent || sourceSmsKey != null) {
+      map['source_sms_key'] = Variable<String>(sourceSmsKey);
+    }
     return map;
   }
 
@@ -3702,6 +3793,9 @@ class PaymentHistoryEntry extends DataClass
       amount: Value(amount),
       paidAt: Value(paidAt),
       note: Value(note),
+      sourceSmsKey: sourceSmsKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceSmsKey),
     );
   }
 
@@ -3717,6 +3811,7 @@ class PaymentHistoryEntry extends DataClass
       amount: serializer.fromJson<double>(json['amount']),
       paidAt: serializer.fromJson<DateTime>(json['paidAt']),
       note: serializer.fromJson<String>(json['note']),
+      sourceSmsKey: serializer.fromJson<String?>(json['sourceSmsKey']),
     );
   }
   @override
@@ -3729,6 +3824,7 @@ class PaymentHistoryEntry extends DataClass
       'amount': serializer.toJson<double>(amount),
       'paidAt': serializer.toJson<DateTime>(paidAt),
       'note': serializer.toJson<String>(note),
+      'sourceSmsKey': serializer.toJson<String?>(sourceSmsKey),
     };
   }
 
@@ -3739,6 +3835,7 @@ class PaymentHistoryEntry extends DataClass
     double? amount,
     DateTime? paidAt,
     String? note,
+    Value<String?> sourceSmsKey = const Value.absent(),
   }) => PaymentHistoryEntry(
     id: id ?? this.id,
     entityType: entityType ?? this.entityType,
@@ -3746,6 +3843,7 @@ class PaymentHistoryEntry extends DataClass
     amount: amount ?? this.amount,
     paidAt: paidAt ?? this.paidAt,
     note: note ?? this.note,
+    sourceSmsKey: sourceSmsKey.present ? sourceSmsKey.value : this.sourceSmsKey,
   );
   PaymentHistoryEntry copyWithCompanion(PaymentHistoryCompanion data) {
     return PaymentHistoryEntry(
@@ -3757,6 +3855,9 @@ class PaymentHistoryEntry extends DataClass
       amount: data.amount.present ? data.amount.value : this.amount,
       paidAt: data.paidAt.present ? data.paidAt.value : this.paidAt,
       note: data.note.present ? data.note.value : this.note,
+      sourceSmsKey: data.sourceSmsKey.present
+          ? data.sourceSmsKey.value
+          : this.sourceSmsKey,
     );
   }
 
@@ -3768,14 +3869,15 @@ class PaymentHistoryEntry extends DataClass
           ..write('entityId: $entityId, ')
           ..write('amount: $amount, ')
           ..write('paidAt: $paidAt, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('sourceSmsKey: $sourceSmsKey')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode =>
-      Object.hash(id, entityType, entityId, amount, paidAt, note);
+      Object.hash(id, entityType, entityId, amount, paidAt, note, sourceSmsKey);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3785,7 +3887,8 @@ class PaymentHistoryEntry extends DataClass
           other.entityId == this.entityId &&
           other.amount == this.amount &&
           other.paidAt == this.paidAt &&
-          other.note == this.note);
+          other.note == this.note &&
+          other.sourceSmsKey == this.sourceSmsKey);
 }
 
 class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
@@ -3795,6 +3898,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
   final Value<double> amount;
   final Value<DateTime> paidAt;
   final Value<String> note;
+  final Value<String?> sourceSmsKey;
   const PaymentHistoryCompanion({
     this.id = const Value.absent(),
     this.entityType = const Value.absent(),
@@ -3802,6 +3906,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
     this.amount = const Value.absent(),
     this.paidAt = const Value.absent(),
     this.note = const Value.absent(),
+    this.sourceSmsKey = const Value.absent(),
   });
   PaymentHistoryCompanion.insert({
     this.id = const Value.absent(),
@@ -3810,6 +3915,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
     required double amount,
     this.paidAt = const Value.absent(),
     this.note = const Value.absent(),
+    this.sourceSmsKey = const Value.absent(),
   }) : entityType = Value(entityType),
        entityId = Value(entityId),
        amount = Value(amount);
@@ -3820,6 +3926,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
     Expression<double>? amount,
     Expression<DateTime>? paidAt,
     Expression<String>? note,
+    Expression<String>? sourceSmsKey,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3828,6 +3935,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
       if (amount != null) 'amount': amount,
       if (paidAt != null) 'paid_at': paidAt,
       if (note != null) 'note': note,
+      if (sourceSmsKey != null) 'source_sms_key': sourceSmsKey,
     });
   }
 
@@ -3838,6 +3946,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
     Value<double>? amount,
     Value<DateTime>? paidAt,
     Value<String>? note,
+    Value<String?>? sourceSmsKey,
   }) {
     return PaymentHistoryCompanion(
       id: id ?? this.id,
@@ -3846,6 +3955,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
       amount: amount ?? this.amount,
       paidAt: paidAt ?? this.paidAt,
       note: note ?? this.note,
+      sourceSmsKey: sourceSmsKey ?? this.sourceSmsKey,
     );
   }
 
@@ -3870,6 +3980,9 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (sourceSmsKey.present) {
+      map['source_sms_key'] = Variable<String>(sourceSmsKey.value);
+    }
     return map;
   }
 
@@ -3881,7 +3994,8 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
           ..write('entityId: $entityId, ')
           ..write('amount: $amount, ')
           ..write('paidAt: $paidAt, ')
-          ..write('note: $note')
+          ..write('note: $note, ')
+          ..write('sourceSmsKey: $sourceSmsKey')
           ..write(')'))
         .toString();
   }
@@ -6742,6 +6856,806 @@ class SmsSyncCheckpointsCompanion
   }
 }
 
+class $ProcessedSmsKeysTable extends ProcessedSmsKeys
+    with TableInfo<$ProcessedSmsKeysTable, ProcessedSmsKeyEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProcessedSmsKeysTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _dedupeKeyMeta = const VerificationMeta(
+    'dedupeKey',
+  );
+  @override
+  late final GeneratedColumn<String> dedupeKey = GeneratedColumn<String>(
+    'dedupe_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
+  );
+  static const VerificationMeta _cardIdMeta = const VerificationMeta('cardId');
+  @override
+  late final GeneratedColumn<int> cardId = GeneratedColumn<int>(
+    'card_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES credit_cards (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _cycleDateMeta = const VerificationMeta(
+    'cycleDate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> cycleDate = GeneratedColumn<DateTime>(
+    'cycle_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _smsDateMsMeta = const VerificationMeta(
+    'smsDateMs',
+  );
+  @override
+  late final GeneratedColumn<int> smsDateMs = GeneratedColumn<int>(
+    'sms_date_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    dedupeKey,
+    cardId,
+    cycleDate,
+    status,
+    smsDateMs,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'processed_sms_keys';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ProcessedSmsKeyEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('dedupe_key')) {
+      context.handle(
+        _dedupeKeyMeta,
+        dedupeKey.isAcceptableOrUnknown(data['dedupe_key']!, _dedupeKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dedupeKeyMeta);
+    }
+    if (data.containsKey('card_id')) {
+      context.handle(
+        _cardIdMeta,
+        cardId.isAcceptableOrUnknown(data['card_id']!, _cardIdMeta),
+      );
+    }
+    if (data.containsKey('cycle_date')) {
+      context.handle(
+        _cycleDateMeta,
+        cycleDate.isAcceptableOrUnknown(data['cycle_date']!, _cycleDateMeta),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('sms_date_ms')) {
+      context.handle(
+        _smsDateMsMeta,
+        smsDateMs.isAcceptableOrUnknown(data['sms_date_ms']!, _smsDateMsMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ProcessedSmsKeyEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ProcessedSmsKeyEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      dedupeKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}dedupe_key'],
+      )!,
+      cardId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}card_id'],
+      ),
+      cycleDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}cycle_date'],
+      ),
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      smsDateMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sms_date_ms'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ProcessedSmsKeysTable createAlias(String alias) {
+    return $ProcessedSmsKeysTable(attachedDatabase, alias);
+  }
+}
+
+class ProcessedSmsKeyEntry extends DataClass
+    implements Insertable<ProcessedSmsKeyEntry> {
+  final int id;
+  final String dedupeKey;
+  final int? cardId;
+  final DateTime? cycleDate;
+  final String status;
+  final int smsDateMs;
+  final DateTime updatedAt;
+  const ProcessedSmsKeyEntry({
+    required this.id,
+    required this.dedupeKey,
+    this.cardId,
+    this.cycleDate,
+    required this.status,
+    required this.smsDateMs,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['dedupe_key'] = Variable<String>(dedupeKey);
+    if (!nullToAbsent || cardId != null) {
+      map['card_id'] = Variable<int>(cardId);
+    }
+    if (!nullToAbsent || cycleDate != null) {
+      map['cycle_date'] = Variable<DateTime>(cycleDate);
+    }
+    map['status'] = Variable<String>(status);
+    map['sms_date_ms'] = Variable<int>(smsDateMs);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  ProcessedSmsKeysCompanion toCompanion(bool nullToAbsent) {
+    return ProcessedSmsKeysCompanion(
+      id: Value(id),
+      dedupeKey: Value(dedupeKey),
+      cardId: cardId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cardId),
+      cycleDate: cycleDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cycleDate),
+      status: Value(status),
+      smsDateMs: Value(smsDateMs),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory ProcessedSmsKeyEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ProcessedSmsKeyEntry(
+      id: serializer.fromJson<int>(json['id']),
+      dedupeKey: serializer.fromJson<String>(json['dedupeKey']),
+      cardId: serializer.fromJson<int?>(json['cardId']),
+      cycleDate: serializer.fromJson<DateTime?>(json['cycleDate']),
+      status: serializer.fromJson<String>(json['status']),
+      smsDateMs: serializer.fromJson<int>(json['smsDateMs']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'dedupeKey': serializer.toJson<String>(dedupeKey),
+      'cardId': serializer.toJson<int?>(cardId),
+      'cycleDate': serializer.toJson<DateTime?>(cycleDate),
+      'status': serializer.toJson<String>(status),
+      'smsDateMs': serializer.toJson<int>(smsDateMs),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  ProcessedSmsKeyEntry copyWith({
+    int? id,
+    String? dedupeKey,
+    Value<int?> cardId = const Value.absent(),
+    Value<DateTime?> cycleDate = const Value.absent(),
+    String? status,
+    int? smsDateMs,
+    DateTime? updatedAt,
+  }) => ProcessedSmsKeyEntry(
+    id: id ?? this.id,
+    dedupeKey: dedupeKey ?? this.dedupeKey,
+    cardId: cardId.present ? cardId.value : this.cardId,
+    cycleDate: cycleDate.present ? cycleDate.value : this.cycleDate,
+    status: status ?? this.status,
+    smsDateMs: smsDateMs ?? this.smsDateMs,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  ProcessedSmsKeyEntry copyWithCompanion(ProcessedSmsKeysCompanion data) {
+    return ProcessedSmsKeyEntry(
+      id: data.id.present ? data.id.value : this.id,
+      dedupeKey: data.dedupeKey.present ? data.dedupeKey.value : this.dedupeKey,
+      cardId: data.cardId.present ? data.cardId.value : this.cardId,
+      cycleDate: data.cycleDate.present ? data.cycleDate.value : this.cycleDate,
+      status: data.status.present ? data.status.value : this.status,
+      smsDateMs: data.smsDateMs.present ? data.smsDateMs.value : this.smsDateMs,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProcessedSmsKeyEntry(')
+          ..write('id: $id, ')
+          ..write('dedupeKey: $dedupeKey, ')
+          ..write('cardId: $cardId, ')
+          ..write('cycleDate: $cycleDate, ')
+          ..write('status: $status, ')
+          ..write('smsDateMs: $smsDateMs, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    dedupeKey,
+    cardId,
+    cycleDate,
+    status,
+    smsDateMs,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ProcessedSmsKeyEntry &&
+          other.id == this.id &&
+          other.dedupeKey == this.dedupeKey &&
+          other.cardId == this.cardId &&
+          other.cycleDate == this.cycleDate &&
+          other.status == this.status &&
+          other.smsDateMs == this.smsDateMs &&
+          other.updatedAt == this.updatedAt);
+}
+
+class ProcessedSmsKeysCompanion extends UpdateCompanion<ProcessedSmsKeyEntry> {
+  final Value<int> id;
+  final Value<String> dedupeKey;
+  final Value<int?> cardId;
+  final Value<DateTime?> cycleDate;
+  final Value<String> status;
+  final Value<int> smsDateMs;
+  final Value<DateTime> updatedAt;
+  const ProcessedSmsKeysCompanion({
+    this.id = const Value.absent(),
+    this.dedupeKey = const Value.absent(),
+    this.cardId = const Value.absent(),
+    this.cycleDate = const Value.absent(),
+    this.status = const Value.absent(),
+    this.smsDateMs = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  });
+  ProcessedSmsKeysCompanion.insert({
+    this.id = const Value.absent(),
+    required String dedupeKey,
+    this.cardId = const Value.absent(),
+    this.cycleDate = const Value.absent(),
+    required String status,
+    this.smsDateMs = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+  }) : dedupeKey = Value(dedupeKey),
+       status = Value(status);
+  static Insertable<ProcessedSmsKeyEntry> custom({
+    Expression<int>? id,
+    Expression<String>? dedupeKey,
+    Expression<int>? cardId,
+    Expression<DateTime>? cycleDate,
+    Expression<String>? status,
+    Expression<int>? smsDateMs,
+    Expression<DateTime>? updatedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (dedupeKey != null) 'dedupe_key': dedupeKey,
+      if (cardId != null) 'card_id': cardId,
+      if (cycleDate != null) 'cycle_date': cycleDate,
+      if (status != null) 'status': status,
+      if (smsDateMs != null) 'sms_date_ms': smsDateMs,
+      if (updatedAt != null) 'updated_at': updatedAt,
+    });
+  }
+
+  ProcessedSmsKeysCompanion copyWith({
+    Value<int>? id,
+    Value<String>? dedupeKey,
+    Value<int?>? cardId,
+    Value<DateTime?>? cycleDate,
+    Value<String>? status,
+    Value<int>? smsDateMs,
+    Value<DateTime>? updatedAt,
+  }) {
+    return ProcessedSmsKeysCompanion(
+      id: id ?? this.id,
+      dedupeKey: dedupeKey ?? this.dedupeKey,
+      cardId: cardId ?? this.cardId,
+      cycleDate: cycleDate ?? this.cycleDate,
+      status: status ?? this.status,
+      smsDateMs: smsDateMs ?? this.smsDateMs,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (dedupeKey.present) {
+      map['dedupe_key'] = Variable<String>(dedupeKey.value);
+    }
+    if (cardId.present) {
+      map['card_id'] = Variable<int>(cardId.value);
+    }
+    if (cycleDate.present) {
+      map['cycle_date'] = Variable<DateTime>(cycleDate.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (smsDateMs.present) {
+      map['sms_date_ms'] = Variable<int>(smsDateMs.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProcessedSmsKeysCompanion(')
+          ..write('id: $id, ')
+          ..write('dedupeKey: $dedupeKey, ')
+          ..write('cardId: $cardId, ')
+          ..write('cycleDate: $cycleDate, ')
+          ..write('status: $status, ')
+          ..write('smsDateMs: $smsDateMs, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ProcessedImapUidsTable extends ProcessedImapUids
+    with TableInfo<$ProcessedImapUidsTable, ProcessedImapUidEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProcessedImapUidsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _hostMeta = const VerificationMeta('host');
+  @override
+  late final GeneratedColumn<String> host = GeneratedColumn<String>(
+    'host',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _uidMeta = const VerificationMeta('uid');
+  @override
+  late final GeneratedColumn<int> uid = GeneratedColumn<int>(
+    'uid',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _processedAtMeta = const VerificationMeta(
+    'processedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> processedAt = GeneratedColumn<DateTime>(
+    'processed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, host, uid, status, processedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'processed_imap_uids';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ProcessedImapUidEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('host')) {
+      context.handle(
+        _hostMeta,
+        host.isAcceptableOrUnknown(data['host']!, _hostMeta),
+      );
+    }
+    if (data.containsKey('uid')) {
+      context.handle(
+        _uidMeta,
+        uid.isAcceptableOrUnknown(data['uid']!, _uidMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_uidMeta);
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_statusMeta);
+    }
+    if (data.containsKey('processed_at')) {
+      context.handle(
+        _processedAtMeta,
+        processedAt.isAcceptableOrUnknown(
+          data['processed_at']!,
+          _processedAtMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {host, uid},
+  ];
+  @override
+  ProcessedImapUidEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ProcessedImapUidEntry(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      host: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}host'],
+      )!,
+      uid: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}uid'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      processedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}processed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ProcessedImapUidsTable createAlias(String alias) {
+    return $ProcessedImapUidsTable(attachedDatabase, alias);
+  }
+}
+
+class ProcessedImapUidEntry extends DataClass
+    implements Insertable<ProcessedImapUidEntry> {
+  final int id;
+  final String host;
+  final int uid;
+  final String status;
+  final DateTime processedAt;
+  const ProcessedImapUidEntry({
+    required this.id,
+    required this.host,
+    required this.uid,
+    required this.status,
+    required this.processedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['host'] = Variable<String>(host);
+    map['uid'] = Variable<int>(uid);
+    map['status'] = Variable<String>(status);
+    map['processed_at'] = Variable<DateTime>(processedAt);
+    return map;
+  }
+
+  ProcessedImapUidsCompanion toCompanion(bool nullToAbsent) {
+    return ProcessedImapUidsCompanion(
+      id: Value(id),
+      host: Value(host),
+      uid: Value(uid),
+      status: Value(status),
+      processedAt: Value(processedAt),
+    );
+  }
+
+  factory ProcessedImapUidEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ProcessedImapUidEntry(
+      id: serializer.fromJson<int>(json['id']),
+      host: serializer.fromJson<String>(json['host']),
+      uid: serializer.fromJson<int>(json['uid']),
+      status: serializer.fromJson<String>(json['status']),
+      processedAt: serializer.fromJson<DateTime>(json['processedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'host': serializer.toJson<String>(host),
+      'uid': serializer.toJson<int>(uid),
+      'status': serializer.toJson<String>(status),
+      'processedAt': serializer.toJson<DateTime>(processedAt),
+    };
+  }
+
+  ProcessedImapUidEntry copyWith({
+    int? id,
+    String? host,
+    int? uid,
+    String? status,
+    DateTime? processedAt,
+  }) => ProcessedImapUidEntry(
+    id: id ?? this.id,
+    host: host ?? this.host,
+    uid: uid ?? this.uid,
+    status: status ?? this.status,
+    processedAt: processedAt ?? this.processedAt,
+  );
+  ProcessedImapUidEntry copyWithCompanion(ProcessedImapUidsCompanion data) {
+    return ProcessedImapUidEntry(
+      id: data.id.present ? data.id.value : this.id,
+      host: data.host.present ? data.host.value : this.host,
+      uid: data.uid.present ? data.uid.value : this.uid,
+      status: data.status.present ? data.status.value : this.status,
+      processedAt: data.processedAt.present
+          ? data.processedAt.value
+          : this.processedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProcessedImapUidEntry(')
+          ..write('id: $id, ')
+          ..write('host: $host, ')
+          ..write('uid: $uid, ')
+          ..write('status: $status, ')
+          ..write('processedAt: $processedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, host, uid, status, processedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ProcessedImapUidEntry &&
+          other.id == this.id &&
+          other.host == this.host &&
+          other.uid == this.uid &&
+          other.status == this.status &&
+          other.processedAt == this.processedAt);
+}
+
+class ProcessedImapUidsCompanion
+    extends UpdateCompanion<ProcessedImapUidEntry> {
+  final Value<int> id;
+  final Value<String> host;
+  final Value<int> uid;
+  final Value<String> status;
+  final Value<DateTime> processedAt;
+  const ProcessedImapUidsCompanion({
+    this.id = const Value.absent(),
+    this.host = const Value.absent(),
+    this.uid = const Value.absent(),
+    this.status = const Value.absent(),
+    this.processedAt = const Value.absent(),
+  });
+  ProcessedImapUidsCompanion.insert({
+    this.id = const Value.absent(),
+    this.host = const Value.absent(),
+    required int uid,
+    required String status,
+    this.processedAt = const Value.absent(),
+  }) : uid = Value(uid),
+       status = Value(status);
+  static Insertable<ProcessedImapUidEntry> custom({
+    Expression<int>? id,
+    Expression<String>? host,
+    Expression<int>? uid,
+    Expression<String>? status,
+    Expression<DateTime>? processedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (host != null) 'host': host,
+      if (uid != null) 'uid': uid,
+      if (status != null) 'status': status,
+      if (processedAt != null) 'processed_at': processedAt,
+    });
+  }
+
+  ProcessedImapUidsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? host,
+    Value<int>? uid,
+    Value<String>? status,
+    Value<DateTime>? processedAt,
+  }) {
+    return ProcessedImapUidsCompanion(
+      id: id ?? this.id,
+      host: host ?? this.host,
+      uid: uid ?? this.uid,
+      status: status ?? this.status,
+      processedAt: processedAt ?? this.processedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (host.present) {
+      map['host'] = Variable<String>(host.value);
+    }
+    if (uid.present) {
+      map['uid'] = Variable<int>(uid.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (processedAt.present) {
+      map['processed_at'] = Variable<DateTime>(processedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProcessedImapUidsCompanion(')
+          ..write('id: $id, ')
+          ..write('host: $host, ')
+          ..write('uid: $uid, ')
+          ..write('status: $status, ')
+          ..write('processedAt: $processedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6760,6 +7674,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $SmsSyncCheckpointsTable smsSyncCheckpoints =
       $SmsSyncCheckpointsTable(this);
+  late final $ProcessedSmsKeysTable processedSmsKeys = $ProcessedSmsKeysTable(
+    this,
+  );
+  late final $ProcessedImapUidsTable processedImapUids =
+      $ProcessedImapUidsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6774,6 +7693,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     statementTransactions,
     cardTransactions,
     smsSyncCheckpoints,
+    processedSmsKeys,
+    processedImapUids,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -6826,6 +7747,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       ),
       result: [TableUpdate('card_transactions', kind: UpdateKind.update)],
     ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'credit_cards',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('processed_sms_keys', kind: UpdateKind.delete)],
+    ),
   ]);
 }
 
@@ -6855,6 +7783,7 @@ typedef $$CreditCardsTableCreateCompanionBuilder =
       Value<DateTime?> activeDueDate,
       Value<String> billSource,
       Value<DateTime?> lastPaidCycleDate,
+      Value<DateTime?> manualBillAnchorAt,
       Value<DateTime> createdAt,
     });
 typedef $$CreditCardsTableUpdateCompanionBuilder =
@@ -6883,6 +7812,7 @@ typedef $$CreditCardsTableUpdateCompanionBuilder =
       Value<DateTime?> activeDueDate,
       Value<String> billSource,
       Value<DateTime?> lastPaidCycleDate,
+      Value<DateTime?> manualBillAnchorAt,
       Value<DateTime> createdAt,
     });
 
@@ -6947,6 +7877,26 @@ final class $$CreditCardsTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _cardTransactionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ProcessedSmsKeysTable, List<ProcessedSmsKeyEntry>>
+  _processedSmsKeysRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.processedSmsKeys,
+    aliasName: 'credit_cards__id__processed_sms_keys__card_id',
+  );
+
+  $$ProcessedSmsKeysTableProcessedTableManager get processedSmsKeysRefs {
+    final manager = $$ProcessedSmsKeysTableTableManager(
+      $_db,
+      $_db.processedSmsKeys,
+    ).filter((f) => f.cardId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _processedSmsKeysRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -7083,6 +8033,11 @@ class $$CreditCardsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get manualBillAnchorAt => $composableBuilder(
+    column: $table.manualBillAnchorAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnFilters(column),
@@ -7155,6 +8110,31 @@ class $$CreditCardsTableFilterComposer
           }) => $$CardTransactionsTableFilterComposer(
             $db: $db,
             $table: $db.cardTransactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> processedSmsKeysRefs(
+    Expression<bool> Function($$ProcessedSmsKeysTableFilterComposer f) f,
+  ) {
+    final $$ProcessedSmsKeysTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.processedSmsKeys,
+      getReferencedColumn: (t) => t.cardId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProcessedSmsKeysTableFilterComposer(
+            $db: $db,
+            $table: $db.processedSmsKeys,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -7294,6 +8274,11 @@ class $$CreditCardsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get manualBillAnchorAt => $composableBuilder(
+    column: $table.manualBillAnchorAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -7407,6 +8392,11 @@ class $$CreditCardsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<DateTime> get manualBillAnchorAt => $composableBuilder(
+    column: $table.manualBillAnchorAt,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -7485,6 +8475,31 @@ class $$CreditCardsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> processedSmsKeysRefs<T extends Object>(
+    Expression<T> Function($$ProcessedSmsKeysTableAnnotationComposer a) f,
+  ) {
+    final $$ProcessedSmsKeysTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.processedSmsKeys,
+      getReferencedColumn: (t) => t.cardId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProcessedSmsKeysTableAnnotationComposer(
+            $db: $db,
+            $table: $db.processedSmsKeys,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CreditCardsTableTableManager
@@ -7504,6 +8519,7 @@ class $$CreditCardsTableTableManager
             bool statementsRefs,
             bool statementTransactionsRefs,
             bool cardTransactionsRefs,
+            bool processedSmsKeysRefs,
           })
         > {
   $$CreditCardsTableTableManager(_$AppDatabase db, $CreditCardsTable table)
@@ -7543,6 +8559,7 @@ class $$CreditCardsTableTableManager
                 Value<DateTime?> activeDueDate = const Value.absent(),
                 Value<String> billSource = const Value.absent(),
                 Value<DateTime?> lastPaidCycleDate = const Value.absent(),
+                Value<DateTime?> manualBillAnchorAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CreditCardsCompanion(
                 id: id,
@@ -7569,6 +8586,7 @@ class $$CreditCardsTableTableManager
                 activeDueDate: activeDueDate,
                 billSource: billSource,
                 lastPaidCycleDate: lastPaidCycleDate,
+                manualBillAnchorAt: manualBillAnchorAt,
                 createdAt: createdAt,
               ),
           createCompanionCallback:
@@ -7597,6 +8615,7 @@ class $$CreditCardsTableTableManager
                 Value<DateTime?> activeDueDate = const Value.absent(),
                 Value<String> billSource = const Value.absent(),
                 Value<DateTime?> lastPaidCycleDate = const Value.absent(),
+                Value<DateTime?> manualBillAnchorAt = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => CreditCardsCompanion.insert(
                 id: id,
@@ -7623,6 +8642,7 @@ class $$CreditCardsTableTableManager
                 activeDueDate: activeDueDate,
                 billSource: billSource,
                 lastPaidCycleDate: lastPaidCycleDate,
+                manualBillAnchorAt: manualBillAnchorAt,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0
@@ -7638,6 +8658,7 @@ class $$CreditCardsTableTableManager
                 statementsRefs = false,
                 statementTransactionsRefs = false,
                 cardTransactionsRefs = false,
+                processedSmsKeysRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -7645,6 +8666,7 @@ class $$CreditCardsTableTableManager
                     if (statementsRefs) db.statements,
                     if (statementTransactionsRefs) db.statementTransactions,
                     if (cardTransactionsRefs) db.cardTransactions,
+                    if (processedSmsKeysRefs) db.processedSmsKeys,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -7709,6 +8731,26 @@ class $$CreditCardsTableTableManager
                           referencedColumn: 'card_id',
                           typedResults: items,
                         ),
+                      if (processedSmsKeysRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CreditCardEntry,
+                          $CreditCardsTable,
+                          ProcessedSmsKeyEntry,
+                          $ProcessedSmsKeysTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CreditCardsTableReferences
+                              ._processedSmsKeysRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CreditCardsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).processedSmsKeysRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'card_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -7733,6 +8775,7 @@ typedef $$CreditCardsTableProcessedTableManager =
         bool statementsRefs,
         bool statementTransactionsRefs,
         bool cardTransactionsRefs,
+        bool processedSmsKeysRefs,
       })
     >;
 typedef $$BankAccountsTableCreateCompanionBuilder =
@@ -9167,6 +10210,7 @@ typedef $$PaymentHistoryTableCreateCompanionBuilder =
       required double amount,
       Value<DateTime> paidAt,
       Value<String> note,
+      Value<String?> sourceSmsKey,
     });
 typedef $$PaymentHistoryTableUpdateCompanionBuilder =
     PaymentHistoryCompanion Function({
@@ -9176,6 +10220,7 @@ typedef $$PaymentHistoryTableUpdateCompanionBuilder =
       Value<double> amount,
       Value<DateTime> paidAt,
       Value<String> note,
+      Value<String?> sourceSmsKey,
     });
 
 class $$PaymentHistoryTableFilterComposer
@@ -9214,6 +10259,11 @@ class $$PaymentHistoryTableFilterComposer
 
   ColumnFilters<String> get note => $composableBuilder(
     column: $table.note,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceSmsKey => $composableBuilder(
+    column: $table.sourceSmsKey,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9256,6 +10306,11 @@ class $$PaymentHistoryTableOrderingComposer
     column: $table.note,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get sourceSmsKey => $composableBuilder(
+    column: $table.sourceSmsKey,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PaymentHistoryTableAnnotationComposer
@@ -9286,6 +10341,11 @@ class $$PaymentHistoryTableAnnotationComposer
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get sourceSmsKey => $composableBuilder(
+    column: $table.sourceSmsKey,
+    builder: (column) => column,
+  );
 }
 
 class $$PaymentHistoryTableTableManager
@@ -9331,6 +10391,7 @@ class $$PaymentHistoryTableTableManager
                 Value<double> amount = const Value.absent(),
                 Value<DateTime> paidAt = const Value.absent(),
                 Value<String> note = const Value.absent(),
+                Value<String?> sourceSmsKey = const Value.absent(),
               }) => PaymentHistoryCompanion(
                 id: id,
                 entityType: entityType,
@@ -9338,6 +10399,7 @@ class $$PaymentHistoryTableTableManager
                 amount: amount,
                 paidAt: paidAt,
                 note: note,
+                sourceSmsKey: sourceSmsKey,
               ),
           createCompanionCallback:
               ({
@@ -9347,6 +10409,7 @@ class $$PaymentHistoryTableTableManager
                 required double amount,
                 Value<DateTime> paidAt = const Value.absent(),
                 Value<String> note = const Value.absent(),
+                Value<String?> sourceSmsKey = const Value.absent(),
               }) => PaymentHistoryCompanion.insert(
                 id: id,
                 entityType: entityType,
@@ -9354,6 +10417,7 @@ class $$PaymentHistoryTableTableManager
                 amount: amount,
                 paidAt: paidAt,
                 note: note,
+                sourceSmsKey: sourceSmsKey,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -11495,6 +12559,586 @@ typedef $$SmsSyncCheckpointsTableProcessedTableManager =
       SmsSyncCheckpointEntry,
       PrefetchHooks Function()
     >;
+typedef $$ProcessedSmsKeysTableCreateCompanionBuilder =
+    ProcessedSmsKeysCompanion Function({
+      Value<int> id,
+      required String dedupeKey,
+      Value<int?> cardId,
+      Value<DateTime?> cycleDate,
+      required String status,
+      Value<int> smsDateMs,
+      Value<DateTime> updatedAt,
+    });
+typedef $$ProcessedSmsKeysTableUpdateCompanionBuilder =
+    ProcessedSmsKeysCompanion Function({
+      Value<int> id,
+      Value<String> dedupeKey,
+      Value<int?> cardId,
+      Value<DateTime?> cycleDate,
+      Value<String> status,
+      Value<int> smsDateMs,
+      Value<DateTime> updatedAt,
+    });
+
+final class $$ProcessedSmsKeysTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ProcessedSmsKeysTable,
+          ProcessedSmsKeyEntry
+        > {
+  $$ProcessedSmsKeysTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $CreditCardsTable _cardIdTable(_$AppDatabase db) => db.creditCards
+      .createAlias('processed_sms_keys__card_id__credit_cards__id');
+
+  $$CreditCardsTableProcessedTableManager? get cardId {
+    final $_column = $_itemColumn<int>('card_id');
+    if ($_column == null) return null;
+    final manager = $$CreditCardsTableTableManager(
+      $_db,
+      $_db.creditCards,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_cardIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ProcessedSmsKeysTableFilterComposer
+    extends Composer<_$AppDatabase, $ProcessedSmsKeysTable> {
+  $$ProcessedSmsKeysTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dedupeKey => $composableBuilder(
+    column: $table.dedupeKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get cycleDate => $composableBuilder(
+    column: $table.cycleDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get smsDateMs => $composableBuilder(
+    column: $table.smsDateMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$CreditCardsTableFilterComposer get cardId {
+    final $$CreditCardsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableFilterComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProcessedSmsKeysTableOrderingComposer
+    extends Composer<_$AppDatabase, $ProcessedSmsKeysTable> {
+  $$ProcessedSmsKeysTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dedupeKey => $composableBuilder(
+    column: $table.dedupeKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get cycleDate => $composableBuilder(
+    column: $table.cycleDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get smsDateMs => $composableBuilder(
+    column: $table.smsDateMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$CreditCardsTableOrderingComposer get cardId {
+    final $$CreditCardsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableOrderingComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProcessedSmsKeysTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ProcessedSmsKeysTable> {
+  $$ProcessedSmsKeysTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get dedupeKey =>
+      $composableBuilder(column: $table.dedupeKey, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get cycleDate =>
+      $composableBuilder(column: $table.cycleDate, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get smsDateMs =>
+      $composableBuilder(column: $table.smsDateMs, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$CreditCardsTableAnnotationComposer get cardId {
+    final $$CreditCardsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.cardId,
+      referencedTable: $db.creditCards,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CreditCardsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.creditCards,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProcessedSmsKeysTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ProcessedSmsKeysTable,
+          ProcessedSmsKeyEntry,
+          $$ProcessedSmsKeysTableFilterComposer,
+          $$ProcessedSmsKeysTableOrderingComposer,
+          $$ProcessedSmsKeysTableAnnotationComposer,
+          $$ProcessedSmsKeysTableCreateCompanionBuilder,
+          $$ProcessedSmsKeysTableUpdateCompanionBuilder,
+          (ProcessedSmsKeyEntry, $$ProcessedSmsKeysTableReferences),
+          ProcessedSmsKeyEntry,
+          PrefetchHooks Function({bool cardId})
+        > {
+  $$ProcessedSmsKeysTableTableManager(
+    _$AppDatabase db,
+    $ProcessedSmsKeysTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ProcessedSmsKeysTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ProcessedSmsKeysTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ProcessedSmsKeysTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> dedupeKey = const Value.absent(),
+                Value<int?> cardId = const Value.absent(),
+                Value<DateTime?> cycleDate = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<int> smsDateMs = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => ProcessedSmsKeysCompanion(
+                id: id,
+                dedupeKey: dedupeKey,
+                cardId: cardId,
+                cycleDate: cycleDate,
+                status: status,
+                smsDateMs: smsDateMs,
+                updatedAt: updatedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String dedupeKey,
+                Value<int?> cardId = const Value.absent(),
+                Value<DateTime?> cycleDate = const Value.absent(),
+                required String status,
+                Value<int> smsDateMs = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+              }) => ProcessedSmsKeysCompanion.insert(
+                id: id,
+                dedupeKey: dedupeKey,
+                cardId: cardId,
+                cycleDate: cycleDate,
+                status: status,
+                smsDateMs: smsDateMs,
+                updatedAt: updatedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ProcessedSmsKeysTable, ProcessedSmsKeyEntry>(
+                    table,
+                  ),
+                  $$ProcessedSmsKeysTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({cardId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (cardId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.cardId,
+                        referencedTable: $$ProcessedSmsKeysTableReferences
+                            ._cardIdTable(db),
+                        referencedColumn: $$ProcessedSmsKeysTableReferences
+                            ._cardIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ProcessedSmsKeysTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ProcessedSmsKeysTable,
+      ProcessedSmsKeyEntry,
+      $$ProcessedSmsKeysTableFilterComposer,
+      $$ProcessedSmsKeysTableOrderingComposer,
+      $$ProcessedSmsKeysTableAnnotationComposer,
+      $$ProcessedSmsKeysTableCreateCompanionBuilder,
+      $$ProcessedSmsKeysTableUpdateCompanionBuilder,
+      (ProcessedSmsKeyEntry, $$ProcessedSmsKeysTableReferences),
+      ProcessedSmsKeyEntry,
+      PrefetchHooks Function({bool cardId})
+    >;
+typedef $$ProcessedImapUidsTableCreateCompanionBuilder =
+    ProcessedImapUidsCompanion Function({
+      Value<int> id,
+      Value<String> host,
+      required int uid,
+      required String status,
+      Value<DateTime> processedAt,
+    });
+typedef $$ProcessedImapUidsTableUpdateCompanionBuilder =
+    ProcessedImapUidsCompanion Function({
+      Value<int> id,
+      Value<String> host,
+      Value<int> uid,
+      Value<String> status,
+      Value<DateTime> processedAt,
+    });
+
+class $$ProcessedImapUidsTableFilterComposer
+    extends Composer<_$AppDatabase, $ProcessedImapUidsTable> {
+  $$ProcessedImapUidsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get host => $composableBuilder(
+    column: $table.host,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get processedAt => $composableBuilder(
+    column: $table.processedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ProcessedImapUidsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ProcessedImapUidsTable> {
+  $$ProcessedImapUidsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get host => $composableBuilder(
+    column: $table.host,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get uid => $composableBuilder(
+    column: $table.uid,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get processedAt => $composableBuilder(
+    column: $table.processedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ProcessedImapUidsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ProcessedImapUidsTable> {
+  $$ProcessedImapUidsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get host =>
+      $composableBuilder(column: $table.host, builder: (column) => column);
+
+  GeneratedColumn<int> get uid =>
+      $composableBuilder(column: $table.uid, builder: (column) => column);
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get processedAt => $composableBuilder(
+    column: $table.processedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$ProcessedImapUidsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ProcessedImapUidsTable,
+          ProcessedImapUidEntry,
+          $$ProcessedImapUidsTableFilterComposer,
+          $$ProcessedImapUidsTableOrderingComposer,
+          $$ProcessedImapUidsTableAnnotationComposer,
+          $$ProcessedImapUidsTableCreateCompanionBuilder,
+          $$ProcessedImapUidsTableUpdateCompanionBuilder,
+          (
+            ProcessedImapUidEntry,
+            BaseReferences<
+              _$AppDatabase,
+              $ProcessedImapUidsTable,
+              ProcessedImapUidEntry
+            >,
+          ),
+          ProcessedImapUidEntry,
+          PrefetchHooks Function()
+        > {
+  $$ProcessedImapUidsTableTableManager(
+    _$AppDatabase db,
+    $ProcessedImapUidsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ProcessedImapUidsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ProcessedImapUidsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ProcessedImapUidsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> host = const Value.absent(),
+                Value<int> uid = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<DateTime> processedAt = const Value.absent(),
+              }) => ProcessedImapUidsCompanion(
+                id: id,
+                host: host,
+                uid: uid,
+                status: status,
+                processedAt: processedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> host = const Value.absent(),
+                required int uid,
+                required String status,
+                Value<DateTime> processedAt = const Value.absent(),
+              }) => ProcessedImapUidsCompanion.insert(
+                id: id,
+                host: host,
+                uid: uid,
+                status: status,
+                processedAt: processedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ProcessedImapUidsTable, ProcessedImapUidEntry>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ProcessedImapUidsTable,
+                    ProcessedImapUidEntry
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ProcessedImapUidsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ProcessedImapUidsTable,
+      ProcessedImapUidEntry,
+      $$ProcessedImapUidsTableFilterComposer,
+      $$ProcessedImapUidsTableOrderingComposer,
+      $$ProcessedImapUidsTableAnnotationComposer,
+      $$ProcessedImapUidsTableCreateCompanionBuilder,
+      $$ProcessedImapUidsTableUpdateCompanionBuilder,
+      (
+        ProcessedImapUidEntry,
+        BaseReferences<
+          _$AppDatabase,
+          $ProcessedImapUidsTable,
+          ProcessedImapUidEntry
+        >,
+      ),
+      ProcessedImapUidEntry,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -11517,4 +13161,8 @@ class $AppDatabaseManager {
       $$CardTransactionsTableTableManager(_db, _db.cardTransactions);
   $$SmsSyncCheckpointsTableTableManager get smsSyncCheckpoints =>
       $$SmsSyncCheckpointsTableTableManager(_db, _db.smsSyncCheckpoints);
+  $$ProcessedSmsKeysTableTableManager get processedSmsKeys =>
+      $$ProcessedSmsKeysTableTableManager(_db, _db.processedSmsKeys);
+  $$ProcessedImapUidsTableTableManager get processedImapUids =>
+      $$ProcessedImapUidsTableTableManager(_db, _db.processedImapUids);
 }

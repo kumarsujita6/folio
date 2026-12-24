@@ -106,7 +106,20 @@ abstract final class BankSmsParser {
     caseSensitive: false,
   );
   static final RegExp _futureMandateFilter = RegExp(
-    r'will\s+be\s+debited|will\s+be\s+deducted|will\s+be\s+charged|scheduled\s+for|auto[\s-]?debit\s+reminder|upcoming\s+(?:debit|emi|autopay|mandate|si)\b|mandate.{0,20}(?:due|scheduled|registered|created)',
+    r'will\s+be\s+debited|will\s+be\s+deducted|will\s+be\s+charged|scheduled\s+for|auto[\s-]?debit\s+(?:reminder|scheduled)|upcoming\s+(?:debit|emi|autopay|mandate|si)\b|mandate.{0,20}(?:due|scheduled|registered|created)',
+    caseSensitive: false,
+  );
+  static final RegExp _ccPaymentRejectPattern = RegExp(
+    r'\b(?:refund|refunded|cashback|cash\s*back|reward|rewards|reversal|reversed|voucher|emi|converted|spent|debited|purchase)\b|will\s+be\s+debited|auto[\s-]?debit\s+scheduled',
+    caseSensitive: false,
+  );
+  static final RegExp _ccBillPaymentPhrasePattern = RegExp(
+    r'(?:payment\s+of\s+[^\n]{0,48}(?:received|credited)\s+(?:towards|for|against|on)\s+[^\n]{0,48}(?:credit\s+card|card))'
+    r'|(?:payment\s+of\s+[^\n]{0,48}(?:received|credited)[^\n]{0,24}\bcredit\s+card\b)'
+    r'|(?:received\s+(?:a\s+)?payment\s+of\s+[^\n]{0,48}(?:for|towards|against)\s+[^\n]{0,48}(?:credit\s+card|card))'
+    r'|(?:bill\s+payment\s+[^\n]{0,56}(?:credit\s+card|card))'
+    r'|(?:thank\s+you\s+for\s+(?:your\s+)?payment\s+[^\n]{0,64}(?:credit\s+card|card))'
+    r'|(?:payment\s+towards\s+[^\n]{0,48}(?:credit\s+card|card)[^\n]{0,36}(?:received|credited))',
     caseSensitive: false,
   );
 
@@ -266,18 +279,13 @@ abstract final class BankSmsParser {
     final paymentMode = _detectPaymentMode(trimmed);
 
     // 2. Credit card bill payment received confirmation
-    final isPaymentReceived = (lower.contains('payment of') &&
-            (lower.contains('received') ||
-                lower.contains('credited') ||
-                lower.contains('thank you'))) ||
-        lower.contains('thank you for payment') ||
-        lower.contains('credited to your credit card') ||
-        lower.contains('bill payment received') ||
-        (lower.contains('payment towards') && lower.contains('received'));
+    // Strictly reject refunds, cashback, rewards, reversals, EMI conversions,
+    // card spends, vouchers, and scheduled mandates; require explicit bill
+    // payment phrasing referencing a credit card.
+    final isPaymentReceived = !_ccPaymentRejectPattern.hasMatch(trimmed) &&
+        _ccBillPaymentPhrasePattern.hasMatch(trimmed);
     if (isPaymentReceived &&
-        (lower.contains('credit card') ||
-            lower.contains('card') ||
-            lower.contains('emi'))) {
+        (lower.contains('credit card') || lower.contains('card'))) {
       final amt = _parseFirstAmount(_amountPattern, trimmed) ??
           _parseFirstAmount(_looseTxAmountPattern, trimmed);
       if (amt == null || amt <= 0) {
@@ -289,8 +297,10 @@ abstract final class BankSmsParser {
           reason: 'Amount not detected',
         );
       }
-      final tail = cardLast4 ?? acctTail;
-      final last4 = (tail != null && tail.length == 4) ? tail : null;
+      // Require card-specific last4 digits (never substitute an A/c tail for CC payments).
+      final last4 = (cardLast4 != null && cardLast4.length == 4)
+          ? cardLast4
+          : null;
       return SmsParseDiagnostic(
         smsId: id,
         smsDateMs: dateMs,
@@ -302,7 +312,7 @@ abstract final class BankSmsParser {
           type: SmsUpdateType.paymentConfirmation,
           bankName: bank,
           last4: last4,
-          accountTail: tail,
+          accountTail: last4,
           amount: amt,
           referenceId: refId,
           paymentMode: paymentMode,
@@ -494,6 +504,7 @@ abstract final class BankSmsParser {
             lower.contains('charged') ||
             lower.contains('transaction of') ||
             lower.contains('refund') ||
+            lower.contains('cashback') ||
             lower.contains('credited back'));
     if (isCardSpendAlert) {
       final amt = _parseFirstAmount(_amountPattern, trimmed) ??
@@ -509,6 +520,7 @@ abstract final class BankSmsParser {
       }
 
       final isCredit = lower.contains('refund') ||
+          lower.contains('cashback') ||
           lower.contains('reversed') ||
           lower.contains('credited back');
       final rawMerchant = _merchantAtPattern.firstMatch(trimmed)?.group(1)?.trim();

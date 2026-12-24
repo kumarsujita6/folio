@@ -351,7 +351,7 @@ void main() {
       );
 
       final exported = await repo.exportSnapshot();
-      expect(exported['schemaVersion'], 6);
+      expect(exported['schemaVersion'], 7);
       expect(exported.containsKey('aiMessages'), isFalse);
       expect(exported.containsKey('aiSettings'), isFalse);
       expect(exported.containsKey('geminiApiKey'), isFalse);

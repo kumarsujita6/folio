@@ -176,10 +176,14 @@ abstract final class BankBalanceEngine {
 
   /// Matches a saved [CreditCardEntry] by bank compatibility and exact last 4.
   /// Never falls back to a different card when [last4] is present in the SMS.
+  /// When [requireExactLast4] is true (always for `CC Payment` confirmations),
+  /// missing or ambiguous `last4` strictly returns `null` to prevent cross-card
+  /// pollution when multiple cards belong to the same bank.
   static CreditCardEntry? matchCreditCard(
     List<CreditCardEntry> cards, {
     required String bankName,
     String? last4,
+    bool requireExactLast4 = false,
   }) {
     final tail = last4?.trim();
     if (tail != null && tail.length == 4) {
@@ -187,10 +191,13 @@ abstract final class BankBalanceEngine {
           .where((c) => c.last4 == tail && banksCompatible(c.bankName, bankName))
           .toList();
       if (exactBoth.length == 1) return exactBoth.first;
+      if (exactBoth.length > 1) return null;
+      if (requireExactLast4) return null;
       final exactTail = cards.where((c) => c.last4 == tail).toList();
       if (exactTail.length == 1) return exactTail.first;
       return null;
     }
+    if (requireExactLast4) return null;
     final bankMatches =
         cards.where((c) => banksCompatible(c.bankName, bankName)).toList();
     return bankMatches.length == 1 ? bankMatches.first : null;

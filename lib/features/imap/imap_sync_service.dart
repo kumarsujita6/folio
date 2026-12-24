@@ -69,13 +69,34 @@ class ImapSyncService {
     'amex',
   ];
 
+  /// Selects up to [maxMessages] newest unseen IMAP UIDs in descending order
+  /// (newest first), skipping any UID already in [processedUids] or `<= lastUid`.
+  static List<int> selectNewestTargetUids(
+    List<int> allUids, {
+    Set<int> processedUids = const {},
+    int lastUid = 0,
+    int maxMessages = 25,
+  }) {
+    final filtered = allUids
+        .where((u) => u > 0 && u > lastUid && !processedUids.contains(u))
+        .toSet()
+        .toList()
+      ..sort((a, b) => b.compareTo(a));
+    if (filtered.length > maxMessages) {
+      return filtered.sublist(0, maxMessages);
+    }
+    return filtered;
+  }
+
   Future<ImapSyncBatchResult> syncInbox({
     required bool imapEnabled,
     required String host,
     required String email,
     required String appPassword,
     required int lastUid,
+    Set<int> processedUids = const {},
     int maxMessages = 25,
+    int initialLookbackDays = 30,
   }) async {
     final cleanEmail = email.trim();
     final cleanPassword = appPassword.replaceAll(' ', '').trim();
@@ -111,17 +132,21 @@ class ImapSyncService {
         throw const NetworkPolicyException('Could not open INBOX.');
       }
 
-      // Search incrementally by UID (or recent 30 days on first sync).
+      // Search incrementally by UID (or sensible capped lookback on first sync).
+      final lookbackDays = initialLookbackDays.clamp(7, 45);
       final searchCmd = lastUid > 0
           ? 'UID SEARCH UID ${lastUid + 1}:*'
-          : 'UID SEARCH SINCE ${_formatImapDate(DateTime.now().subtract(const Duration(days: 30)))}';
+          : 'UID SEARCH SINCE ${_formatImapDate(DateTime.now().subtract(Duration(days: lookbackDays)))}';
       final searchResp = await conn.sendCommand(searchCmd);
-      final allUids = _parseSearchUids(searchResp.lines)
-          .where((u) => u > lastUid)
-          .toList()
-        ..sort();
+      final rawUids = _parseSearchUids(searchResp.lines);
+      final targetUids = selectNewestTargetUids(
+        rawUids,
+        processedUids: processedUids,
+        lastUid: lastUid,
+        maxMessages: maxMessages,
+      );
 
-      if (allUids.isEmpty) {
+      if (targetUids.isEmpty) {
         await conn.sendCommand('LOGOUT');
         return ImapSyncBatchResult(
           alertUpdates: const [],
@@ -130,11 +155,6 @@ class ImapSyncService {
           scannedCount: 0,
         );
       }
-
-      // Cap scan batch from newest messages to keep sync fast on mobile.
-      final targetUids = allUids.length > maxMessages
-          ? allUids.sublist(allUids.length - maxMessages)
-          : allUids;
 
       final alertUpdates = <SmsParsedUpdate>[];
       final pdfAttachments = <ImapPdfAttachment>[];

@@ -30,7 +30,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busy = false;
   bool _checkingUpdates = false;
-  String _currentVersionLabel = 'v1.0.0';
+  String _currentVersionLabel = 'v1.0.1';
   String? _deviceAbi;
   String? _upToDateMessage;
   String? _updateError;
@@ -579,17 +579,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             email: email,
             appPassword: pass,
             lastUid: lastUid,
+            processedUids: await ref
+                .read(folioRepositoryProvider)
+                .getProcessedImapUids(host: settings.imapHost),
           );
 
-      if (batch.maxUid > lastUid) {
-        await settingsService.writeImapLastUid(batch.maxUid);
-      }
       await ref
           .read(appSettingsProvider.notifier)
           .recordImapSync(DateTime.now());
 
       if (batch.alertUpdates.isNotEmpty) {
-        ref
+        await ref
             .read(pendingSmsUpdatesProvider.notifier)
             .queueExternalUpdates(batch.alertUpdates);
       }
@@ -601,27 +601,54 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         return;
       }
 
+      final repo = ref.read(folioRepositoryProvider);
+      var allPdfsHandled = true;
       if (batch.pdfAttachments.isNotEmpty) {
         for (final pdf in batch.pdfAttachments) {
           if (!context.mounted) {
             pdf.clear();
+            allPdfsHandled = false;
             continue;
           }
-          await StatementImportCoordinator.processPayload(
+          final outcome = await StatementImportCoordinator.processPayload(
             context,
             ref,
             payload: IncomingPdfPayload(
               fileName: pdf.fileName,
               bytes: pdf.bytes,
             ),
+            openOverviewAfterSave: batch.pdfAttachments.length == 1,
           );
+          if (outcome == StatementImportOutcome.imported ||
+              outcome == StatementImportOutcome.archived) {
+            await repo.markImapUidProcessed(
+              host: settings.imapHost,
+              uid: pdf.uid,
+              status: 'imported',
+            );
+          } else if (outcome == StatementImportOutcome.dismissed) {
+            await repo.markImapUidProcessed(
+              host: settings.imapHost,
+              uid: pdf.uid,
+              status: 'dismissed',
+            );
+          } else {
+            allPdfsHandled = false;
+          }
         }
       }
 
-      if (batch.alertUpdates.isNotEmpty && context.mounted) {
+      if (allPdfsHandled && batch.maxUid > lastUid) {
+        await settingsService.writeImapLastUid(batch.maxUid);
+      }
+
+      final queuedUpdates = ref.read(pendingSmsUpdatesProvider).updates;
+      if (batch.alertUpdates.isNotEmpty &&
+          queuedUpdates.isNotEmpty &&
+          context.mounted) {
         await SmsReviewSheet.show(
           context,
-          updates: ref.read(pendingSmsUpdatesProvider).updates,
+          updates: queuedUpdates,
         );
       } else if (batch.pdfAttachments.isEmpty && context.mounted) {
         FolioToast.info(

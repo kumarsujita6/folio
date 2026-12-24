@@ -12,6 +12,7 @@ import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
 import '../../banks/domain/bank_balance_engine.dart';
 import '../../cards/domain/billing_cycle_utils.dart';
+import '../domain/sms_payment_guard.dart';
 import '../parser/sms_models.dart';
 import '../parser/sms_parser.dart';
 
@@ -76,6 +77,10 @@ class _SmsDebuggerScreenState extends ConsumerState<SmsDebuggerScreen> {
       final db = ref.read(appDatabaseProvider);
       final banks = await db.select(db.bankAccounts).get();
       final cards = await db.select(db.creditCards).get();
+      final keyRows = await db.select(db.processedSmsKeys).get();
+      final processedStatuses = {
+        for (final row in keyRows) row.dedupeKey: row.status,
+      };
 
       final evaluated = <_EvaluatedSmsItem>[];
       for (final env in envelopes) {
@@ -86,10 +91,15 @@ class _SmsDebuggerScreenState extends ConsumerState<SmsDebuggerScreen> {
           dateMs: env.dateMs,
         );
         final redacted = SmsRedactor.redact(env.body);
+        final dedupeKey = diag.update?.type == SmsUpdateType.paymentConfirmation
+            ? await SmsPaymentGuard.dedupeKeyForUpdate(diag.update!)
+            : null;
         final item = _evaluateAgainstVault(
           diag: diag,
           banks: banks,
           cards: cards,
+          processedStatuses: processedStatuses,
+          dedupeKey: dedupeKey,
           redactedSnippet: redacted,
         );
         evaluated.add(item);
@@ -114,6 +124,8 @@ class _SmsDebuggerScreenState extends ConsumerState<SmsDebuggerScreen> {
     required SmsParseDiagnostic diag,
     required List<BankAccountEntry> banks,
     required List<CreditCardEntry> cards,
+    required Map<String, String> processedStatuses,
+    String? dedupeKey,
     required String redactedSnippet,
   }) {
     final u = diag.update;
@@ -164,9 +176,35 @@ class _SmsDebuggerScreenState extends ConsumerState<SmsDebuggerScreen> {
           redactedSnippet: redactedSnippet,
         );
 
+      case SmsUpdateType.paymentConfirmation:
+        final eval = SmsPaymentGuard.evaluatePayment(
+          update: u,
+          dedupeKey: dedupeKey ?? '',
+          cards: cards,
+          processedStatuses: processedStatuses,
+        );
+        final matchedTarget = eval.card != null
+            ? '${eval.card!.bankName} \u2022\u2022 ${eval.card!.last4}'
+            : null;
+        if (!eval.allowed) {
+          return _EvaluatedSmsItem(
+            diagnostic: diag,
+            effectiveStatus: SmsDiagnosticStatus.ignored,
+            reason: eval.skipReason ?? SmsSkipReasons.accountTailNotFound,
+            matchedTarget: matchedTarget,
+            redactedSnippet: redactedSnippet,
+          );
+        }
+        return _EvaluatedSmsItem(
+          diagnostic: diag,
+          effectiveStatus: SmsDiagnosticStatus.matched,
+          reason: u.displayTypeLabel,
+          matchedTarget: matchedTarget,
+          redactedSnippet: redactedSnippet,
+        );
+
       case SmsUpdateType.cardBillDue:
       case SmsUpdateType.cardSpend:
-      case SmsUpdateType.paymentConfirmation:
         final card = BankBalanceEngine.matchCreditCard(
           cards,
           bankName: u.bankName,
@@ -176,12 +214,23 @@ class _SmsDebuggerScreenState extends ConsumerState<SmsDebuggerScreen> {
           return _EvaluatedSmsItem(
             diagnostic: diag,
             effectiveStatus: SmsDiagnosticStatus.unmatched,
-            reason: 'Account tail not found',
+            reason: SmsSkipReasons.accountTailNotFound,
             matchedTarget: null,
             redactedSnippet: redactedSnippet,
           );
         }
         if (u.type == SmsUpdateType.cardBillDue) {
+          final smsDate = DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
+          if (card.manualBillAnchorAt != null &&
+              !smsDate.isAfter(card.manualBillAnchorAt!)) {
+            return _EvaluatedSmsItem(
+              diagnostic: diag,
+              effectiveStatus: SmsDiagnosticStatus.ignored,
+              reason: SmsSkipReasons.beforeManualEdit,
+              matchedTarget: '${card.bankName} \u2022\u2022 ${card.last4}',
+              redactedSnippet: redactedSnippet,
+            );
+          }
           final inferredStmt = u.dueDate != null
               ? BillingCycleUtils.inferStatementDateFromDueDate(
                   dueDate: u.dueDate!,
@@ -196,6 +245,24 @@ class _SmsDebuggerScreenState extends ConsumerState<SmsDebuggerScreen> {
             newStatementDate: inferredStmt,
             incomingSource: 'sms',
           );
+          if (decision == BillUpdateDecision.blockedOlderCycle) {
+            return _EvaluatedSmsItem(
+              diagnostic: diag,
+              effectiveStatus: SmsDiagnosticStatus.ignored,
+              reason: SmsSkipReasons.beforeStatementDate,
+              matchedTarget: '${card.bankName} \u2022\u2022 ${card.last4}',
+              redactedSnippet: redactedSnippet,
+            );
+          }
+          if (decision == BillUpdateDecision.blockedAlreadyPaid) {
+            return _EvaluatedSmsItem(
+              diagnostic: diag,
+              effectiveStatus: SmsDiagnosticStatus.ignored,
+              reason: SmsSkipReasons.cycleAlreadyPaid,
+              matchedTarget: '${card.bankName} \u2022\u2022 ${card.last4}',
+              redactedSnippet: redactedSnippet,
+            );
+          }
           if (decision == BillUpdateDecision.blockedLowerPriority) {
             return _EvaluatedSmsItem(
               diagnostic: diag,

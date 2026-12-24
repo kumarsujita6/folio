@@ -157,6 +157,29 @@ abstract final class StatementTextUtils {
     return names[month - 1];
   }
 
+  /// Returns a compact short month label such as `Nov` from `2026-11`.
+  static String shortMonthNameFromBillingMonth(String billingMonth) {
+    const names = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final parts = billingMonth.split('-');
+    if (parts.length != 2) return billingMonth;
+    final month = int.tryParse(parts[1]);
+    if (month == null || month < 1 || month > 12) return billingMonth;
+    return names[month - 1];
+  }
+
   /// Normalizes a merchant name for duplicate comparison.
   static String normalizeMerchant(String merchant) {
     return merchant

@@ -5,6 +5,7 @@ import '../../cards/domain/billing_cycle_utils.dart';
 import '../../statements/parser/statement_models.dart';
 import '../../statements/parser/transaction_categorizer.dart';
 import '../parser/sms_models.dart';
+import 'sms_payment_guard.dart';
 
 class SmsBatchApplyResult {
   const SmsBatchApplyResult({
@@ -137,19 +138,21 @@ abstract final class SmsApplyService {
             skipped++;
             continue;
           }
+          final smsTime = DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
           final updated = await repo.updateCardBillDueFromSms(
             cardId: card.id,
             totalDue: u.amount,
             minDue: u.minDue,
             dueDay: u.dueDay,
             dueDate: u.dueDate,
+            smsTimestamp: smsTime,
             remindersEnabled: remindersEnabled,
           );
           if (u.availableLimit != null) {
             await repo.updateCardAvailableLimit(
               cardId: card.id,
               availableLimit: u.availableLimit!,
-              updatedAt: DateTime.fromMillisecondsSinceEpoch(u.smsDateMs),
+              updatedAt: smsTime,
             );
           }
           final refreshed = await repo.getCardById(card.id);
@@ -161,22 +164,28 @@ abstract final class SmsApplyService {
           }
 
         case SmsUpdateType.paymentConfirmation:
-          final card = BankBalanceEngine.matchCreditCard(
-            cardMap.values.toList(),
-            bankName: u.bankName,
-            last4: u.last4,
+          final processedStatuses = await repo.getProcessedSmsKeyStatuses();
+          final dedupeKey = await SmsPaymentGuard.dedupeKeyForUpdate(u);
+          final eval = SmsPaymentGuard.evaluatePayment(
+            update: u,
+            dedupeKey: dedupeKey,
+            cards: cardMap.values.toList(),
+            processedStatuses: processedStatuses,
           );
-          if (card == null) {
+          if (!eval.allowed || eval.card == null) {
             skipped++;
             continue;
           }
-          final txDate =
-              u.txDate ?? DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
+          final card = eval.card!;
+          final smsTime = DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
+          final txDate = u.txDate ?? smsTime;
           final recorded = await repo.recordCardPaymentFromSms(
             card: card,
             amount: u.amount,
             paidAt: txDate,
+            smsTimestamp: smsTime,
             referenceId: u.referenceId,
+            sourceSmsKey: dedupeKey,
             remindersEnabled: remindersEnabled,
             source: u.source,
           );

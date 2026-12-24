@@ -13,6 +13,14 @@ import 'services/pdf_unlock_service.dart';
 import 'widgets/pdf_password_sheet.dart';
 import 'widgets/statement_review_sheet.dart';
 
+/// Result of processing a PDF statement via SAF, Share-to-Folio, or IMAP.
+enum StatementImportOutcome {
+  imported,
+  archived,
+  dismissed,
+  error,
+}
+
 /// Orchestrates the entire zero-disk-write Smart Statement import pipeline:
 /// pick/receive PDF bytes -> try empty password -> try saved card password ->
 /// prompt password sheet if locked -> isolate coordinate-sorted extraction
@@ -21,7 +29,7 @@ abstract final class StatementImportCoordinator {
   static final PdfUnlockService _pdfService = PdfUnlockService();
 
   /// Opens Android SAF PDF picker and processes the selected statement.
-  static Future<void> pickAndImport(
+  static Future<StatementImportOutcome> pickAndImport(
     BuildContext context,
     WidgetRef ref, {
     CreditCardEntry? preselectedCard,
@@ -33,16 +41,18 @@ abstract final class StatementImportCoordinator {
       if (context.mounted) {
         FolioToast.warning(context, e.message ?? 'Unsupported platform.');
       }
-      return;
+      return StatementImportOutcome.error;
     } catch (e) {
       if (context.mounted) {
         FolioToast.error(context, 'Could not open PDF: $e');
       }
-      return;
+      return StatementImportOutcome.error;
     }
 
-    if (payload == null || !context.mounted) return;
-    await processPayload(
+    if (payload == null || !context.mounted) {
+      return StatementImportOutcome.dismissed;
+    }
+    return processPayload(
       context,
       ref,
       payload: payload,
@@ -52,11 +62,12 @@ abstract final class StatementImportCoordinator {
 
   /// Processes an in-memory [IncomingPdfPayload] (from SAF, Share-to-Folio, or
   /// IMAP attachment) and wipes the byte buffer in a `finally` block.
-  static Future<void> processPayload(
+  static Future<StatementImportOutcome> processPayload(
     BuildContext context,
     WidgetRef ref, {
     required IncomingPdfPayload payload,
     CreditCardEntry? preselectedCard,
+    bool openOverviewAfterSave = true,
   }) async {
     // Wait for encrypted vault stream's first emission so cold-start PDF
     // intents never race ahead of saved cards loading.
@@ -66,7 +77,10 @@ abstract final class StatementImportCoordinator {
     } catch (_) {
       cards = ref.read(creditCardsProvider).value ?? const [];
     }
-    if (!context.mounted) return;
+    if (!context.mounted) {
+      payload.clear();
+      return StatementImportOutcome.dismissed;
+    }
 
     String? usedPassword;
     bool rememberPassword = false;
@@ -99,7 +113,7 @@ abstract final class StatementImportCoordinator {
 
       // 3. Otherwise prompt user cleanly via the PDF Password sheet.
       while (result is PdfPasswordRequired) {
-        if (!context.mounted) return;
+        if (!context.mounted) return StatementImportOutcome.dismissed;
         final submission = await PdfPasswordSheet.show(
           context,
           fileName: payload.fileName,
@@ -108,7 +122,9 @@ abstract final class StatementImportCoordinator {
               : null,
           showWrongPasswordError: result.wasWrongPassword,
         );
-        if (submission == null || !context.mounted) return;
+        if (submission == null || !context.mounted) {
+          return StatementImportOutcome.dismissed;
+        }
 
         result = await _runWithSpinner(
           context,
@@ -125,7 +141,7 @@ abstract final class StatementImportCoordinator {
 
       if (result is PdfUnlockError) {
         if (context.mounted) FolioToast.error(context, result.message);
-        return;
+        return StatementImportOutcome.error;
       }
 
       if (result is PdfUnlockSuccess) {
@@ -139,14 +155,16 @@ abstract final class StatementImportCoordinator {
       payload.clear();
     }
 
-    if (extractedText == null || !context.mounted) return;
+    if (extractedText == null || !context.mounted) {
+      return StatementImportOutcome.error;
+    }
     if (extractedText.trim().isEmpty &&
         (fallbackLayoutText == null || fallbackLayoutText.trim().isEmpty)) {
       FolioToast.warning(
         context,
         'No selectable text found. Scanned image PDFs are not supported yet.',
       );
-      return;
+      return StatementImportOutcome.error;
     }
 
     final candidates = cards
@@ -193,6 +211,7 @@ abstract final class StatementImportCoordinator {
 
     HapticFeedback.lightImpact();
 
+    bool wasArchivedOnly = false;
     final savedStatementId = await StatementReviewSheet.show(
       context,
       fileName: payload.fileName,
@@ -201,13 +220,27 @@ abstract final class StatementImportCoordinator {
       initialCardId: preselectedCard?.id ?? parsed.matchedCard?.cardId,
       passwordToSave: rememberPassword ? usedPassword : null,
       extractedTextForMatching: extractedText,
+      onArchiveOnlyChanged: (v) => wasArchivedOnly = v,
     );
 
-    if (savedStatementId != null && context.mounted) {
-      final targetCardId = preselectedCard?.id ??
-          parsed.matchedCard?.cardId ??
-          (cards.isNotEmpty ? cards.first.id : null);
-      if (targetCardId != null) {
+    if (savedStatementId == null) {
+      return StatementImportOutcome.dismissed;
+    }
+
+    if (context.mounted && openOverviewAfterSave) {
+      final savedStmt = await ref
+          .read(folioRepositoryProvider)
+          .getStatementById(savedStatementId);
+      final targetCardId = savedStmt?.cardId ??
+          preselectedCard?.id ??
+          parsed.matchedCard?.cardId;
+      if (targetCardId != null && context.mounted) {
+        if (wasArchivedOnly) {
+          FolioToast.info(
+            context,
+            'Older statement archived \u2014 current bill unchanged.',
+          );
+        }
         Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) => StatementOverviewScreen(
@@ -218,6 +251,10 @@ abstract final class StatementImportCoordinator {
         );
       }
     }
+
+    return wasArchivedOnly
+        ? StatementImportOutcome.archived
+        : StatementImportOutcome.imported;
   }
 
   static Future<PdfUnlockResult> _runWithSpinner(

@@ -9,6 +9,13 @@ import '../../features/statements/parser/statement_models.dart';
 import '../db/app_database.dart';
 import '../db/sample_data.dart';
 
+/// Outcome returned by [FolioRepository.deleteStatement].
+enum DeleteStatementOutcome {
+  archivedDeleted,
+  activeRestoredFromPrevious,
+  activeResetToSchedule,
+}
+
 /// Unified repository encapsulating all encrypted Drift operations,
 /// payment-history logging, parsed statement storage, SMS sync checkpoints,
 /// backup serialization, and reminder syncing.
@@ -357,12 +364,23 @@ class FolioRepository {
     String? savePdfPassword,
     bool updateStatementDay = true,
     bool updateDueDay = true,
+    bool archiveOnly = false,
+    bool forceUpdateActiveCycle = false,
     required bool remindersEnabled,
   }) async {
+    bool didUpdateCard = false;
     final statementId = await _db.transaction(() async {
       final existingCard = await (_db.select(_db.creditCards)
             ..where((t) => t.id.equals(cardId)))
           .getSingle();
+
+      final isHistorical = BillingCycleUtils.isHistoricalStatement(
+        parsedStatementDate: statementDate,
+        parsedDueDate: dueDate,
+        card: existingCard,
+      );
+      final shouldArchiveOnly =
+          archiveOnly || (isHistorical && !forceUpdateActiveCycle);
 
       final newStmtId = await _db.into(_db.statements).insert(
             StatementsCompanion.insert(
@@ -407,9 +425,18 @@ class FolioRepository {
 
       // Reconcile existing unbilled card_transactions against PDF rows so
       // matching SMS/IMAP/manual entries merge instead of duplicating.
-      final existingUnbilled = await (_db.select(_db.cardTransactions)
+      // For historical archive-only imports, never consume newer unbilled spends.
+      final allUnbilled = await (_db.select(_db.cardTransactions)
             ..where((t) => t.cardId.equals(cardId) & t.statementId.isNull()))
           .get();
+      final stmtDay = BillingCycleUtils.dayOnly(statementDate);
+      final existingUnbilled = shouldArchiveOnly
+          ? allUnbilled
+              .where(
+                (u) => !BillingCycleUtils.dayOnly(u.txDate).isAfter(stmtDay),
+              )
+              .toList()
+          : allUnbilled;
 
       final recon = StatementReconciler.reconcile(
         unbilledTransactions: existingUnbilled,
@@ -449,7 +476,17 @@ class FolioRepository {
             );
       }
 
-      final stmtDay = BillingCycleUtils.dayOnly(statementDate);
+      if (shouldArchiveOnly) {
+        // Archive strictly for history; never mutate active bill, dates, paid
+        // state, or trigger OVERDUE notifications.
+        if (savePdfPassword != null && savePdfPassword.isNotEmpty) {
+          await (_db.update(_db.creditCards)..where((t) => t.id.equals(cardId)))
+              .write(CreditCardsCompanion(pdfPassword: Value(savePdfPassword)));
+        }
+        return newStmtId;
+      }
+
+      didUpdateCard = true;
       final dueDayDate = BillingCycleUtils.dayOnly(dueDate);
       final alreadyPaidSameCycle = existingCard.isPaidThisCycle &&
           existingCard.lastPaidCycleDate != null &&
@@ -504,10 +541,12 @@ class FolioRepository {
       return newStmtId;
     });
 
-    final updated = await (_db.select(_db.creditCards)
-          ..where((t) => t.id.equals(cardId)))
-        .getSingle();
-    await _notifications.scheduleCard(updated, enabled: remindersEnabled);
+    if (didUpdateCard) {
+      final updated = await (_db.select(_db.creditCards)
+            ..where((t) => t.id.equals(cardId)))
+          .getSingle();
+      await _notifications.scheduleCard(updated, enabled: remindersEnabled);
+    }
     return statementId;
   }
 
@@ -530,8 +569,8 @@ class FolioRepository {
   }
 
   /// Applies a verified bill SMS update (priority rank 2) subject to strict
-  /// cycle-lock and source-priority guards. Returns `true` when applied, or
-  /// `false` if blocked (e.g., PDF statement already owns the same cycle).
+  /// cycle-lock, manual edit anchor, and source-priority guards. Returns `true`
+  /// when applied, or `false` if blocked.
   Future<bool> updateCardBillDueFromSms({
     required int cardId,
     required double totalDue,
@@ -539,12 +578,19 @@ class FolioRepository {
     int? dueDay,
     DateTime? dueDate,
     DateTime? statementDate,
+    DateTime? smsTimestamp,
     required bool remindersEnabled,
   }) async {
     final existing = await (_db.select(_db.creditCards)
           ..where((t) => t.id.equals(cardId)))
         .getSingleOrNull();
     if (existing == null) return false;
+
+    if (smsTimestamp != null &&
+        existing.manualBillAnchorAt != null &&
+        !smsTimestamp.isAfter(existing.manualBillAnchorAt!)) {
+      return false;
+    }
 
     final resolvedDueDate = dueDate != null
         ? BillingCycleUtils.dayOnly(dueDate)
@@ -622,19 +668,43 @@ class FolioRepository {
   }
 
   /// Applies a credit card bill payment confirmation SMS (deduplicated by
-  /// ref ID / amount / date) and auto-marks the cycle Paid once
-  /// `paidAmount >= totalDue - 1.0`.
+  /// SHA-256 `sourceSmsKey` + ref ID / amount / date), enforcing statement-date
+  /// cutoff, manual edit/undo anchor, and reverted ledger checks.
   Future<bool> recordCardPaymentFromSms({
     required CreditCardEntry card,
     required double amount,
     required DateTime paidAt,
+    DateTime? smsTimestamp,
     String? referenceId,
+    String? sourceSmsKey,
     required bool remindersEnabled,
     String source = 'sms',
   }) async {
     if (amount <= 0) return false;
+    final smsTime = smsTimestamp ?? paidAt;
     final cleanRef = referenceId?.trim().toUpperCase();
     final dayStart = BillingCycleUtils.dayOnly(paidAt);
+    final stmtStart = BillingCycleUtils.dayOnly(
+      card.activeStatementDate ??
+          BillingCycleUtils.lastStatementDate(card.statementDay, smsTime),
+    );
+
+    // 1. Strict statement-date cutoff
+    if (smsTime.isBefore(stmtStart)) return false;
+
+    // 2. Manual edit / Paid-Undo anchor guard
+    if (card.manualBillAnchorAt != null &&
+        !smsTime.isAfter(card.manualBillAnchorAt!)) {
+      return false;
+    }
+
+    // 3. Persistent processed / reverted / dismissed SMS key check
+    if (sourceSmsKey != null && sourceSmsKey.isNotEmpty) {
+      final existingKey = await (_db.select(_db.processedSmsKeys)
+            ..where((t) => t.dedupeKey.equals(sourceSmsKey)))
+          .getSingleOrNull();
+      if (existingKey != null) return false;
+    }
 
     final history = await (_db.select(_db.paymentHistory)
           ..where(
@@ -643,6 +713,11 @@ class FolioRepository {
         .get();
 
     final isDup = history.any((h) {
+      if (sourceSmsKey != null &&
+          sourceSmsKey.isNotEmpty &&
+          h.sourceSmsKey == sourceSmsKey) {
+        return true;
+      }
       if ((h.amount - amount).abs() >= 0.01) return false;
       if (cleanRef != null &&
           cleanRef.isNotEmpty &&
@@ -671,10 +746,7 @@ class FolioRepository {
           paidAmount: Value(isNowPaid ? card.totalDue : newPaid),
           isPaidThisCycle: Value(isNowPaid),
           lastPaidCycleDate: isNowPaid
-              ? Value(
-                  card.activeStatementDate ??
-                      BillingCycleUtils.lastStatementDate(card.statementDay),
-                )
+              ? Value(stmtStart)
               : const Value.absent(),
         ),
       );
@@ -685,8 +757,22 @@ class FolioRepository {
               amount: amount,
               paidAt: Value(paidAt),
               note: Value(note),
+              sourceSmsKey: Value(sourceSmsKey),
             ),
           );
+      if (sourceSmsKey != null && sourceSmsKey.isNotEmpty) {
+        await _db.into(_db.processedSmsKeys).insert(
+              ProcessedSmsKeysCompanion.insert(
+                dedupeKey: sourceSmsKey,
+                cardId: Value(card.id),
+                cycleDate: Value(stmtStart),
+                status: 'applied',
+                smsDateMs: Value(smsTime.millisecondsSinceEpoch),
+                updatedAt: Value(DateTime.now()),
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+      }
     });
 
     if (isNowPaid) {
@@ -700,10 +786,359 @@ class FolioRepository {
     return true;
   }
 
-  Future<void> deleteStatement(int statementId) {
-    return (_db.delete(_db.statements)
+  Future<StatementEntry?> getStatementById(int statementId) {
+    return (_db.select(_db.statements)
           ..where((t) => t.id.equals(statementId)))
-        .go();
+        .getSingleOrNull();
+  }
+
+  /// Deletes a statement and its linked `statement_transactions` (plus
+  /// PDF-only `card_transactions` so deleted rows never leak back into
+  /// Unbilled). If the deleted statement owned the card's active cycle, either
+  /// restores from the newest remaining valid statement or cleanly resets the
+  /// card back to its `(statementDay, dueDay)` schedule with `totalDue = 0`.
+  Future<({DeleteStatementOutcome outcome, String? restoredBillingMonth})>
+      deleteStatement(
+    int statementId, {
+    bool remindersEnabled = true,
+  }) async {
+    CreditCardEntry? updatedCard;
+    DeleteStatementOutcome outcome = DeleteStatementOutcome.archivedDeleted;
+    String? restoredMonth;
+
+    await _db.transaction(() async {
+      final stmt = await (_db.select(_db.statements)
+            ..where((t) => t.id.equals(statementId)))
+          .getSingleOrNull();
+      if (stmt == null) return;
+
+      final card = await (_db.select(_db.creditCards)
+            ..where((t) => t.id.equals(stmt.cardId)))
+          .getSingleOrNull();
+
+      // Remove linked statement line items & PDF-sourced unified rows so old
+      // charges never spill into Unbilled Spends.
+      await (_db.delete(_db.statementTransactions)
+            ..where((t) => t.statementId.equals(statementId)))
+          .go();
+      await (_db.delete(_db.cardTransactions)
+            ..where(
+              (t) =>
+                  t.statementId.equals(statementId) & t.source.equals('pdf'),
+            ))
+          .go();
+      await (_db.delete(_db.statements)
+            ..where((t) => t.id.equals(statementId)))
+          .go();
+
+      if (card == null) return;
+
+      final wasActiveBill = card.billSource == 'pdf' &&
+          card.activeStatementDate != null &&
+          BillingCycleUtils.dayOnly(stmt.statementDate)
+                  .difference(
+                    BillingCycleUtils.dayOnly(card.activeStatementDate!),
+                  )
+                  .inDays
+                  .abs() <=
+              2;
+
+      if (!wasActiveBill) return;
+
+      final remaining = await (_db.select(_db.statements)
+            ..where((t) => t.cardId.equals(card.id))
+            ..orderBy([
+              (t) => OrderingTerm(
+                    expression: t.statementDate,
+                    mode: OrderingMode.desc,
+                  ),
+              (t) => OrderingTerm(expression: t.id, mode: OrderingMode.desc),
+            ]))
+          .get();
+
+      final validPrev = remaining
+          .where((s) => !s.dueDate.isBefore(s.statementDate))
+          .firstOrNull;
+
+      if (validPrev != null) {
+        final prevStmtDay = BillingCycleUtils.dayOnly(validPrev.statementDate);
+        final prevDueDay = BillingCycleUtils.dayOnly(validPrev.dueDate);
+        final stillPaid = card.isPaidThisCycle &&
+            card.lastPaidCycleDate != null &&
+            prevStmtDay
+                    .difference(
+                      BillingCycleUtils.dayOnly(card.lastPaidCycleDate!),
+                    )
+                    .inDays
+                    .abs() <=
+                4;
+        await (_db.update(_db.creditCards)..where((t) => t.id.equals(card.id)))
+            .write(
+          CreditCardsCompanion(
+            totalDue: Value(validPrev.totalDue),
+            minDue: Value(validPrev.minDue),
+            statementDay: Value(validPrev.statementDate.day),
+            dueDay: Value(validPrev.dueDate.day),
+            activeStatementDate: Value(prevStmtDay),
+            activeDueDate: Value(prevDueDay),
+            billSource: const Value('pdf'),
+            paidAmount: stillPaid
+                ? const Value.absent()
+                : Value(validPrev.totalDue > 0 ? 0.0 : card.paidAmount),
+            isPaidThisCycle: stillPaid
+                ? const Value.absent()
+                : Value(validPrev.totalDue <= 0),
+            lastPaidCycleDate: stillPaid
+                ? Value(prevStmtDay)
+                : (validPrev.totalDue <= 0
+                    ? Value(prevStmtDay)
+                    : const Value(null)),
+            manualBillAnchorAt: Value(DateTime.now()),
+          ),
+        );
+        outcome = DeleteStatementOutcome.activeRestoredFromPrevious;
+        restoredMonth = validPrev.billingMonth;
+      } else {
+        final schedule = BillingCycleUtils.compute(
+          statementDay: card.statementDay,
+          dueDay: card.dueDay,
+        );
+        await (_db.update(_db.creditCards)..where((t) => t.id.equals(card.id)))
+            .write(
+          CreditCardsCompanion(
+            totalDue: const Value(0.0),
+            minDue: const Value(0.0),
+            paidAmount: const Value(0.0),
+            isPaidThisCycle: const Value(false),
+            lastPaidCycleDate: const Value(null),
+            activeStatementDate: Value(schedule.lastStatementDate),
+            activeDueDate: Value(schedule.activeCycleDueDate),
+            billSource: const Value('none'),
+            manualBillAnchorAt: Value(DateTime.now()),
+          ),
+        );
+        outcome = DeleteStatementOutcome.activeResetToSchedule;
+      }
+
+      updatedCard = await (_db.select(_db.creditCards)
+            ..where((t) => t.id.equals(card.id)))
+          .getSingleOrNull();
+    });
+
+    if (updatedCard != null) {
+      if (updatedCard!.totalDue <= 0 || updatedCard!.isPaidThisCycle) {
+        await _notifications.cancelCard(updatedCard!.id);
+      } else {
+        await _notifications.scheduleCard(
+          updatedCard!,
+          enabled: remindersEnabled,
+        );
+      }
+    }
+
+    return (outcome: outcome, restoredBillingMonth: restoredMonth);
+  }
+
+  // --- Processed SMS Keys Ledger (Schema v7 -- SHA-256 hashes only) ---
+
+  Future<Map<String, String>> getProcessedSmsKeyStatuses() async {
+    final rows = await _db.select(_db.processedSmsKeys).get();
+    return {for (final r in rows) r.dedupeKey: r.status};
+  }
+
+  Future<void> upsertProcessedSmsKey({
+    required String dedupeKey,
+    int? cardId,
+    DateTime? cycleDate,
+    required String status, // 'applied' | 'reverted' | 'dismissed'
+    int smsDateMs = 0,
+  }) {
+    return _db.into(_db.processedSmsKeys).insert(
+          ProcessedSmsKeysCompanion.insert(
+            dedupeKey: dedupeKey,
+            cardId: Value(cardId),
+            cycleDate: Value(cycleDate),
+            status: status,
+            smsDateMs: Value(smsDateMs),
+            updatedAt: Value(DateTime.now()),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+  }
+
+  Future<void> _revertSmsPaymentKeysForCycle({
+    required int cardId,
+    required DateTime cycleDate,
+  }) async {
+    final targetDay = BillingCycleUtils.dayOnly(cycleDate);
+    final cycleStart = targetDay.subtract(const Duration(days: 4));
+    final cycleEnd = targetDay.add(const Duration(days: 4));
+    final now = DateTime.now();
+
+    final keyRows = await (_db.select(_db.processedSmsKeys)
+          ..where((t) => t.cardId.equals(cardId) & t.status.equals('applied')))
+        .get();
+    for (final row in keyRows) {
+      final matchesCycle = row.cycleDate == null ||
+          (!BillingCycleUtils.dayOnly(row.cycleDate!).isBefore(cycleStart) &&
+              !BillingCycleUtils.dayOnly(row.cycleDate!).isAfter(cycleEnd));
+      if (matchesCycle) {
+        await (_db.update(_db.processedSmsKeys)
+              ..where((t) => t.id.equals(row.id)))
+            .write(
+          ProcessedSmsKeysCompanion(
+            status: const Value('reverted'),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+    }
+
+    // Also ensure any payment_history row in this cycle carrying a sourceSmsKey
+    // is marked reverted.
+    final histRows = await (_db.select(_db.paymentHistory)
+          ..where(
+            (t) =>
+                t.entityType.equals('card') &
+                t.entityId.equals(cardId) &
+                t.sourceSmsKey.isNotNull(),
+          ))
+        .get();
+    for (final h in histRows) {
+      if (!BillingCycleUtils.dayOnly(h.paidAt).isBefore(targetDay) &&
+          h.sourceSmsKey != null &&
+          h.sourceSmsKey!.isNotEmpty) {
+        await upsertProcessedSmsKey(
+          dedupeKey: h.sourceSmsKey!,
+          cardId: cardId,
+          cycleDate: targetDay,
+          status: 'reverted',
+          smsDateMs: h.paidAt.millisecondsSinceEpoch,
+        );
+      }
+    }
+  }
+
+  /// Reverts/deletes a single card payment ledger row, recalculates
+  /// `paidAmount` / `isPaidThisCycle`, advances `manualBillAnchorAt`, and
+  /// marks any linked SMS key as `'reverted'`.
+  Future<bool> revertCardPayment(
+    int paymentHistoryId, {
+    required bool remindersEnabled,
+  }) async {
+    CreditCardEntry? updatedCard;
+    bool reverted = false;
+
+    await _db.transaction(() async {
+      final entry = await (_db.select(_db.paymentHistory)
+            ..where((t) => t.id.equals(paymentHistoryId)))
+          .getSingleOrNull();
+      if (entry == null || entry.entityType != 'card') return;
+
+      final card = await (_db.select(_db.creditCards)
+            ..where((t) => t.id.equals(entry.entityId)))
+          .getSingleOrNull();
+
+      await (_db.delete(_db.paymentHistory)
+            ..where((t) => t.id.equals(paymentHistoryId)))
+          .go();
+
+      if (entry.sourceSmsKey != null && entry.sourceSmsKey!.isNotEmpty) {
+        final cycleDay = card != null
+            ? BillingCycleUtils.dayOnly(
+                card.activeStatementDate ??
+                    BillingCycleUtils.lastStatementDate(card.statementDay),
+              )
+            : BillingCycleUtils.dayOnly(entry.paidAt);
+        await upsertProcessedSmsKey(
+          dedupeKey: entry.sourceSmsKey!,
+          cardId: entry.entityId,
+          cycleDate: cycleDay,
+          status: 'reverted',
+          smsDateMs: entry.paidAt.millisecondsSinceEpoch,
+        );
+      }
+
+      if (card == null) {
+        reverted = true;
+        return;
+      }
+
+      final allCardPayments = await (_db.select(_db.paymentHistory)
+            ..where(
+              (t) =>
+                  t.entityType.equals('card') & t.entityId.equals(card.id),
+            ))
+          .get();
+      final cycleRemainingPayments = BillingCycleUtils.paymentsForCurrentCycle(
+        card,
+        allCardPayments,
+      );
+      final sumPaid = cycleRemainingPayments.fold<double>(
+        0.0,
+        (s, p) => s + p.amount,
+      );
+      final nextPaid = card.totalDue > 0
+          ? sumPaid.clamp(0.0, card.totalDue)
+          : sumPaid;
+      final isNowPaid = card.totalDue > 0 && nextPaid >= card.totalDue - 1.0;
+      final cycleAnchor = card.activeStatementDate ??
+          BillingCycleUtils.lastStatementDate(card.statementDay);
+
+      await (_db.update(_db.creditCards)..where((t) => t.id.equals(card.id)))
+          .write(
+        CreditCardsCompanion(
+          paidAmount: Value(isNowPaid ? card.totalDue : nextPaid),
+          isPaidThisCycle: Value(isNowPaid),
+          lastPaidCycleDate:
+              isNowPaid ? Value(cycleAnchor) : const Value(null),
+          manualBillAnchorAt: Value(DateTime.now()),
+        ),
+      );
+      updatedCard = await (_db.select(_db.creditCards)
+            ..where((t) => t.id.equals(card.id)))
+          .getSingleOrNull();
+      reverted = true;
+    });
+
+    if (updatedCard != null) {
+      if (updatedCard!.isPaidThisCycle) {
+        await _notifications.cancelCard(updatedCard!.id);
+      } else {
+        await _notifications.scheduleCard(
+          updatedCard!,
+          enabled: remindersEnabled,
+        );
+      }
+    }
+    return reverted;
+  }
+
+  // --- Processed IMAP UIDs Ledger (Schema v7) ---
+
+  Future<Set<int>> getProcessedImapUids({required String host}) async {
+    final normHost = host.trim().toLowerCase();
+    final rows = await (_db.select(_db.processedImapUids)
+          ..where((t) => t.host.equals(normHost)))
+        .get();
+    return {for (final r in rows) r.uid};
+  }
+
+  Future<void> markImapUidProcessed({
+    required String host,
+    required int uid,
+    required String status, // 'imported' | 'dismissed'
+  }) {
+    final normHost = host.trim().toLowerCase();
+    return _db.into(_db.processedImapUids).insert(
+          ProcessedImapUidsCompanion.insert(
+            host: Value(normHost),
+            uid: uid,
+            status: status,
+            processedAt: Value(DateTime.now()),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
   }
 
   // --- SMS Sync Checkpoints (Schema v3 -- NEVER stores raw SMS bodies) ---
@@ -717,16 +1152,23 @@ class FolioRepository {
     return (lastDateMs: rows.first.lastSmsDateMs, lastId: rows.first.lastSmsId);
   }
 
+  /// Monotonically advances the SMS checkpoint so relaunches never reset the
+  /// scan window backward.
   Future<void> saveSmsCheckpoint({
     required int lastDateMs,
     required int lastId,
   }) async {
     await _db.transaction(() async {
+      final current = await getSmsCheckpoint();
+      final shouldAdvance = lastDateMs > current.lastDateMs ||
+          (lastDateMs == current.lastDateMs && lastId > current.lastId);
+      final targetDate = shouldAdvance ? lastDateMs : current.lastDateMs;
+      final targetId = shouldAdvance ? lastId : current.lastId;
       await _db.delete(_db.smsSyncCheckpoints).go();
       await _db.into(_db.smsSyncCheckpoints).insert(
             SmsSyncCheckpointsCompanion.insert(
-              lastSmsDateMs: Value(lastDateMs),
-              lastSmsId: Value(lastId),
+              lastSmsDateMs: Value(targetDate),
+              lastSmsId: Value(targetId),
               updatedAt: Value(DateTime.now()),
             ),
           );
@@ -788,6 +1230,8 @@ class FolioRepository {
               lastPaidCycleDate: isPaidThisCycle
                   ? Value(nowCycle.lastStatementDate)
                   : const Value.absent(),
+              manualBillAnchorAt:
+                  hasBill ? Value(DateTime.now()) : const Value.absent(),
               skinId: Value(skinId),
               sortOrder: Value(count.length),
               billPayVpa: Value(cleanVpa),
@@ -803,9 +1247,10 @@ class FolioRepository {
       final isPdfOwned = existing.billSource == 'pdf';
       final daysChanged =
           existing.statementDay != statementDay || existing.dueDay != dueDay;
+      final totalDueChanged = (existing.totalDue - totalDue).abs() >= 0.01;
       final amountsChanged =
-          (existing.totalDue - totalDue).abs() >= 0.01 ||
-              (existing.minDue - minDue).abs() >= 0.01;
+          totalDueChanged || (existing.minDue - minDue).abs() >= 0.01;
+      final markedUnpaidManually = existing.isPaidThisCycle && !isPaidThisCycle;
       final recomputeCycleDates = !isPdfOwned &&
           (daysChanged ||
               existing.activeStatementDate == null ||
@@ -821,35 +1266,51 @@ class FolioRepository {
           : (amountsChanged || daysChanged
               ? 'manual'
               : existing.billSource);
+      final shouldAdvanceAnchor = totalDueChanged || markedUnpaidManually;
 
-      await (_db.update(_db.creditCards)..where((t) => t.id.equals(id))).write(
-        CreditCardsCompanion(
-          bankName: Value(bankName.trim()),
-          cardName: Value(cardName.trim()),
-          network: Value(normalizedNetwork),
-          last4: Value(last4.trim()),
-          creditLimit: Value(creditLimit),
-          statementDay: Value(statementDay),
-          dueDay: Value(dueDay),
-          totalDue: Value(totalDue),
-          minDue: Value(minDue),
-          paidAmount: Value(isPaidThisCycle ? totalDue : paidAmount),
-          isPaidThisCycle: Value(isPaidThisCycle),
-          activeStatementDate: Value(nextStmtDate),
-          activeDueDate: Value(nextDueDate),
-          billSource: Value(nextSource),
-          lastPaidCycleDate: isPaidThisCycle
-              ? Value(nextStmtDate ?? nowCycle.lastStatementDate)
-              : (existing.isPaidThisCycle
-                  ? const Value(null)
-                  : const Value.absent()),
-          skinId: Value(skinId),
-          billPayVpa: Value(cleanVpa),
-          preferredUpiPackage: preferredUpiPackage != null
-              ? Value(preferredUpiPackage)
-              : const Value.absent(),
-        ),
-      );
+      await _db.transaction(() async {
+        await (_db.update(_db.creditCards)..where((t) => t.id.equals(id))).write(
+          CreditCardsCompanion(
+            bankName: Value(bankName.trim()),
+            cardName: Value(cardName.trim()),
+            network: Value(normalizedNetwork),
+            last4: Value(last4.trim()),
+            creditLimit: Value(creditLimit),
+            statementDay: Value(statementDay),
+            dueDay: Value(dueDay),
+            totalDue: Value(totalDue),
+            minDue: Value(minDue),
+            paidAmount: Value(
+              isPaidThisCycle
+                  ? totalDue
+                  : (markedUnpaidManually ? 0.0 : paidAmount),
+            ),
+            isPaidThisCycle: Value(isPaidThisCycle),
+            activeStatementDate: Value(nextStmtDate),
+            activeDueDate: Value(nextDueDate),
+            billSource: Value(nextSource),
+            lastPaidCycleDate: isPaidThisCycle
+                ? Value(nextStmtDate ?? nowCycle.lastStatementDate)
+                : (existing.isPaidThisCycle
+                    ? const Value(null)
+                    : const Value.absent()),
+            manualBillAnchorAt: shouldAdvanceAnchor
+                ? Value(DateTime.now())
+                : const Value.absent(),
+            skinId: Value(skinId),
+            billPayVpa: Value(cleanVpa),
+            preferredUpiPackage: preferredUpiPackage != null
+                ? Value(preferredUpiPackage)
+                : const Value.absent(),
+          ),
+        );
+        if (markedUnpaidManually) {
+          await _revertSmsPaymentKeysForCycle(
+            cardId: id,
+            cycleDate: existing.activeStatementDate ?? nowCycle.lastStatementDate,
+          );
+        }
+      });
     }
     final entry = await (_db.select(_db.creditCards)
           ..where((t) => t.id.equals(cardId)))
@@ -875,6 +1336,8 @@ class FolioRepository {
           paidAmount: Value(markPaid ? card.totalDue : 0.0),
           lastPaidCycleDate:
               markPaid ? Value(settledCycle) : const Value(null),
+          manualBillAnchorAt:
+              markPaid ? const Value.absent() : Value(DateTime.now()),
         ),
       );
       if (markPaid && remaining > 0) {
@@ -887,6 +1350,11 @@ class FolioRepository {
                 note: Value(note),
               ),
             );
+      } else if (!markPaid) {
+        await _revertSmsPaymentKeysForCycle(
+          cardId: card.id,
+          cycleDate: settledCycle,
+        );
       }
     });
 
@@ -1306,6 +1774,8 @@ class FolioRepository {
 
   Future<void> clearAllData() async {
     await _db.transaction(() async {
+      await _db.delete(_db.processedImapUids).go();
+      await _db.delete(_db.processedSmsKeys).go();
       await _db.delete(_db.smsSyncCheckpoints).go();
       await _db.delete(_db.bankTransactions).go();
       await _db.delete(_db.cardTransactions).go();
@@ -1340,11 +1810,13 @@ class FolioRepository {
     final stmts = await _db.select(_db.statements).get();
     final stmtTxs = await _db.select(_db.statementTransactions).get();
     final cardTxs = await _db.select(_db.cardTransactions).get();
+    final smsKeys = await _db.select(_db.processedSmsKeys).get();
+    final imapUids = await _db.select(_db.processedImapUids).get();
 
     return {
       'app': 'Folio',
       'exportedAt': DateTime.now().toIso8601String(),
-      'schemaVersion': 6,
+      'schemaVersion': 7,
       'bankAccounts': banks
           .map(
             (b) => {
@@ -1401,6 +1873,7 @@ class FolioRepository {
               'activeDueDate': c.activeDueDate?.toIso8601String(),
               'billSource': c.billSource,
               'lastPaidCycleDate': c.lastPaidCycleDate?.toIso8601String(),
+              'manualBillAnchorAt': c.manualBillAnchorAt?.toIso8601String(),
               'skinId': c.skinId,
               'sortOrder': c.sortOrder,
               'pdfPassword': c.pdfPassword,
@@ -1436,6 +1909,7 @@ class FolioRepository {
               'amount': h.amount,
               'paidAt': h.paidAt.toIso8601String(),
               'note': h.note,
+              'sourceSmsKey': h.sourceSmsKey,
             },
           )
           .toList(),
@@ -1498,6 +1972,28 @@ class FolioRepository {
             },
           )
           .toList(),
+      'processedSmsKeys': smsKeys
+          .map(
+            (k) => {
+              'dedupeKey': k.dedupeKey,
+              'cardId': k.cardId,
+              'cycleDate': k.cycleDate?.toIso8601String(),
+              'status': k.status,
+              'smsDateMs': k.smsDateMs,
+              'updatedAt': k.updatedAt.toIso8601String(),
+            },
+          )
+          .toList(),
+      'processedImapUids': imapUids
+          .map(
+            (u) => {
+              'host': u.host,
+              'uid': u.uid,
+              'status': u.status,
+              'processedAt': u.processedAt.toIso8601String(),
+            },
+          )
+          .toList(),
     };
   }
 
@@ -1514,8 +2010,12 @@ class FolioRepository {
     final stmtTxsRaw =
         (snapshot['statementTransactions'] as List?) ?? const [];
     final cardTxsRaw = (snapshot['cardTransactions'] as List?) ?? const [];
+    final smsKeysRaw = (snapshot['processedSmsKeys'] as List?) ?? const [];
+    final imapUidsRaw = (snapshot['processedImapUids'] as List?) ?? const [];
 
     await _db.transaction(() async {
+      await _db.delete(_db.processedImapUids).go();
+      await _db.delete(_db.processedSmsKeys).go();
       await _db.delete(_db.bankTransactions).go();
       await _db.delete(_db.cardTransactions).go();
       await _db.delete(_db.statementTransactions).go();
@@ -1638,6 +2138,11 @@ class FolioRepository {
                       ? DateTime.tryParse(m['lastPaidCycleDate'] as String)
                       : null,
                 ),
+                manualBillAnchorAt: Value(
+                  m['manualBillAnchorAt'] is String
+                      ? DateTime.tryParse(m['manualBillAnchorAt'] as String)
+                      : null,
+                ),
                 skinId: Value(m['skinId'] as String? ?? 'midnight_cyber'),
                 sortOrder: Value((m['sortOrder'] as num?)?.toInt() ?? 0),
                 pdfPassword: Value(m['pdfPassword'] as String?),
@@ -1698,6 +2203,7 @@ class FolioRepository {
                       DateTime.now(),
                 ),
                 note: Value(m['note'] as String? ?? ''),
+                sourceSmsKey: Value(m['sourceSmsKey'] as String?),
               ),
             );
       }
@@ -1806,6 +2312,55 @@ class FolioRepository {
                       DateTime.now(),
                 ),
               ),
+            );
+      }
+
+      for (final raw in smsKeysRaw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final key = m['dedupeKey'] as String?;
+        final status = m['status'] as String?;
+        if (key == null || key.isEmpty || status == null || status.isEmpty) {
+          continue;
+        }
+        final oldCardId = (m['cardId'] as num?)?.toInt();
+        await _db.into(_db.processedSmsKeys).insert(
+              ProcessedSmsKeysCompanion.insert(
+                dedupeKey: key,
+                cardId: Value(oldCardId != null ? cardIdMap[oldCardId] : null),
+                cycleDate: Value(
+                  m['cycleDate'] is String
+                      ? DateTime.tryParse(m['cycleDate'] as String)
+                      : null,
+                ),
+                status: status,
+                smsDateMs: Value((m['smsDateMs'] as num?)?.toInt() ?? 0),
+                updatedAt: Value(
+                  DateTime.tryParse(m['updatedAt'] as String? ?? '') ??
+                      DateTime.now(),
+                ),
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+
+      for (final raw in imapUidsRaw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        final uid = (m['uid'] as num?)?.toInt();
+        final status = m['status'] as String?;
+        if (uid == null || uid <= 0 || status == null || status.isEmpty) {
+          continue;
+        }
+        await _db.into(_db.processedImapUids).insert(
+              ProcessedImapUidsCompanion.insert(
+                host: Value((m['host'] as String? ?? '').trim().toLowerCase()),
+                uid: uid,
+                status: status,
+                processedAt: Value(
+                  DateTime.tryParse(m['processedAt'] as String? ?? '') ??
+                      DateTime.now(),
+                ),
+              ),
+              mode: InsertMode.insertOrIgnore,
             );
       }
     });

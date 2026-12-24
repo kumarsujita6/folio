@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/ui/folio_bubble_switch.dart';
 import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/due_date_utils.dart';
@@ -29,6 +30,7 @@ class StatementReviewSheet extends ConsumerStatefulWidget {
     this.initialCardId,
     this.passwordToSave,
     this.extractedTextForMatching,
+    this.onArchiveOnlyChanged,
   });
 
   final String fileName;
@@ -37,6 +39,7 @@ class StatementReviewSheet extends ConsumerStatefulWidget {
   final int? initialCardId;
   final String? passwordToSave;
   final String? extractedTextForMatching;
+  final ValueChanged<bool>? onArchiveOnlyChanged;
 
   /// Returns the newly saved `statementId`, or `null` if dismissed.
   static Future<int?> show(
@@ -47,6 +50,7 @@ class StatementReviewSheet extends ConsumerStatefulWidget {
     int? initialCardId,
     String? passwordToSave,
     String? extractedTextForMatching,
+    ValueChanged<bool>? onArchiveOnlyChanged,
   }) {
     return showModalBottomSheet<int>(
       context: context,
@@ -59,6 +63,7 @@ class StatementReviewSheet extends ConsumerStatefulWidget {
         initialCardId: initialCardId,
         passwordToSave: passwordToSave,
         extractedTextForMatching: extractedTextForMatching,
+        onArchiveOnlyChanged: onArchiveOnlyChanged,
       ),
     );
   }
@@ -80,8 +85,10 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
   bool _userEditedDueDate = false;
   bool _userSelectedCard = false;
   bool _dueDateEstimated = false;
+  bool _updateCurrentDueForHistorical = false;
   bool _saving = false;
   bool _showDiagnostic = false;
+  int _lastAutoMatchCardCount = 0;
 
   @override
   void initState() {
@@ -136,16 +143,19 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
               '',
           header: widget.result.header,
           candidates: candidates,
+          fileName: widget.fileName,
         );
         if (match != null) {
           targetId = match.cardId;
           reason = match.reason;
         } else {
-          targetId = liveCards.first.id;
+          // Strict multi-card safety: never blindly default to cards.first.
+          targetId = null;
+          reason = null;
         }
       }
     } else if (targetId != null && !liveCards.any((c) => c.id == targetId)) {
-      targetId = liveCards.first.id;
+      targetId = null;
     }
 
     _selectedCardId = targetId;
@@ -197,9 +207,24 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
     });
   }
 
-  Future<void> _save() async {
+  bool _isSelectedCardHistorical(List<CreditCardEntry> liveCards) {
+    if (_selectedCardId == null) return false;
+    final card = liveCards.where((c) => c.id == _selectedCardId).firstOrNull;
+    if (card == null) return false;
+    return BillingCycleUtils.isHistoricalStatement(
+      parsedStatementDate: _statementDate,
+      parsedDueDate: _dueDate,
+      card: card,
+    );
+  }
+
+  Future<void> _save(List<CreditCardEntry> liveCards) async {
     if (_selectedCardId == null) return;
     if (!_formKey.currentState!.validate()) return;
+
+    final isHistorical = _isSelectedCardHistorical(liveCards);
+    final archiveOnly = isHistorical && !_updateCurrentDueForHistorical;
+    widget.onArchiveOnlyChanged?.call(archiveOnly);
 
     setState(() => _saving = true);
     try {
@@ -236,6 +261,9 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
             updateStatementDay:
                 h.statementDate != null || _userEditedStatementDate,
             updateDueDay: h.dueDate != null || _userEditedDueDate,
+            archiveOnly: archiveOnly,
+            forceUpdateActiveCycle:
+                isHistorical && _updateCurrentDueForHistorical,
             remindersEnabled: remindersEnabled,
           );
 
@@ -260,12 +288,23 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
         : widget.cards;
 
     if (liveCards.isNotEmpty) {
-      final needsMatch = _selectedCardId == null ||
+      final invalidSelection = _selectedCardId != null &&
           !liveCards.any((c) => c.id == _selectedCardId);
-      if (needsMatch || (result.header.dueDate == null && !_dueDateEstimated && !_userEditedDueDate)) {
+      final cardsListChanged = liveCards.length != _lastAutoMatchCardCount;
+      if (invalidSelection ||
+          (!_userSelectedCard && _selectedCardId == null && cardsListChanged)) {
+        _lastAutoMatchCardCount = liveCards.length;
+        _applyCardMatch(liveCards);
+      } else if (result.header.dueDate == null &&
+          !_dueDateEstimated &&
+          !_userEditedDueDate &&
+          _selectedCardId != null) {
         _applyCardMatch(liveCards);
       }
     }
+
+    final isHistorical = _isSelectedCardHistorical(liveCards);
+    final archiveOnlyMode = isHistorical && !_updateCurrentDueForHistorical;
 
     return Padding(
       padding: EdgeInsets.only(bottom: insets.bottom),
@@ -568,11 +607,14 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                       DropdownButtonFormField<int>(
                         key: ValueKey('card_dd_${liveCards.length}_$_selectedCardId'),
                         initialValue: _selectedCardId,
+                        hint: const Text('Select a credit card'),
                         decoration: InputDecoration(
                           labelText: 'Linked Credit Card',
                           helperText: _matchReason != null
                               ? 'Auto-matched by $_matchReason'
-                              : 'Select the card this statement belongs to',
+                              : (_selectedCardId == null
+                                  ? 'No exact card last4 matched \u2014 select the card explicitly'
+                                  : 'Select the card this statement belongs to'),
                         ),
                         items: liveCards
                             .map(
@@ -588,6 +630,7 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                           setState(() {
                             _selectedCardId = v;
                             _userSelectedCard = true;
+                            _updateCurrentDueForHistorical = false;
                             if (result.header.dueDate == null &&
                                 !_userEditedDueDate &&
                                 v != null) {
@@ -606,6 +649,69 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                           });
                         },
                       ),
+                    if (isHistorical) ...[
+                      const SizedBox(height: FolioSpacing.sm),
+                      Container(
+                        padding: const EdgeInsets.all(FolioSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: context.folioWarning.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(FolioRadius.sm),
+                          border: Border.all(
+                            color: context.folioWarning.withValues(alpha: 0.35),
+                            width: FolioBorders.hairline,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  LucideIcons.history,
+                                  size: 16,
+                                  color: context.folioWarning,
+                                ),
+                                const SizedBox(width: FolioSpacing.xs),
+                                Expanded(
+                                  child: Text(
+                                    'Older statement detected \u2014 archive only (won\u2019t change current bill)',
+                                    style: TextStyle(
+                                      color: context.folioWarning,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: FolioSpacing.xs),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Also update current card due',
+                                    style: TextStyle(
+                                      color: context.folioTextPrimary,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                FolioBubbleSwitch(
+                                  value: _updateCurrentDueForHistorical,
+                                  onChanged: (v) {
+                                    setState(
+                                      () => _updateCurrentDueForHistorical = v,
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
 
                     Row(
@@ -818,8 +924,9 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                     FolioPressScale(
                       enabled: !(_saving || _selectedCardId == null),
                       child: FilledButton.icon(
-                        onPressed:
-                            (_saving || _selectedCardId == null) ? null : _save,
+                        onPressed: (_saving || _selectedCardId == null)
+                            ? null
+                            : () => _save(liveCards),
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(
                             vertical: FolioSpacing.md,
@@ -828,11 +935,18 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                             borderRadius: BorderRadius.circular(FolioRadius.sm),
                           ),
                         ),
-                        icon: const Icon(LucideIcons.circleCheck, size: 18),
+                        icon: Icon(
+                          archiveOnlyMode
+                              ? LucideIcons.archive
+                              : LucideIcons.circleCheck,
+                          size: 18,
+                        ),
                         label: Text(
                           _saving
                               ? 'Saving to Encrypted Vault\u2026'
-                              : 'Save & Update Card',
+                              : (archiveOnlyMode
+                                  ? 'Archive Statement'
+                                  : 'Save & Update Card'),
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,

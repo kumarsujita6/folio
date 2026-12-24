@@ -70,6 +70,7 @@ abstract final class StatementParser {
         text: normalized,
         header: header,
         candidates: candidates,
+        fileName: fileName,
       );
     }
 

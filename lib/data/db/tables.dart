@@ -38,6 +38,7 @@ class CreditCards extends Table {
   TextColumn get billSource =>
       text().withDefault(const Constant('none'))(); // 'pdf' | 'sms' | 'manual' | 'none'
   DateTimeColumn get lastPaidCycleDate => dateTime().nullable()();
+  DateTimeColumn get manualBillAnchorAt => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -127,6 +128,7 @@ class PaymentHistory extends Table {
   RealColumn get amount => real()();
   DateTimeColumn get paidAt => dateTime().withDefault(currentDateAndTime)();
   TextColumn get note => text().withDefault(const Constant(''))();
+  TextColumn get sourceSmsKey => text().nullable()();
 }
 
 /// Parsed credit card statement headers (schema v2, extended summary fields v4).
@@ -218,4 +220,43 @@ class SmsSyncCheckpoints extends Table {
   IntColumn get lastSmsDateMs => integer().withDefault(const Constant(0))();
   IntColumn get lastSmsId => integer().withDefault(const Constant(0))();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// Persistent ledger of processed/reverted/dismissed SMS payment hashes
+/// (schema v7). Stores deterministic SHA-256 hex keys only -- NEVER raw SMS text.
+@DataClassName('ProcessedSmsKeyEntry')
+class ProcessedSmsKeys extends Table {
+  @override
+  String get tableName => 'processed_sms_keys';
+
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get dedupeKey => text().unique()();
+  IntColumn get cardId => integer()
+      .nullable()
+      .references(CreditCards, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get cycleDate => dateTime().nullable()();
+  TextColumn get status =>
+      text()(); // 'applied' | 'reverted' | 'dismissed'
+  IntColumn get smsDateMs => integer().withDefault(const Constant(0))();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+/// Persistent tracking of already-imported or dismissed IMAP email UIDs
+/// (schema v7) so stale or dismissed statement emails are never re-prompted.
+@DataClassName('ProcessedImapUidEntry')
+class ProcessedImapUids extends Table {
+  @override
+  String get tableName => 'processed_imap_uids';
+
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get host => text().withDefault(const Constant(''))();
+  IntColumn get uid => integer()();
+  TextColumn get status => text()(); // 'imported' | 'dismissed'
+  DateTimeColumn get processedAt =>
+      dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+        {host, uid},
+      ];
 }

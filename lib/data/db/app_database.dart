@@ -22,6 +22,8 @@ part 'app_database.g.dart';
     StatementTransactions,
     CardTransactions,
     SmsSyncCheckpoints,
+    ProcessedSmsKeys,
+    ProcessedImapUids,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -57,7 +59,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -213,6 +215,20 @@ class AppDatabase extends _$AppDatabase {
                 SELECT 1 FROM statements s WHERE s.card_id = credit_cards.id
               );
             ''');
+          }
+          if (from < 7) {
+            await _addColumnIfMissing(
+              m,
+              creditCards,
+              creditCards.manualBillAnchorAt,
+            );
+            await _addColumnIfMissing(
+              m,
+              paymentHistory,
+              paymentHistory.sourceSmsKey,
+            );
+            await m.createTable(processedSmsKeys);
+            await m.createTable(processedImapUids);
           }
         },
         beforeOpen: (details) async {

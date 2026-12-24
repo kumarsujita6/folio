@@ -14,6 +14,7 @@ import '../../../core/utils/cash_flow_utils.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
+import '../../sms/parser/sms_models.dart';
 import '../../sms/widgets/sms_review_sheet.dart';
 import '../../statements/screens/statement_overview_screen.dart';
 import '../../statements/statement_import_coordinator.dart';
@@ -376,7 +377,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                             // Compact inline SMS alert pill (only when updates exist)
                             if (pendingSms.updates.isNotEmpty) ...[
                               _SmsUpdatesPill(
-                                count: pendingSms.updates.length,
+                                updates: pendingSms.updates,
                                 onTap: () {
                                   HapticFeedback.lightImpact();
                                   SmsReviewSheet.show(
@@ -1045,14 +1046,24 @@ class _CascadeChromeFade extends StatelessWidget {
 }
 
 class _SmsUpdatesPill extends StatelessWidget {
-  const _SmsUpdatesPill({required this.count, required this.onTap});
+  const _SmsUpdatesPill({required this.updates, required this.onTap});
 
-  final int count;
+  final List<SmsParsedUpdate> updates;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final amber = context.folioWarning;
+    final count = updates.length;
+    final paymentCount = updates
+        .where((u) => u.type == SmsUpdateType.paymentConfirmation)
+        .length;
+    final onlyPayments = paymentCount > 0 && paymentCount == count;
+    final message = onlyPayments
+        ? '$count card payment${count == 1 ? '' : 's'} detected \u00B7 Review'
+        : (paymentCount > 0
+            ? '$count update${count == 1 ? '' : 's'} ($paymentCount payment) \u00B7 Review'
+            : '$count new bank update${count == 1 ? '' : 's'} \u00B7 Review');
     return FolioGlassPill(
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: FolioSpacing.md),
@@ -1076,7 +1087,7 @@ class _SmsUpdatesPill extends StatelessWidget {
           const SizedBox(width: 9),
           Expanded(
             child: Text(
-              '$count new bank update${count == 1 ? '' : 's'}',
+              message,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
@@ -1084,14 +1095,6 @@ class _SmsUpdatesPill extends StatelessWidget {
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
               ).tabular,
-            ),
-          ),
-          Text(
-            'Review',
-            style: TextStyle(
-              color: context.folioTextSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(width: 2),
