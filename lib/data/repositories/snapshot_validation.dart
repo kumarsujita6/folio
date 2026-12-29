@@ -113,6 +113,72 @@ abstract final class SnapshotValidation {
         if (!ids[parent]!.contains(row['entityId'])) fail();
       }
       if (version >= 10) {
+        final seenKeys = <(String, String, String)>{};
+        for (final entry in const {
+          'reviewItems': ['digest'],
+          'processedSmsKeys': ['dedupeKey'],
+          'processedImapUids': ['scopeHash', 'uid'],
+          'standardRecords': ['kind', 'token'],
+          'billingCycles': ['cardId', 'statementDate'],
+        }.entries) {
+          for (final r in data[entry.key]) {
+            final first = r[entry.value.first], last = r[entry.value.last];
+            if (first == null ||
+                last == null ||
+                !seenKeys.add((entry.key, first.toString(), last.toString()))) {
+              fail();
+            }
+            if (entry.key == 'standardRecords' &&
+                (first == 'cursor' || first == 'device')) {
+              fail();
+            }
+          }
+        }
+        for (final e in amounts.entries) {
+          for (final r in data[e.key]) {
+            for (final k in [
+              e.value,
+              if (e.key == 'creditCards') ...[
+                'minDue',
+                'paidAmount',
+                'creditLimit',
+              ],
+              if (e.key == 'statements') 'minDue',
+            ]) {
+              final value = r[k];
+              if (value is! num ||
+                  !value.isFinite ||
+                  value.abs() > 9000000000000) {
+                fail();
+              }
+            }
+          }
+        }
+        final statements = {
+          for (final r in data['statements']) r['id']: r['cardId'],
+        };
+        final ledger = {for (final r in data['cardTransactions']) r['id']: r};
+        final linked = <int>{};
+        for (final collection in [
+          'statementTransactions',
+          'cardTransactions',
+        ]) {
+          for (final r in data[collection]) {
+            final s = r['statementId'];
+            if (s != null && statements[s] != r['cardId']) fail();
+            final id = r['ledgerId'];
+            if (id != null) {
+              final line = ledger[id];
+              if (!linked.add(id) ||
+                  line['statementId'] != s ||
+                  line['cardId'] != r['cardId'] ||
+                  line['isCredit'] != r['isCredit'] ||
+                  Money.paise(line['amount']) != Money.paise(r['amount'])) {
+                fail();
+              }
+            }
+          }
+        }
         for (final e in totals(data).entries) {
           if (data['totals'][e.key] != e.value) fail();
         }

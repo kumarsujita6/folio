@@ -11,6 +11,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/services/backup_crypto_service.dart';
+import '../../../core/services/settings_service.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/ui/folio_bubble_switch.dart';
@@ -417,6 +418,64 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       : null,
                   onTap: () => _checkForUpdates(context),
                 ),
+                ExpansionTile(
+                  title: const Text('Manual update history'),
+                  subtitle: const Text(
+                    'GitHub sees connection metadata including your IP address when you check or download.',
+                  ),
+                  children: [
+                    FutureBuilder<List<String>>(
+                      future: ref.read(settingsServiceProvider).updateEvents(),
+                      builder: (ctx, snapshot) {
+                        if (snapshot.hasError) {
+                          return const ListTile(
+                            title: Text('History unavailable'),
+                          );
+                        }
+                        if (!snapshot.hasData) {
+                          return const LinearProgressIndicator();
+                        }
+                        if (snapshot.data!.isEmpty) {
+                          return const ListTile(
+                            title: Text('No recent checks or downloads'),
+                          );
+                        }
+                        return Column(
+                          children: [
+                            for (final line in snapshot.data!)
+                              ListTile(
+                                title: Text(
+                                  line,
+                                  style: Theme.of(ctx)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.tabular,
+                                ),
+                              ),
+                            TextButton(
+                              onPressed: () async {
+                                try {
+                                  await ref
+                                      .read(settingsServiceProvider)
+                                      .clearUpdateEvents();
+                                  if (mounted) setState(() {});
+                                } catch (_) {
+                                  if (ctx.mounted) {
+                                    FolioToast.error(
+                                      ctx,
+                                      'Could not clear history',
+                                    );
+                                  }
+                                }
+                              },
+                              child: const Text('Clear update history'),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
                 if (_upToDateMessage != null)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(
@@ -564,8 +623,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _upToDateMessage = null;
       _updateError = null;
     });
+    final history = ref.read(settingsServiceProvider);
     try {
       final result = await ref.read(appUpdateServiceProvider).checkForUpdates();
+      await history.recordUpdate(
+        result.status == CheckUpdateStatus.upToDate
+            ? UpdateEvent.current
+            : UpdateEvent.available,
+      );
       if (!mounted) return;
       setState(() {
         _currentVersionLabel = result.installedVersion.displayTag;
@@ -584,6 +649,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         );
       }
     } catch (e) {
+      await history.recordUpdate(UpdateEvent.failed);
       if (mounted) {
         setState(() {
           _updateError = e.toString().replaceFirst('Exception: ', '');
@@ -767,6 +833,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _busy = true);
     try {
       await ref.read(appSettingsProvider.notifier).setSmsSyncEnabled(false);
+      await ref.read(settingsServiceProvider).clearUpdateEvents();
+      if (!mounted) return;
       await ref.read(folioRepositoryProvider).clearAllData();
       if (!mounted) return;
       ref.invalidate(pendingSmsUpdatesProvider);

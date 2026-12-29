@@ -26,6 +26,8 @@ class _FolioAppState extends ConsumerState<FolioApp>
     with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
+  late final PlatformChannelService _platform;
+  late final ValueNotifier<String?> _reminderTarget;
   bool _isLocked = false;
   bool _initialLockChecked = false;
   bool _authenticating = false;
@@ -40,18 +42,20 @@ class _FolioAppState extends ConsumerState<FolioApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    ref.read(notificationServiceProvider).target.addListener(_routeReminder);
-    ref.read(platformChannelProvider).setPdfSharedHandler(_pullSharedPdf);
+    _reminderTarget = ref.read(notificationServiceProvider).target;
+    _reminderTarget.addListener(_routeReminder);
+    _platform = ref.read(platformChannelProvider);
+    _platform.setPdfSharedHandler(_pullSharedPdf);
     Future.microtask(_initializeAppState);
   }
 
   @override
   void dispose() {
-    ref.read(platformChannelProvider).setPdfSharedHandler(null);
+    _platform.setPdfSharedHandler(null);
     _pendingPdf?.clear();
     _pendingPdf = null;
     WidgetsBinding.instance.removeObserver(this);
-    ref.read(notificationServiceProvider).target.removeListener(_routeReminder);
+    _reminderTarget.removeListener(_routeReminder);
     super.dispose();
   }
 
@@ -62,7 +66,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
         _backgroundedAt != null) {
       return;
     }
-    final target = ref.read(notificationServiceProvider).target;
+    final target = _reminderTarget;
     final value = target.value;
     if (value == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -93,11 +97,21 @@ class _FolioAppState extends ConsumerState<FolioApp>
   }
 
   Future<void> _pullSharedPdf({bool openImmediately = true}) async {
-    if (!_initialLockChecked || _isLocked) return;
-    final incoming = await ref
-        .read(platformChannelProvider)
-        .consumePendingPdf();
-    if (incoming == null || !mounted) return;
+    if (!mounted ||
+        !_initialLockChecked ||
+        _isLocked ||
+        _backgroundedAt != null) {
+      return;
+    }
+    final incoming = await _platform.consumePendingPdf();
+    if (!mounted) {
+      incoming?.clear();
+      return;
+    }
+    if (incoming == null) {
+      if (openImmediately) _maybeOpenPendingPdf();
+      return;
+    }
     _pendingPdf?.clear();
     _pendingPdf = incoming;
     if (openImmediately) {
@@ -107,7 +121,11 @@ class _FolioAppState extends ConsumerState<FolioApp>
 
   void _maybeOpenPendingPdf() {
     if (!mounted || !_initialLockChecked || _isLocked) return;
-    if (_pendingPdf == null || _processingPendingPdf) return;
+    if (_backgroundedAt != null ||
+        _pendingPdf == null ||
+        _processingPendingPdf) {
+      return;
+    }
 
     final payload = _pendingPdf!;
     _pendingPdf = null;
@@ -117,6 +135,15 @@ class _FolioAppState extends ConsumerState<FolioApp>
       final ctx = _navigatorKey.currentContext;
       if (ctx == null || !ctx.mounted) {
         payload.clear();
+        _processingPendingPdf = false;
+        return;
+      }
+      if (_isLocked || _backgroundedAt != null) {
+        if (_pendingPdf == null) {
+          _pendingPdf = payload;
+        } else {
+          payload.clear();
+        }
         _processingPendingPdf = false;
         return;
       }

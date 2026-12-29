@@ -61,7 +61,7 @@ object Inbox {
 
 class SmsSignalReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION || intent.action == Intent.ACTION_USER_PRESENT)
+        if (intent.action == Telephony.Sms.Intents.SMS_RECEIVED_ACTION || intent.action == Intent.ACTION_BOOT_COMPLETED)
             Inbox.enqueue(context)
     }
 }
@@ -82,7 +82,9 @@ class CatchUpService : JobService() {
             if (engine !== runtime) return
             close()
             jobFinished(params, false)
-            if (retry) Inbox.enqueue(this, attempt + 1)
+            // One delayed overlapping pass also covers receivers called
+            // before the provider writes the SMS, even with older inbox rows.
+            if (retry || attempt == 0) Inbox.enqueue(this, attempt + 1)
         }
         handler.postDelayed({ finish(true) }, 100000L)
         MethodChannel(runtime.dartExecutor.binaryMessenger, "com.folio.finance/platform")

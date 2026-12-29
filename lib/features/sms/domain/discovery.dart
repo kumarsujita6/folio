@@ -104,6 +104,7 @@ class Discovery {
     bool reminders = false,
     void Function(int, int)? progress,
     int? maxPages,
+    bool repeatWindow = false,
   }) async {
     final cursor =
         await (db.select(db.standardRecords)
@@ -120,6 +121,13 @@ class Discovery {
     while (await allowed() && (maxPages == null || pages < maxPages)) {
       final page = await read(lastDateMs: date, lastId: id);
       if (page.isEmpty) {
+        // Resume a partial catch-up across jobs, then start the next signal
+        // with an overlapping lookback for late inbox writes.
+        if (repeatWindow && await allowed()) {
+          await (db.delete(db.standardRecords)
+                ..where((r) => r.kind.equals('cursor') & r.token.equals(scope)))
+              .go();
+        }
         return (scanned: scanned, identified: identified, complete: true);
       }
       if (page.last.dateMs < date ||
@@ -254,30 +262,108 @@ class Discovery {
         remindersEnabled: reminders,
       );
     }
-    if (auto) await settleConfirmedReferences(reminders: reminders);
+    if (auto) {
+      await settleConfirmedReferences(reminders: reminders);
+      if (await automaticSettlement(emi: true)) {
+        await matchEmiReceipts(reminders: reminders);
+      }
+    }
   }
 
-  Future<bool> automaticSettlement() async =>
+  Future<bool> automaticSettlement({bool emi = false}) async =>
       await (db.select(db.standardRecords)..where(
             (r) =>
                 r.kind.equals('device') &
-                r.token.equals('settlement') &
+                r.token.equals(emi ? 'emiSettlement' : 'settlement') &
                 r.status.equals('enabled'),
           ))
           .getSingleOrNull() !=
       null;
-  Future<void> setSettlement(bool enabled) async {
+  Future<void> setSettlement(bool enabled, {bool emi = false}) async {
     await db
         .into(db.standardRecords)
         .insertOnConflictUpdate(
           StandardRecordsCompanion.insert(
             kind: 'device',
-            token: 'settlement',
+            token: emi ? 'emiSettlement' : 'settlement',
             at: DateTime.now(),
             status: Value(enabled ? 'enabled' : 'disabled'),
           ),
         );
   }
+
+  // Both arrival orders use the same evidence. A lone mandate, receipt
+  // or bank debit cannot close an instalment. Never create a second debit.
+  Future<int> matchEmiReceipts({required bool reminders, String? selected}) =>
+      db.transaction(() async {
+        final candidates =
+            await (db.select(db.standardRecords)..where(
+                  (r) =>
+                      r.kind.equals('evidence') &
+                      r.status.equals('unmatched') &
+                      r.owner.like('Loan|%'),
+                ))
+                .get();
+        final receipts = <String, List<(StandardRow, SmsParsedUpdate)>>{};
+        for (final r in candidates) {
+          final u = SmsParsedUpdate.fromReview(jsonDecode(r.payload));
+          final ref = u.referenceId;
+          if (u.source == 'sms' &&
+              u.paymentMode == 'Lender receipt' &&
+              ref != null &&
+              ref.length >= 8) {
+            (receipts[ref] ??= []).add((r, u));
+          }
+        }
+        int count = 0;
+        for (final pair in receipts.entries.where((x) => x.value.length == 1)) {
+          final (row, u) = pair.value.single;
+          if (selected != null && selected != row.token) continue;
+          final digest = await FolioRepository.fingerprint(
+            'INR settlement',
+            pair.key,
+          );
+          final debits = await (db.select(
+            db.bankTransactions,
+          )..where((b) => b.referenceId.equals(digest))).get();
+          if (debits.length != 1) continue;
+          final b = debits.single;
+          if (b.direction != 'debit' ||
+              b.source != 'sms' ||
+              b.transferTag != null ||
+              b.paymentMode != 'EMI' ||
+              Money.paise(b.amount) != row.paise ||
+              b.txDate.isAfter(DateTime.now()) ||
+              b.txDate.difference(row.at).abs() > const Duration(days: 2) ||
+              Money.month(b.txDate) != Money.month(row.at)) {
+            continue;
+          }
+          final used =
+              await (db.select(db.paymentHistory)..where(
+                    (p) =>
+                        p.bankTxId.equals(b.id) |
+                        p.referenceHash.equals(digest),
+                  ))
+                  .get();
+          if (used.isNotEmpty) continue;
+          final ok = await repo.confirmEmiAlert(
+            lender: u.bankName,
+            tail: u.accountTail,
+            amount: u.amount,
+            at: row.at,
+            reminders: reminders,
+            linkedDebit: b,
+            sourceKey: row.token,
+          );
+          if (!ok) continue;
+          await (db.update(db.standardRecords)..where(
+                (r) => r.kind.equals('evidence') & r.token.equals(row.token),
+              ))
+              .write(const StandardRecordsCompanion(status: Value('posted')));
+          count++;
+        }
+        return count;
+      });
 
   Future<void> settleConfirmedReferences({required bool reminders}) =>
       db.transaction(() async {
@@ -371,7 +457,7 @@ class Discovery {
       """SELECT
       (SELECT COUNT(*) FROM bank_transactions WHERE source='sms') AS banks,
       (SELECT COUNT(*) FROM card_transactions WHERE source='sms' AND statement_id IS NULL) AS cards,
-      (SELECT COUNT(*) FROM payment_history WHERE source_sms_key IS NOT NULL AND is_reverted=0 AND entity_type='card' AND note NOT LIKE '%IMAP%') AS receipts""",
+      (SELECT COUNT(*) FROM payment_history WHERE source_sms_key IS NOT NULL AND is_reverted=0 AND entity_type IN ('loan','card') AND note NOT LIKE '%IMAP%') AS receipts""",
     ).getSingle();
     return (
       bank: totals.read<int>('banks'),
@@ -384,16 +470,39 @@ class Discovery {
     bool reminders = false,
   }) => db.transaction(() async {
     await setSettlement(false);
-    final history =
-        await (db.select(db.paymentHistory)..where(
-              (p) =>
-                  p.sourceSmsKey.isNotNull() &
-                  p.entityType.equals('card') &
-                  p.isReverted.not(),
-            ))
-            .get();
+    await setSettlement(false, emi: true);
+    final history = await (db.select(
+      db.paymentHistory,
+    )..where((p) => p.sourceSmsKey.isNotNull() & p.isReverted.not())).get();
     for (final payment in history.where((p) => !p.note.contains('IMAP'))) {
-      await repo.revertCardPayment(payment.id, remindersEnabled: reminders);
+      if (payment.entityType == 'loan') {
+        final loan = await (db.select(
+          db.loans,
+        )..where((l) => l.id.equals(payment.entityId))).getSingleOrNull();
+        if (loan == null) continue;
+        final month = Money.month(payment.cycleAt ?? payment.paidAt);
+        await (db.update(
+          db.paymentHistory,
+        )..where((h) => h.id.equals(payment.id))).write(
+          const PaymentHistoryCompanion(
+            isReverted: Value(true),
+            bankTxId: Value(null),
+          ),
+        );
+        await (db.update(db.loans)..where((l) => l.id.equals(loan.id))).write(
+          LoansCompanion(
+            paidEmis: Value((loan.paidEmis - 1).clamp(0, loan.totalEmis)),
+            paidMonth: loan.paidMonth == month
+                ? const Value(null)
+                : const Value.absent(),
+            isPaidThisMonth: loan.paidMonth == month
+                ? const Value(false)
+                : const Value.absent(),
+          ),
+        );
+      } else {
+        await repo.revertCardPayment(payment.id, remindersEnabled: reminders);
+      }
     }
     final bankIds =
         (await (db.select(

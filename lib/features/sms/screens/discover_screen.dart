@@ -23,7 +23,11 @@ class DiscoverScreen extends ConsumerStatefulWidget {
 
 class _DiscoverState extends ConsumerState<DiscoverScreen> {
   int days = 90;
-  bool busy = false, cancel = false, live = false, settlement = false;
+  bool busy = false,
+      cancel = false,
+      live = false,
+      settlement = false,
+      emi = false;
   String? message;
   int last = 0;
   final selected = <String>{};
@@ -44,6 +48,7 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
 
   Future<void> refresh() async {
     settlement = await service.automaticSettlement();
+    emi = await service.automaticSettlement(emi: true);
     if (!mounted) return;
     final time = await ref
         .read(settingsServiceProvider)
@@ -223,6 +228,8 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
                 onChanged: (v) async {
                   if (!v) {
                     await service.setSettlement(false);
+                    await service.setSettlement(false, emi: true);
+                    emi = false;
                     settlement = false;
                   }
                   await prefs.setSmsAutoApplyUpdates(v);
@@ -250,6 +257,27 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
                   },
                 ),
 
+              if (settings.smsAutoApplyUpdates)
+                SwitchListTile(
+                  title: const Text('Link verified EMI receipts'),
+                  subtitle: const Text(
+                    'Requires a lender receipt and matching EMI debit with the same reference from the assigned bank.',
+                  ),
+                  value: emi,
+                  onChanged: (v) async {
+                    if (v &&
+                        !await agree(
+                          context,
+                          'Record matching instalments?',
+                          'Mark a current instalment paid only when the lender, assigned account, dates, amount and reference agree. This never sends money.',
+                          'Allow',
+                        )) {
+                      return;
+                    }
+                    await service.setSettlement(v, emi: true);
+                    if (mounted) setState(() => emi = v);
+                  },
+                ),
               TextButton(
                 onPressed: () async {
                   cancel = true;
@@ -398,6 +426,49 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
                                   title: Text(
                                     '${DateFormat.yMMMd().format(r.at)}  \u20B9${(r.paise! / 100).toStringAsFixed(2)}',
                                   ),
+                                  subtitle: parts.first != 'Loan'
+                                      ? null
+                                      : TextButton(
+                                          onPressed: busy
+                                              ? null
+                                              : () async {
+                                                  if (!await agree(
+                                                    context,
+                                                    'Check this instalment?',
+                                                    'Match an existing EMI debit by account, lender, reference, date and amount. A unique match will mark this instalment paid without deducting again.',
+                                                    'Check and link',
+                                                  )) {
+                                                    return;
+                                                  }
+                                                  if (!mounted) return;
+                                                  try {
+                                                    final linked = await service
+                                                        .matchEmiReceipts(
+                                                          reminders: settings
+                                                              .remindersEnabled,
+                                                          selected: r.token,
+                                                        );
+                                                    if (context.mounted) {
+                                                      FolioToast.info(
+                                                        context,
+                                                        linked == 1
+                                                            ? 'Linked existing EMI debit'
+                                                            : 'No unique current EMI match',
+                                                      );
+                                                    }
+                                                  } catch (_) {
+                                                    if (context.mounted) {
+                                                      FolioToast.error(
+                                                        context,
+                                                        'Could not link instalment',
+                                                      );
+                                                    }
+                                                  }
+                                                },
+                                          child: const Text(
+                                            'Match existing debit',
+                                          ),
+                                        ),
                                   trailing: TextButton(
                                     onPressed: () => exclude([r]),
                                     child: const Text('Ignore'),

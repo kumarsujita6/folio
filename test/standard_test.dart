@@ -126,10 +126,25 @@ void main() {
         );
     final p = Portfolio(
       today: now,
+      plans: [
+        StandardRow(
+          kind: 'window',
+          token: 'days',
+          owner: '',
+          at: now,
+          paise: 14,
+          status: 'active',
+          payload: '{}',
+        ),
+      ],
       banks: await db.select(db.bankAccounts).get(),
       cards: await db.select(db.creditCards).get(),
       loans: await db.select(db.loans).get(),
     );
+    expect(p.days, 14);
+    expect(p.runway.length, 15);
+    expect(p.firstGap!.date, DateTime(2031, 1, 2));
+    expect(p.firstGap!.loan, isNotNull);
     expect(p.buffer, -300000);
     expect(p.runway[4], -300000);
     expect(p.events.length, 2);
@@ -513,5 +528,120 @@ void main() {
       (await db.select(db.bankAccounts).getSingle()).balanceKnown,
       isFalse,
     );
+  });
+
+  for (final reverse in [false, true]) {
+    test(
+      '09 independent EMI receipt and debit linked once, receipt first $reverse',
+      () async {
+        final id = await bank(9000, '0001');
+        final service = Discovery(db, repo);
+        await service.setSettlement(true, emi: true);
+        await db
+            .into(db.loans)
+            .insert(
+              LoansCompanion.insert(
+                lenderName: 'ICICI',
+                loanName: 'Synthetic',
+                emiDay: today.day,
+                totalEmis: 12,
+                emiAmount: const Value(1000),
+                linkedBankAccountId: Value(id),
+              ),
+            );
+        final date = DateTime.now().millisecondsSinceEpoch;
+        final debit = RawSmsEnvelope(
+          id: 20,
+          dateMs: date,
+          sender: 'VM-HDFCBK',
+          body: 'A/c XX0001 debited Rs.1,000 for NACH EMI Ref DEMO000042',
+        );
+        final receipt = RawSmsEnvelope(
+          id: 21,
+          dateMs: date,
+          sender: 'VM-ICICIB',
+          body:
+              'EMI payment of Rs.1,000 received from A/c XX0001 Ref DEMO000042',
+        );
+        final upcoming = RawSmsEnvelope(
+          id: 22,
+          dateMs: date,
+          sender: 'VM-ICICIB',
+          body: 'Upcoming EMI Rs.1,000 will be debited from A/c XX0001 Ref DEMO000042',
+        );
+        Future<void> add(RawSmsEnvelope row) async => service.ingest(
+          await parsePage([row]),
+          auto: true,
+          reminders: false,
+        );
+        await add(upcoming);
+        await add(reverse ? receipt : debit);
+        expect(await db.select(db.paymentHistory).get(), isEmpty);
+        await add(reverse ? debit : receipt);
+        await add(receipt);
+        await add(debit);
+        final payment = await db.select(db.paymentHistory).getSingle();
+        final tx = await db.select(db.bankTransactions).getSingle();
+        expect(payment.entityType, 'loan');
+        expect(payment.bankTxId, tx.id);
+        expect(payment.ownsDebit, false);
+        expect((await db.select(db.loans).getSingle()).paidEmis, 1);
+        await repo.toggleLoanPaid(
+          await db.select(db.loans).getSingle(),
+          markPaid: false,
+          remindersEnabled: false,
+        );
+        await add(receipt);
+        expect((await db.select(db.loans).getSingle()).paidEmis, 0);
+        expect(await db.select(db.bankTransactions).get(), hasLength(1));
+      },
+    );
+  }
+  test('13 invalid same-vault funding links and missing money fail before replacement', () async {
+    final id = await addCard();
+    final data = await repo.exportSnapshot();
+    final card = data['creditCards'].single;
+    card['fundingBankId'] = 999;
+    await expectLater(
+      repo.importSnapshot(data, remindersEnabled: false),
+      throwsFormatException,
+    );
+    card['fundingBankId'] = null;
+    card.remove('paidAmount');
+    await expectLater(
+      repo.importSnapshot(data, remindersEnabled: false),
+      throwsFormatException,
+    );
+    expect((await repo.getCardById(id))!.totalDue, 5000);
+  });
+
+  test('10 bounded live jobs resume then overlap to catch late alerts without replay', () async {
+    final service = Discovery(db, repo);
+    final rows = <int>[2, 3, 4];
+    Future<ScanStats> run() => service.scan(
+      scope: 'live-overlap',
+      since: 0,
+      maxPages: 2,
+      repeatWindow: true,
+      allowed: () async => true,
+      read: ({required lastDateMs, required lastId}) async => [
+        for (final id in rows.where((id) => id > lastId).take(1))
+          RawSmsEnvelope(
+            id: id,
+            sender: 'VM-HDFCBK',
+            dateMs: today.millisecondsSinceEpoch,
+            body:
+                'Sent Rs.10.00 From HDFC Bank A/c *0001 To SELF Ref DEMO0000$id',
+          ),
+      ],
+    );
+    expect((await run()).complete, false);
+    rows.insert(0, 1);
+    expect((await run()).complete, true);
+    expect(await db.select(db.standardRecords).get(), hasLength(3));
+    for (int i = 0; i < 3; i++) {
+      await run();
+    }
+    expect(await db.select(db.standardRecords).get(), hasLength(4));
   });
 }

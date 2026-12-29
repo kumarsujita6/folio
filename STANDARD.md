@@ -16,7 +16,20 @@ Work on candidate/standard-3.0.0. No public release or tag authorised. Never bui
 
 - Added schema 10 paise converters and guarded REAL migration, active payment reference fingerprints, debit ownership and statement ledger links. Snapshot validation runs before replacement. 128 tests passed in the first ledger run. Test 01 subsequently reproduced the old +2000 vs -3000 error.
 - Removed network IMAP, tightened manual update URLs and native package verification. Added a protected broadcast receiver, JobScheduler catch-up engine, bounded inbox pages, structured evidence and transactional cursors. Device behaviour still needs verification.
-- Working on dated forecasts, scan controls and local tools. Native tests and release signing run only in Actions. No public publication.
+- Added dated forecasts, scan controls and local tools. Native tests and release signing run only in Actions. No public publication.
+
+## Candidate scope and open work
+
+- [x] Vault lifecycle fixes in lib/app.dart. Cached platform and notification handles for disposal. Deferred shared PDF delivery rechecks the lock and visibility. test/standard_vault_test.dart exercises failed authentication, retry, pending navigation, privacy, immediate relock, HTTP client denial during tab navigation and bounded local update history.
+- [x] test/standard_test.dart covers a 14-day Dec/Jan shortfall, per-account funding gaps, distinct reference replay, both settlement orders, payment undo, stale balance edits, category restore and partial live scan overlap. Current EMI matching requires a lender receipt and one independent linked EMI debit. Enabling this automation requires separate consent. Restore now rejects missing paid amounts, conflicting ledger links and duplicate keys.
+- [x] Documentation, issue templates, synthetic screenshots and [nine-frame Flutter walkthrough](docs/walkthrough.gif). See [upgrade instructions](RELEASE.md) and [licensing review](SECURITY.md). The intended packages are Folio-v3.0.0.apk, Folio-v3.0.0-arm64-v8a.apk and Folio-v3.0.0-armeabi-v7a.apk with separate .sha256 files. Version 3.0.0+2018.
+- [ ] Full acceptance remains open. Finish removing double rupee interfaces, transaction corrections across all sources, discovery merge and split including SIM conflicts, incomplete loan terms, scheduled and failed mandates, historical partial EMI allocation and reversals.
+- [ ] Complete recurring anomaly review, rewards and waiver rules, budget rollover, advanced profile and chart filtering, profile backup controls, richer private widgets and end-to-end deletion and recovery coverage. Review data retention and confirm third-party distribution rights before publication.
+- [ ] Verify the exact signed build and hashes, v2 upgrade on ARM, background delivery and permission changes, reboot reminder timing, packet capture, NFC, simulated payment handlers, accessibility and device frame measurements. No physical-device approval or public release is implied.
+
+## Local verification before dispatch
+
+23 targeted tests passed in standard_vault_test.dart and standard_test.dart. Flutter analysis reported no issues and the full compact run passed 172 tests. The requested handoff stops at workflow dispatch. Signing and artifact availability for this revision remain unverified.
 
 ## Candidate checkpoint
 

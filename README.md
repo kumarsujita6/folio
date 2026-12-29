@@ -11,7 +11,7 @@ Folio is an offline Android wallet for cards, accounts, instalments and upcoming
 ## A first session
 
 - Try **Demo** for an isolated, temporary example. Or set up a bank, card or loan manually. Missing cash information makes a forecast incomplete.
-- **Discover** asks before accessing SMS. Scan a selected period, pause and resume, inspect grouped evidence and confirm only your own instruments. Banks can be confirmed together. Complete a new card's schedule manually. Automatic settlement is a separate opt-in for exact receipt and funding debit pairs. Default repayment review remains available. The issuer formats covered by tests are listed in the [contribution guide](CONTRIBUTING.md). Recognition can fail.
+- **Discover** asks before accessing SMS. Scan a selected period, pause and resume, inspect grouped evidence and confirm only your own instruments. Banks can be confirmed together. Complete a new card's schedule manually. Automatic settlement is a separate opt-in for exact receipt and funding debit pairs. Default repayment review remains available. Matching a current EMI also requires a lender receipt and a unique linked bank debit with the same reference. Enable this separately or review a single receipt in Discover. The issuer formats covered by tests are listed in the [contribution guide](CONTRIBUTING.md). Recognition can fail.
 - **Overview** shows how far recorded cash goes after reserves and dated obligations. Choose a period and expand **See calculation**. Assign card funding accounts in **Plan**. An account can run short even if the combined balance is positive. Unbilled purchases and forecast income stay out of the base cash figure.
 - **Activity** searches on-device entries and shows the coverage of its loaded totals. Tap a row to correct its category. CSV import takes ISO dates and signed rupees, with negative expenses. Imported CSV history does not reconcile bank balances.
 - **Plan** records dated commitments, expected income, savings progress, budgets, reserves and valuations. Enter only known loan terms for prepayment estimates. Simulation changes the ledger only after an explicit record action.
@@ -20,7 +20,7 @@ Folio is an offline Android wallet for cards, accounts, instalments and upcoming
 
 ## Synthetic screens
 
-The screenshots below were rendered by Flutter tests at 360 dp with reduced motion and invented records.
+A [silent walkthrough](docs/walkthrough.gif) records nine Flutter test frames across the four tabs. The screenshots below were rendered by Flutter tests at 360 dp with reduced motion and invented records.
 
 | Overview | Wallet | Insights |
 | --- | --- | --- |

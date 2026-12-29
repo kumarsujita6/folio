@@ -1,6 +1,18 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+enum UpdateEvent {
+  current('Up to date'),
+  available('Update available'),
+  failed('Check failed'),
+  verified('Download verified'),
+  rejected('Download failed'),
+  cancelled('Download cancelled');
+
+  const UpdateEvent(this.label);
+  final String label;
+}
+
 /// Persists Folio's local preferences and optional IMAP credentials inside
 /// Android Keystore-backed encrypted storage (`flutter_secure_storage`).
 class SettingsService {
@@ -14,6 +26,29 @@ class SettingsService {
               storageCipherAlgorithm: StorageCipherAlgorithm.AES_GCM_NoPadding,
             ),
           );
+
+  static const _updates = 'manual_update_events';
+
+  Future<List<String>> updateEvents() async {
+    final items = (await _storage.read(key: _updates))?.split('\n') ?? [];
+    return items.where((s) => s.isNotEmpty).take(10).toList();
+  }
+
+  Future<void> recordUpdate(UpdateEvent event) async {
+    // Store no URLs, response bodies, device properties or exception text.
+    try {
+      final stamp = DateTime.now()
+          .toIso8601String()
+          .substring(0, 16)
+          .replaceFirst('T', ' ');
+      final entries = ['$stamp \u00B7 ${event.label}', ...await updateEvents()];
+      await _storage.write(key: _updates, value: entries.take(10).join('\n'));
+    } catch (_) {
+      // History is optional. A failed history write must never trigger a retry.
+    }
+  }
+
+  Future<void> clearUpdateEvents() => _storage.delete(key: _updates);
 
   static const _kThemeMode = 'folio_theme_mode';
   static const _kBiometricEnabled = 'folio_biometric_enabled';

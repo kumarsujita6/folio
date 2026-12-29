@@ -1833,6 +1833,8 @@ class FolioRepository {
 
   Future<bool> confirmEmiAlert({
     required String lender,
+    BankTransactionEntry? linkedDebit,
+    String? sourceKey,
     required String? tail,
     required double amount,
     required DateTime at,
@@ -1844,13 +1846,9 @@ class FolioRepository {
         tail?.length != 4) {
       return false;
     }
-    final candidates =
-        await (_db.select(_db.loans)..where(
-              (l) =>
-                  l.emiAmount.equals(Money.paise(amount)) &
-                  l.isPaidThisMonth.not(),
-            ))
-            .get();
+    final candidates = await (_db.select(
+      _db.loans,
+    )..where((l) => l.emiAmount.equals(Money.paise(amount)))).get();
     final matches = <LoanEntry>[];
     for (final loan in candidates) {
       if (loan.linkedBankAccountId == null || loan.paidEmis >= loan.totalEmis) {
@@ -1861,6 +1859,9 @@ class FolioRepository {
                 ..where((b) => b.id.equals(loan.linkedBankAccountId!)))
               .getSingleOrNull();
       if (bank != null &&
+          (linkedDebit == null || linkedDebit.accountId == bank.id) &&
+          !(loan.isPaidThisMonth &&
+              (loan.paidMonth == null || loan.paidMonth == Money.month(now))) &&
           bank.last4 == tail &&
           BankBalanceEngine.banksCompatible(loan.lenderName, lender) &&
           BillingCycleUtils.clampDay(
@@ -1875,6 +1876,8 @@ class FolioRepository {
     if (matches.length != 1) return false;
     await toggleLoanPaid(
       matches.single,
+      linkedDebit: linkedDebit,
+      sourceKey: sourceKey,
       markPaid: true,
       remindersEnabled: reminders,
     );
@@ -2048,6 +2051,8 @@ class FolioRepository {
 
   Future<void> toggleLoanPaid(
     LoanEntry loan, {
+    BankTransactionEntry? linkedDebit,
+    String? sourceKey,
     bool deduct = false,
     required bool markPaid,
     required bool remindersEnabled,
@@ -2087,8 +2092,11 @@ class FolioRepository {
                 entityId: loan.id,
                 amount: Money.exact(current.emiAmount),
                 cycleAt: Value(cycle),
-                paidAt: Value(now),
-                bankTxId: Value(debit),
+                paidAt: Value(linkedDebit?.txDate ?? now),
+                bankTxId: Value(linkedDebit?.id ?? debit),
+                ownsDebit: Value(debit != null),
+                referenceHash: Value(linkedDebit?.referenceId),
+                sourceSmsKey: Value(sourceKey),
                 note: Value('EMI #$count paid'),
               ),
             );

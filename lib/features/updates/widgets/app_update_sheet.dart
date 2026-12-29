@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/motion/folio_motion.dart';
+import '../../../core/services/settings_service.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../data/providers/folio_providers.dart';
@@ -32,10 +33,8 @@ class AppUpdateSheet extends ConsumerStatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => AppUpdateSheet(
-        installedVersion: installedVersion,
-        update: update,
-      ),
+      builder: (_) =>
+          AppUpdateSheet(installedVersion: installedVersion, update: update),
     );
   }
 
@@ -77,8 +76,9 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
   }
 
   Future<void> _refreshInstallPermission() async {
-    final allowed =
-        await ref.read(appUpdateServiceProvider).canRequestPackageInstalls();
+    final allowed = await ref
+        .read(appUpdateServiceProvider)
+        .canRequestPackageInstalls();
     if (mounted) {
       setState(() => _canInstall = allowed);
     }
@@ -103,6 +103,7 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
     });
 
     final service = ref.read(appUpdateServiceProvider);
+    final history = ref.read(settingsServiceProvider);
     try {
       final result = await service.downloadAndVerify(
         info: widget.update,
@@ -116,6 +117,7 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
         },
       );
 
+      await history.recordUpdate(UpdateEvent.verified);
       if (!mounted) return;
       setState(() {
         _downloading = false;
@@ -127,11 +129,11 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
       final launched = await service.installApk(result.filePath);
       if (!launched && mounted) {
         setState(() {
-          _error =
-              'Could not launch Android installer. Ensure "Install unknown apps" is allowed for Folio.';
+          _error = 'Could not launch Android installer. Ensure "Install unknown apps" is allowed for Folio.';
         });
       }
     } on AppUpdateCancelledException {
+      await history.recordUpdate(UpdateEvent.cancelled);
       if (mounted) {
         setState(() {
           _downloading = false;
@@ -141,6 +143,7 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
         });
       }
     } on AppUpdateException catch (e) {
+      await history.recordUpdate(UpdateEvent.rejected);
       if (mounted) {
         setState(() {
           _downloading = false;
@@ -148,6 +151,7 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
         });
       }
     } catch (_) {
+      await history.recordUpdate(UpdateEvent.rejected);
       if (mounted) {
         setState(() {
           _downloading = false;
@@ -162,8 +166,9 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
   @override
   Widget build(BuildContext context) {
     final update = widget.update;
-    final progress =
-        _bytesTotal > 0 ? (_bytesReceived / _bytesTotal).clamp(0.0, 1.0) : 0.0;
+    final progress = _bytesTotal > 0
+        ? (_bytesReceived / _bytesTotal).clamp(0.0, 1.0)
+        : 0.0;
     final pct = (progress * 100).round();
 
     return SafeArea(
@@ -341,16 +346,16 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
                   vertical: FolioSpacing.xs,
                 ),
                 decoration: BoxDecoration(
-                  color: (_verified
-                          ? context.folioSuccess
-                          : context.folioWarning)
-                      .withValues(alpha: 0.12),
+                  color:
+                      (_verified ? context.folioSuccess : context.folioWarning)
+                          .withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(FolioRadius.sm),
                   border: Border.all(
-                    color: (_verified
-                            ? context.folioSuccess
-                            : context.folioWarning)
-                        .withValues(alpha: 0.30),
+                    color:
+                        (_verified
+                                ? context.folioSuccess
+                                : context.folioWarning)
+                            .withValues(alpha: 0.30),
                     width: FolioBorders.hairline,
                   ),
                 ),
@@ -435,10 +440,7 @@ class _AppUpdateSheetState extends ConsumerState<AppUpdateSheet>
                 child: Text(
                   'Grant permission once so Android can install the verified APK.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: context.folioTextMuted,
-                    fontSize: 11,
-                  ),
+                  style: TextStyle(color: context.folioTextMuted, fontSize: 11),
                 ),
               ),
             ] else if (_downloading) ...[

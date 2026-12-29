@@ -58,9 +58,7 @@ abstract final class BankSmsParser {
     '(?:ending(?:\\s+(?:with|in))?|no\\.?)\\s*[:.-]?\\s*[xX*\u2022]{0,12}(\\d{4})\\b',
     caseSensitive: false,
   );
-  static final RegExp _masked4Fallback = RegExp(
-    '[xX*\u2022]{2,10}(\\d{4})\\b',
-  );
+  static final RegExp _masked4Fallback = RegExp('[xX*\u2022]{2,10}(\\d{4})\\b');
 
   // UPI / UTR / Ref extraction
   static final RegExp _axisUpiPathPattern = RegExp(
@@ -200,7 +198,8 @@ abstract final class BankSmsParser {
     }
 
     // Reversed transactions are ignored unless explicitly an incoming reversal credit.
-    final isCreditKeyword = lower.contains('credited') ||
+    final isCreditKeyword =
+        lower.contains('credited') ||
         lower.contains('credited back') ||
         lower.contains('refund') ||
         lower.contains('reversal credit');
@@ -216,7 +215,8 @@ abstract final class BankSmsParser {
 
     // Credit card statement alerts legitimately contain "due on <date>", so
     // only treat "due on" as a future mandate notice for non-CC-bill alerts.
-    final looksLikeCardBill = (lower.contains('credit card') ||
+    final looksLikeCardBill =
+        (lower.contains('credit card') ||
             lower.contains('card ending') ||
             lower.contains('card xx')) &&
         (lower.contains('total amt due') ||
@@ -253,7 +253,8 @@ abstract final class BankSmsParser {
 
     final bank = _detectBankFromSenderOrBody(sender, trimmed);
     if (bank == null) {
-      final looksFinancial = _amountPattern.hasMatch(trimmed) ||
+      final looksFinancial =
+          _amountPattern.hasMatch(trimmed) ||
           lower.contains('debited') ||
           lower.contains('credited') ||
           lower.contains('a/c') ||
@@ -271,28 +272,67 @@ abstract final class BankSmsParser {
     }
 
     final smsTime = DateTime.fromMillisecondsSinceEpoch(dateMs);
-    final hasAccountWord = lower.contains('a/c') ||
+    final hasAccountWord =
+        lower.contains('a/c') ||
         lower.contains('acct') ||
         lower.contains('account');
-    final hasCardWord = lower.contains('credit card') ||
+    final hasCardWord =
+        lower.contains('credit card') ||
         lower.contains('card ending') ||
         RegExp(r'\bcard\b').hasMatch(lower);
 
     final acctTail = _accountTailPattern.firstMatch(trimmed)?.group(1);
-    final cardLast4 = _cardLast4Pattern.firstMatch(trimmed)?.group(1) ??
+    final cardLast4 =
+        _cardLast4Pattern.firstMatch(trimmed)?.group(1) ??
         _endingLast4Pattern.firstMatch(trimmed)?.group(1) ??
         _masked4Fallback.firstMatch(trimmed)?.group(1);
     final refId = _extractReferenceId(trimmed);
     final paymentMode = _detectPaymentMode(trimmed);
 
+    // A lender's acknowledgement is evidence only. It must not be parsed
+    // as an incoming bank credit just because it mentions a funding account.
+    if (!hasCardWord &&
+        RegExp(r'\bemi\b', caseSensitive: false).hasMatch(trimmed) &&
+        RegExp(r'\b(?:received|acknowledged)\b').hasMatch(lower) &&
+        !RegExp(
+          r'\b(?:not|pending|initiated|awaiting|processing|reversed|refund|credited)\b',
+        ).hasMatch(lower)) {
+      final amount = _parseFirstAmount(_amountPattern, trimmed);
+      if (amount != null && amount > 0) {
+        final funding = RegExp(r'\bfrom\s+(?:your\s+)?(?:a/c|acct|account)\b')
+            .hasMatch(lower);
+        return SmsParseDiagnostic(
+          smsId: id,
+          smsDateMs: dateMs,
+          sender: sender,
+          status: SmsDiagnosticStatus.matched,
+          update: SmsParsedUpdate(
+            smsId: id,
+            smsDateMs: dateMs,
+            type: SmsUpdateType.loanEmiDue,
+            bankName: bank,
+            accountTail: funding ? acctTail : null,
+            amount: amount,
+            referenceId: refId,
+            txDate: smsTime,
+            paymentMode: 'Lender receipt',
+            source: source,
+            summary: '$bank EMI received',
+          ),
+        );
+      }
+    }
+
     // 2. Credit card bill payment received confirmation
     // Strictly reject refunds, cashback, rewards, reversals, EMI conversions,
     // card spends, vouchers, and scheduled mandates; require explicit bill
     // payment phrasing referencing a credit card.
-    final isPaymentReceived = !_ccPaymentRejectPattern.hasMatch(trimmed) &&
+    final isPaymentReceived =
+        !_ccPaymentRejectPattern.hasMatch(trimmed) &&
         _ccBillPaymentPhrasePattern.hasMatch(trimmed);
     if (isPaymentReceived && !lower.contains('debit card')) {
-      final amt = _parseFirstAmount(_amountPattern, trimmed) ??
+      final amt =
+          _parseFirstAmount(_amountPattern, trimmed) ??
           _parseFirstAmount(_looseTxAmountPattern, trimmed);
       if (amt == null || amt <= 0) {
         return SmsParseDiagnostic(
@@ -304,7 +344,10 @@ abstract final class BankSmsParser {
         );
       }
       // Require card-specific last4 digits (never substitute an A/c tail for CC payments).
-      final tails = _paymentCardTail.allMatches(trimmed).map((m) => m[1]!).toSet();
+      final tails = _paymentCardTail
+          .allMatches(trimmed)
+          .map((m) => m[1]!)
+          .toSet();
       final last4 = tails.length == 1 ? tails.single : null;
       return SmsParseDiagnostic(
         smsId: id,
@@ -384,7 +427,8 @@ abstract final class BankSmsParser {
     //    Ensure credit card alerts without A/c/Acct/Account fall through to section 5.
     final isDebitCardLinkedToAccount =
         hasAccountWord && lower.contains('debit card');
-    final isBankAccountContext = hasAccountWord ||
+    final isBankAccountContext =
+        hasAccountWord ||
         (!hasCardWord &&
             (lower.contains('credit alert') ||
                 lower.contains('upi') &&
@@ -467,7 +511,9 @@ abstract final class BankSmsParser {
             availableBalance: avlBal,
             counterparty: counterparty,
             merchant: counterparty,
-            paymentMode: paymentMode,
+            paymentMode: !isCredit && RegExp(r'\bemi\b').hasMatch(lower)
+                ? 'EMI'
+                : paymentMode,
             referenceId: refId,
             txDate: smsTime,
             isCredit: isCredit,
@@ -504,7 +550,8 @@ abstract final class BankSmsParser {
     }
 
     // 5. Real-time credit card spend / refund alert (unbilled tracker)
-    final isCardSpendAlert = (hasCardWord || cardLast4 != null) &&
+    final isCardSpendAlert =
+        (hasCardWord || cardLast4 != null) &&
         !hasAccountWord &&
         (lower.contains('spent') ||
             lower.contains('debited for') ||
@@ -515,7 +562,8 @@ abstract final class BankSmsParser {
             lower.contains('cashback') ||
             lower.contains('credited back'));
     if (isCardSpendAlert) {
-      final amt = _parseFirstAmount(_amountPattern, trimmed) ??
+      final amt =
+          _parseFirstAmount(_amountPattern, trimmed) ??
           _parseFirstAmount(_looseTxAmountPattern, trimmed);
       if (amt == null || amt <= 0) {
         return SmsParseDiagnostic(
@@ -527,11 +575,15 @@ abstract final class BankSmsParser {
         );
       }
 
-      final isCredit = lower.contains('refund') ||
+      final isCredit =
+          lower.contains('refund') ||
           lower.contains('cashback') ||
           lower.contains('reversed') ||
           lower.contains('credited back');
-      final rawMerchant = _merchantAtPattern.firstMatch(trimmed)?.group(1)?.trim();
+      final rawMerchant = _merchantAtPattern
+          .firstMatch(trimmed)
+          ?.group(1)
+          ?.trim();
       final merchant = (rawMerchant != null && rawMerchant.length >= 2)
           ? rawMerchant
           : (isCredit ? '$bank Card Refund' : '$bank Card Spend');
@@ -571,7 +623,8 @@ abstract final class BankSmsParser {
     }
 
     // 6. Executed Loan EMI debit confirmation (future mandates were filtered in step 1)
-    final isLoanEmi = lower.contains('emi') &&
+    final isLoanEmi =
+        lower.contains('emi') &&
         (lower.contains('debited') ||
             lower.contains('auto-debit') ||
             lower.contains('ecs') ||
@@ -678,7 +731,8 @@ abstract final class BankSmsParser {
 
     // Fallback: look across full body minus Avl Bal.
     final fullStrip = body.replaceAll(_avlBalPattern, ' ');
-    final fallback = _parseFirstAmount(_amountPattern, fullStrip) ??
+    final fallback =
+        _parseFirstAmount(_amountPattern, fullStrip) ??
         _parseFirstAmount(_looseTxAmountPattern, fullStrip);
     if (fallback != null && fallback > 0) {
       if (avlBal != null && (fallback - avlBal).abs() < 0.001) return null;
@@ -744,7 +798,10 @@ abstract final class BankSmsParser {
     if (axisMatch != null) {
       final cp = axisMatch.group(2)?.trim() ?? '';
       final cleaned = cp
-          .replaceAll(RegExp(r'\s+(?:avl|bal|ref|not\s+you).*$', caseSensitive: false), '')
+          .replaceAll(
+            RegExp(r'\s+(?:avl|bal|ref|not\s+you).*$', caseSensitive: false),
+            '',
+          )
           .trim();
       if (cleaned.length >= 2) return cleaned;
     }
@@ -849,17 +906,20 @@ abstract final class BankSmsParser {
 
     final bodyLower = body.toLowerCase();
     if (bodyLower.contains('hdfc')) return 'HDFC';
-    if (bodyLower.contains('state bank') || RegExp(r'\bsbi\b').hasMatch(bodyLower)) {
+    if (bodyLower.contains('state bank') ||
+        RegExp(r'\bsbi\b').hasMatch(bodyLower)) {
       return 'SBI';
     }
     if (bodyLower.contains('icici')) return 'ICICI';
     if (bodyLower.contains('axis')) return 'Axis';
     if (bodyLower.contains('kotak')) return 'Kotak';
     if (bodyLower.contains('idfc')) return 'IDFC';
-    if (bodyLower.contains('bank of baroda') || RegExp(r'\bbob\b').hasMatch(bodyLower)) {
+    if (bodyLower.contains('bank of baroda') ||
+        RegExp(r'\bbob\b').hasMatch(bodyLower)) {
       return 'BOB';
     }
-    if (bodyLower.contains('punjab national') || RegExp(r'\bpnb\b').hasMatch(bodyLower)) {
+    if (bodyLower.contains('punjab national') ||
+        RegExp(r'\bpnb\b').hasMatch(bodyLower)) {
       return 'PNB';
     }
     if (bodyLower.contains('canara')) return 'Canara';
@@ -894,7 +954,9 @@ abstract final class SmsRedactor {
     r'\b(upi\s*ref(?:no|erence)?|ref(?:\s*no\.?|\s*#)?|utr(?:\s*no\.?)?|rrn|upi)\s*([:.#/-]?\s*)([A-Za-z0-9]{6,22})\b',
     caseSensitive: false,
   );
-  static final RegExp _longDigitsPattern = RegExp(r'\b(?:\+?91[- ]?)?[6-9]\d{9}\b|\b\d{6,}\b');
+  static final RegExp _longDigitsPattern = RegExp(
+    r'\b(?:\+?91[- ]?)?[6-9]\d{9}\b|\b\d{6,}\b',
+  );
 
   static String redact(String raw) {
     var out = raw;

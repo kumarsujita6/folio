@@ -87,7 +87,10 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/private_widget" />
         </receiver>
         <receiver android:name=".SmsSignalReceiver" android:permission="android.permission.BROADCAST_SMS" android:exported="true">
-            <intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter>
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
         </receiver>
         <service android:name=".CatchUpService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
         <!-- Local due-date notification receivers (100% offline) -->

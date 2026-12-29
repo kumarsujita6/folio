@@ -83,9 +83,12 @@ Future<void> backgroundScan() async {
         await PlatformChannelService.live() && await prefs.readSmsSyncEnabled();
     if (!await allowed()) return;
     db = await AppDatabase.openEncrypted();
+    final alerts = NotificationService();
+    final reminders = await prefs.readRemindersEnabled();
+    if (reminders) await alerts.initialize();
     final service = Discovery(
       db,
-      FolioRepository(db: db, notifications: NotificationService()),
+      FolioRepository(db: db, notifications: alerts),
     );
     final stats = await service.scan(
       read: PlatformChannelService().readInboxSmsSince,
@@ -93,12 +96,13 @@ Future<void> backgroundScan() async {
       since: DateTime.now()
           .subtract(const Duration(hours: 48))
           .millisecondsSinceEpoch,
-      scope: 'live',
-      restart: true,
+      scope: 'live-overlap',
+      repeatWindow: true,
+      reminders: reminders,
       maxPages: 24,
       auto: await prefs.readSmsAutoApplyUpdates(),
     );
-    ok = stats.complete && stats.scanned > 0;
+    ok = stats.complete;
     if (ok) {
       await prefs.writeLastSmsScanTimestamp(
         DateTime.now().millisecondsSinceEpoch,
