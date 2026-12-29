@@ -25,11 +25,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Java 17
+      - name: Set up Java 21 for Robolectric
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -60,7 +60,10 @@ jobs:
         working-directory: android
         run: |
           echo "flutter.sdk=$FLUTTER_ROOT" > local.properties
-          gradle testDebugUnitTest
+          gradle testDebugUnitTest --continue || {
+            find ../build -path '*/test-results/testDebugUnitTest/*.xml' -exec grep -m 1 '<failure' {} \;
+            exit 1
+          }
 
   candidate:
     needs: checks
