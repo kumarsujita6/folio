@@ -12,6 +12,7 @@ import '../../features/statements/domain/statement_reconciler.dart';
 import '../../features/statements/parser/statement_models.dart';
 import '../db/app_database.dart';
 import 'snapshot_validation.dart';
+import 'balance_projection.dart';
 
 /// Outcome returned by [FolioRepository.deleteStatement].
 enum DeleteStatementOutcome {
@@ -937,10 +938,7 @@ class FolioRepository {
 
       final refHash = cleanRef == null || cleanRef.isEmpty
           ? null
-          : await fingerprint(
-              'card:${card.id}:${stmtStart.millisecondsSinceEpoch}',
-              cleanRef,
-            );
+          : await fingerprint('INR settlement', cleanRef);
       final isDup = history.any((h) {
         if (sourceSmsKey != null &&
             sourceSmsKey.isNotEmpty &&
@@ -978,6 +976,7 @@ class FolioRepository {
               sourceSmsKey: Value(sourceSmsKey),
             ),
           );
+      if (refHash != null) await _linkReference(refHash, Money.paise(amount));
       if (sourceSmsKey != null && sourceSmsKey.isNotEmpty) {
         await _db
             .into(_db.processedSmsKeys)
@@ -1773,7 +1772,127 @@ class FolioRepository {
     return true;
   }
 
+  Future<void> _linkReference(String digest, int paise) async {
+    if (paise <= 0) return;
+    final banks =
+        await (_db.select(_db.bankTransactions)..where(
+              (t) => t.referenceId.equals(digest) & t.amount.equals(paise),
+            ))
+            .get();
+    final debits = banks.where((b) => b.direction == 'debit').toList();
+    if (debits.length != 1) return;
+    final debit = debits.single;
+    final credits = banks
+        .where((b) => b.direction == 'credit' && b.accountId != debit.accountId)
+        .toList();
+    final receipts =
+        await (_db.select(_db.paymentHistory)..where(
+              (p) =>
+                  p.referenceHash.equals(digest) &
+                  p.entityType.equals('card') &
+                  p.amount.equals(paise) &
+                  p.isReverted.not(),
+            ))
+            .get();
+    if (receipts.length + credits.length != 1 || debit.transferTag != null) {
+      return;
+    }
+    if (credits.isNotEmpty) {
+      final credit = credits.single;
+      if (credit.transferTag != null ||
+          credit.txDate.difference(debit.txDate).inHours.abs() > 48) {
+        return;
+      }
+      for (final id in [credit.id, debit.id]) {
+        await tagBankTransactionTransfer(id, 'Transfer');
+      }
+      return;
+    }
+    final receipt = receipts.single;
+    if (receipt.bankTxId != null ||
+        receipt.cycleAt == null ||
+        debit.txDate.isBefore(receipt.cycleAt!) ||
+        debit.txDate.difference(receipt.paidAt).inHours.abs() > 48) {
+      return;
+    }
+    final card = await getCardById(receipt.entityId);
+    if (card == null ||
+        card.fundingBankId != null && card.fundingBankId != debit.accountId) {
+      return;
+    }
+    await (_db.update(
+      _db.paymentHistory,
+    )..where((p) => p.id.equals(receipt.id))).write(
+      PaymentHistoryCompanion(
+        bankTxId: Value(debit.id),
+        ownsDebit: const Value(false),
+      ),
+    );
+    await tagBankTransactionTransfer(debit.id, 'CC Bill Settlement');
+  }
+
+  Future<bool> confirmEmiAlert({
+    required String lender,
+    required String? tail,
+    required double amount,
+    required DateTime at,
+    required bool reminders,
+  }) async {
+    final now = DateTime.now();
+    if (at.isAfter(now) ||
+        Money.month(at) != Money.month(now) ||
+        tail?.length != 4) {
+      return false;
+    }
+    final candidates =
+        await (_db.select(_db.loans)..where(
+              (l) =>
+                  l.emiAmount.equals(Money.paise(amount)) &
+                  l.isPaidThisMonth.not(),
+            ))
+            .get();
+    final matches = <LoanEntry>[];
+    for (final loan in candidates) {
+      if (loan.linkedBankAccountId == null || loan.paidEmis >= loan.totalEmis) {
+        continue;
+      }
+      final bank =
+          await (_db.select(_db.bankAccounts)
+                ..where((b) => b.id.equals(loan.linkedBankAccountId!)))
+              .getSingleOrNull();
+      if (bank != null &&
+          bank.last4 == tail &&
+          BankBalanceEngine.banksCompatible(loan.lenderName, lender) &&
+          BillingCycleUtils.clampDay(
+                now.year,
+                now.month,
+                loan.emiDay,
+              ).difference(at).inDays.abs() <=
+              5) {
+        matches.add(loan);
+      }
+    }
+    if (matches.length != 1) return false;
+    await toggleLoanPaid(
+      matches.single,
+      markPaid: true,
+      remindersEnabled: reminders,
+    );
+    return true;
+  }
+
   Future<void> _reverseDebit(PaymentHistoryEntry row) async {
+    if (row.bankTxId != null && row.ownsDebit == false) {
+      await (_db.update(_db.bankTransactions)..where(
+            (b) =>
+                b.id.equals(row.bankTxId!) &
+                b.transferTag.equals('CC Bill Settlement'),
+          ))
+          .write(const BankTransactionsCompanion(transferTag: Value(null)));
+      await (_db.update(_db.paymentHistory)..where((p) => p.id.equals(row.id)))
+          .write(const PaymentHistoryCompanion(bankTxId: Value(null)));
+      return;
+    }
     if (row.bankTxId == null || row.ownsDebit == false) return;
     final debit = await (_db.select(
       _db.bankTransactions,
@@ -1823,6 +1942,7 @@ class FolioRepository {
           .into(_db.loans)
           .insert(
             LoansCompanion.insert(
+              firstTrackedMonth: Value(DateTime.now()),
               lenderName: lenderName.trim(),
               loanName: loanName.trim(),
               loanType: Value(loanType),
@@ -1864,6 +1984,66 @@ class FolioRepository {
     )..where((t) => t.id.equals(loanId))).getSingle();
     await _notifications.scheduleLoan(entry, enabled: remindersEnabled);
     return loanId;
+  }
+
+  Future<void> payInstalment(
+    LoanEntry loan,
+    DateTime scheduled,
+    int paise, {
+    required bool reminders,
+  }) async {
+    final cycle = DateTime(scheduled.year, scheduled.month);
+    await _db.transaction(() async {
+      final live = await (_db.select(
+        _db.loans,
+      )..where((l) => l.id.equals(loan.id))).getSingle();
+      final history =
+          await (_db.select(_db.paymentHistory)..where(
+                (p) =>
+                    p.entityType.equals('loan') &
+                    p.entityId.equals(loan.id) &
+                    p.cycleAt.equals(cycle) &
+                    p.isReverted.not(),
+              ))
+              .get();
+      final left =
+          Money.paise(live.emiAmount) -
+          history.fold<int>(0, (s, h) => s + Money.paise(h.amount));
+      if (paise <= 0 ||
+          paise > left ||
+          live.paidEmis >= live.totalEmis ||
+          live.paidMonth == Money.month(cycle)) {
+        throw StateError('Review this instalment');
+      }
+      await _db
+          .into(_db.paymentHistory)
+          .insert(
+            PaymentHistoryCompanion.insert(
+              entityType: 'loan',
+              entityId: loan.id,
+              cycleAt: Value(cycle),
+              amount: paise / 100,
+              paidAt: Value(DateTime.now()),
+              note: const Value('Recorded instalment'),
+            ),
+          );
+      if (left == paise) {
+        final current = Money.month(cycle) == Money.month(DateTime.now());
+        await (_db.update(_db.loans)..where((l) => l.id.equals(live.id))).write(
+          LoansCompanion(
+            paidEmis: Value(live.paidEmis + 1),
+            paidMonth: current
+                ? Value(Money.month(cycle))
+                : const Value.absent(),
+            isPaidThisMonth: current ? const Value(true) : const Value.absent(),
+          ),
+        );
+      }
+    });
+    final updated = await (_db.select(
+      _db.loans,
+    )..where((l) => l.id.equals(loan.id))).getSingle();
+    await _notifications.scheduleLoan(updated, enabled: reminders);
   }
 
   Future<void> toggleLoanPaid(
@@ -2121,7 +2301,7 @@ class FolioRepository {
       }
 
       if (referenceId != null && referenceId!.trim().isNotEmpty) {
-        referenceId = await fingerprint('bank:$accountId', referenceId!);
+        referenceId = await fingerprint('INR settlement', referenceId!);
       }
       final dedupeAmount = (hasTxAmount && amount > 0)
           ? amount
@@ -2184,26 +2364,14 @@ class FolioRepository {
             );
       }
 
-      BankAccountEntry updatedAccount = account;
-      if (eval.outcome == BankApplyOutcome.appliedSnapshot ||
-          eval.outcome == BankApplyOutcome.appliedDelta) {
-        await (_db.update(
-          _db.bankAccounts,
-        )..where((t) => t.id.equals(accountId))).write(
-          BankAccountsCompanion(
-            currentBalance: Value(eval.nextBalance),
-            balanceKnown: balanceAfter != null
-                ? const Value(true)
-                : const Value.absent(),
-            balanceUpdatedAt: Value(eval.nextBalanceUpdatedAt),
-            lastBalanceSource: Value(eval.nextSource),
-            updatedAt: Value(DateTime.now()),
-          ),
-        );
-        updatedAccount = await (_db.select(
-          _db.bankAccounts,
-        )..where((t) => t.id.equals(accountId))).getSingle();
+      if (insertedId != null &&
+          referenceId != null &&
+          referenceId!.isNotEmpty) {
+        await _linkReference(referenceId!, Money.paise(amount));
       }
+      final updatedAccount = insertedId == null && !fillsSnapshot
+          ? account
+          : await BalanceProjection(_db).refresh(account);
 
       return (
         outcome: eval.outcome,
@@ -2423,7 +2591,7 @@ class FolioRepository {
               .map(
                 (l) => {
                   'id': l.id,
-                  'firstTrackedMonth': l.firstTrackedMonth,
+                  'firstTrackedMonth': l.firstTrackedMonth?.toIso8601String(),
                   'lenderName': l.lenderName,
                   'loanName': l.loanName,
                   'loanType': l.loanType,
@@ -2752,7 +2920,9 @@ class FolioRepository {
                 id: m['id'] == null
                     ? const Value.absent()
                     : Value(m['id'] as int),
-                firstTrackedMonth: Value(m['firstTrackedMonth']),
+                firstTrackedMonth: Value(
+                  DateTime.tryParse(m['firstTrackedMonth'] ?? ''),
+                ),
                 lenderName: m['lenderName'] as String,
                 loanName: m['loanName'] as String,
                 loanType: Value(m['loanType'] as String? ?? 'Personal'),

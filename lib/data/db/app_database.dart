@@ -35,11 +35,22 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase._(super.executor);
 
   /// Opens (or initializes) the AES-256 encrypted local vault file.
-  static Future<AppDatabase> openEncrypted({DbKeyManager? keyManager}) async {
+  static Future<AppDatabase> openEncrypted({
+    DbKeyManager? keyManager,
+    String profile = 'personal',
+  }) async {
+    if (!const {'personal', 'family', 'business'}.contains(profile)) {
+      throw ArgumentError('Unknown profile');
+    }
     final manager = keyManager ?? DbKeyManager();
 
     final dir = await getApplicationDocumentsDirectory();
-    final dbFile = File(p.join(dir.path, 'folio_vault.db'));
+    final dbFile = File(
+      p.join(
+        dir.path,
+        profile == 'personal' ? 'folio_vault.db' : 'folio_$profile.db',
+      ),
+    );
 
     final hexKey = await manager.getOrCreateHexKey(
       existingVault: await dbFile.exists(),

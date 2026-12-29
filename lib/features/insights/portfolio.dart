@@ -23,6 +23,7 @@ final portfolioProvider = StreamProvider<Portfolio>((ref) {
           db.standardRecords,
           db.creditCards,
           db.loans,
+          db.paymentHistory,
           db.bankAccounts,
           db.cardTransactions,
           db.cardBillingCycles,
@@ -48,6 +49,11 @@ final portfolioProvider = StreamProvider<Portfolio>((ref) {
                     .get(),
             cards: await db.select(db.creditCards).get(),
             loans: await db.select(db.loans).get(),
+            instalments:
+                await (db.select(db.paymentHistory)..where(
+                      (t) => t.entityType.equals('loan') & t.isReverted.not(),
+                    ))
+                    .get(),
             banks: await db.select(db.bankAccounts).get(),
             rows: await (db.select(
               db.cardTransactions,
@@ -85,6 +91,7 @@ class Portfolio {
     this.cards = const [],
     this.banks = const [],
     List<LoanEntry> loans = const [],
+    List<PaymentHistoryEntry> instalments = const [],
     List<CardTransactionEntry> rows = const [],
     List<BillingEntry> cycles = const [],
     List<StatementEntry> statements = const [],
@@ -120,18 +127,29 @@ class Portfolio {
     cash = banks
         .where((b) => b.balanceKnown != false)
         .fold<int>(0, (v, b) => v + Money.paise(b.currentBalance));
+    final tomorrow = DateTime(day.year, day.month, day.day + 1);
+    final cutoffs = <int, DateTime>{};
+    for (final c in cards) {
+      final d =
+          c.activeStatementDate ??
+          BillingCycleUtils.lastStatementDate(c.statementDay, day);
+      cutoffs[c.id] = DateTime(d.year, d.month, d.day + 1);
+    }
+    final feeCache = <String, bool>{};
     for (final row in rows) {
       final card = byCard[row.cardId];
-      if (card == null || BillingCycleUtils.dayOnly(row.txDate).isAfter(day)) {
+      if (card == null || !row.txDate.isBefore(tomorrow)) {
         continue;
       }
       final value = Money.paise(row.amount), month = Money.month(row.txDate);
-      if (row.statementId == null &&
-          BillingCycleUtils.isUnbilledSpendDate(card, row.txDate, now: day)) {
+      if (row.statementId == null && !row.txDate.isBefore(cutoffs[card.id]!)) {
         open[card.id] = (open[card.id] ?? 0) + (row.isCredit ? -value : value);
       }
       if (row.txDate.isBefore(start) || row.isCredit || value <= 0) continue;
-      if (StatementTextUtils.matchFeeReason(row.merchant) != null ||
+      if (feeCache.putIfAbsent(
+            row.merchant,
+            () => StatementTextUtils.matchFeeReason(row.merchant) != null,
+          ) ||
           row.isFlaggedFee) {
         fees.add(row);
       }
@@ -192,16 +210,30 @@ class Portfolio {
       var count = l.totalEmis - l.paidEmis;
       final amount = Money.paise(l.emiAmount);
       if (amount <= 0) continue;
-      for (int i = paid ? 1 : 0; i <= 13 && count > 0; i++, count--) {
+      final first = l.firstTrackedMonth ?? day;
+      final tracked = (first.year - day.year) * 12 + first.month - day.month;
+      final recorded = <int, int>{};
+      for (final h in instalments.where((h) => h.entityId == l.id)) {
+        recorded.update(
+          Money.month(h.cycleAt ?? h.paidAt),
+          (n) => n + Money.paise(h.amount),
+          ifAbsent: () => Money.paise(h.amount),
+        );
+      }
+      for (int i = tracked.clamp(-600, 0); i <= 13 && count > 0; i++) {
         final date = BillingCycleUtils.clampDay(
           day.year,
           day.month + i,
           l.emiDay,
         );
         if (date.isAfter(end)) break;
+        if (i == 0 && paid || l.paidMonth == Money.month(date)) continue;
+        final remaining = amount - (recorded[Money.month(date)] ?? 0);
+        if (remaining <= 0) continue;
+        count--;
         events.add((
           date: date,
-          amount: amount,
+          amount: remaining,
           loan: l,
           card: null,
           plan: null,

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/services/biometric_lock_service.dart';
+import 'core/ui/privacy_curtain.dart';
 import 'core/services/platform_channel_service.dart';
 import 'core/theme/folio_theme.dart';
 import 'core/ui/folio_toast.dart';
@@ -121,6 +122,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
     bool bioEnabled = true;
     try {
       bioEnabled = await settingsService.readBiometricEnabled();
+      immediateLock.value = await settingsService.immediate();
     } catch (_) {
       bioEnabled = true;
     }
@@ -147,6 +149,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _backgroundedAt ??= DateTime.now();
+      if (mounted) setState(() {});
     } else if (state == AppLifecycleState.resumed) {
       final settings = ref.read(appSettingsProvider);
       final shouldLock = BiometricLockService.shouldRelock(
@@ -156,7 +159,8 @@ class _FolioAppState extends ConsumerState<FolioApp>
       );
       _backgroundedAt = null;
       if (_isLocked || !_initialLockChecked) return;
-      if (shouldLock) {
+      if (mounted) setState(() {});
+      if (shouldLock || (immediateLock.value && settings.biometricEnabled)) {
         _lockIfSupported();
       } else {
         _pullSharedPdf();
@@ -226,25 +230,43 @@ class _FolioAppState extends ConsumerState<FolioApp>
       themeMode: settings.themeMode,
       theme: FolioTheme.light(),
       darkTheme: FolioTheme.dark(),
-      builder: (context, child) => Stack(
-        fit: StackFit.expand,
-        children: [
-          Offstage(
-            offstage: _isLocked || !_initialLockChecked,
-            child: ExcludeFocus(
-              excluding: _isLocked,
-              child: TickerMode(enabled: !_isLocked, child: child!),
+      builder: (context, child) => ValueListenableBuilder<bool>(
+        valueListenable: hiddenVault,
+        builder: (context, hidden, _) => Stack(
+          fit: StackFit.expand,
+          children: [
+            Offstage(
+              offstage:
+                  hidden ||
+                  _backgroundedAt != null ||
+                  _isLocked ||
+                  !_initialLockChecked,
+              child: ExcludeFocus(
+                excluding: _isLocked,
+                child: TickerMode(enabled: !_isLocked, child: child!),
+              ),
             ),
-          ),
-          if (!_initialLockChecked)
-            const ColoredBox(color: Colors.black)
-          else if (_isLocked)
-            LockScreen(
-              authenticating: _authenticating,
-              errorMessage: _authError,
-              onUnlockTap: _attemptUnlock,
-            ),
-        ],
+            if (_backgroundedAt != null)
+              const ColoredBox(color: Colors.black)
+            else if (hidden && !_isLocked && _initialLockChecked)
+              Material(
+                child: Center(
+                  child: FilledButton(
+                    onPressed: () => hiddenVault.value = false,
+                    child: const Text('Show financial details'),
+                  ),
+                ),
+              )
+            else if (!_initialLockChecked)
+              const ColoredBox(color: Colors.black)
+            else if (_isLocked)
+              LockScreen(
+                authenticating: _authenticating,
+                errorMessage: _authError,
+                onUnlockTap: _attemptUnlock,
+              ),
+          ],
+        ),
       ),
       home: !_initialLockChecked || _isLocked
           ? const SizedBox.shrink()

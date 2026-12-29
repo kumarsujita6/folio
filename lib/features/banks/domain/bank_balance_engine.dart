@@ -88,13 +88,14 @@ abstract final class BankBalanceEngine {
     }
 
     // 2. Delta Fallback strictly requires txDate > balanceUpdatedAt.
-    if (!txDate.isAfter(account.balanceUpdatedAt)) {
+    if (account.balanceKnown == false ||
+        !txDate.isAfter(account.balanceUpdatedAt)) {
       return (
         outcome: BankApplyOutcome.ignoredOlderThanBaseline,
         nextBalance: account.currentBalance,
         nextBalanceUpdatedAt: account.balanceUpdatedAt,
         nextSource: account.lastBalanceSource,
-        shouldInsertLedger: false,
+        shouldInsertLedger: true,
       );
     }
 

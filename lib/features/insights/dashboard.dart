@@ -1,9 +1,14 @@
+import '../../core/ui/folio_toast.dart';
+import '../standard/activity.dart';
+import '../standard/planning.dart';
+import '../../core/ui/privacy_curtain.dart';
 import '../banks/widgets/bank_form_sheet.dart';
 import '../loans/widgets/loan_form_sheet.dart';
 import '../cards/widgets/card_form_sheet.dart';
 import '../shell/demo_vault.dart';
 import '../statements/statement_import_coordinator.dart';
 import '../sms/screens/discover_screen.dart';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -41,11 +46,21 @@ class Dashboard extends ConsumerStatefulWidget {
 
 class _DashboardState extends ConsumerState<Dashboard> {
   int runway = 0, category = 0, month = 5, coverage = 0, utilization = 0;
-  Future<void> window(int days)async{
-    final db=ref.read(appDatabaseProvider);
-    await db.into(db.standardRecords).insertOnConflictUpdate(StandardRecordsCompanion.insert(kind:'window',token:'active',at:DateTime.now(),paise:Value(days)));
-    if(mounted)setState(()=>runway=0);
+  Future<void> window(int days) async {
+    final db = ref.read(appDatabaseProvider);
+    await db
+        .into(db.standardRecords)
+        .insertOnConflictUpdate(
+          StandardRecordsCompanion.insert(
+            kind: 'window',
+            token: 'active',
+            at: DateTime.now(),
+            paise: Value(days),
+          ),
+        );
+    if (mounted) setState(() => runway = 0);
   }
+
   void open(Widget screen) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
   void go(int index, {bool spends = false}) {
@@ -113,10 +128,38 @@ class _DashboardState extends ConsumerState<Dashboard> {
                   ),
                 ),
                 if (!widget.demo)
+                  IconButton(
+                    tooltip: 'Hide financial details',
+                    onPressed: () => hiddenVault.value = true,
+                    icon: const Icon(LucideIcons.eyeOff),
+                  ),
+                if (!widget.demo)
                   IconButton.filledTonal(
                     tooltip: 'Settings',
                     icon: const Icon(LucideIcons.settings, size: 20),
                     onPressed: () => open(const SettingsScreen()),
+                  ),
+              ],
+            ),
+            Wrap(
+              spacing: 4,
+              children: [
+                TextButton(
+                  onPressed: () => open(const ActivityScreen()),
+                  child: const Text('Activity'),
+                ),
+                TextButton(
+                  onPressed: () => open(const ActivityScreen(ask: true)),
+                  child: const Text('Ask Folio'),
+                ),
+                TextButton(
+                  onPressed: () => open(const Planning()),
+                  child: const Text('Plan'),
+                ),
+                if (!widget.demo)
+                  TextButton(
+                    onPressed: () => open(const DiscoverScreen()),
+                    child: const Text('Discover'),
                   ),
               ],
             ),
@@ -139,7 +182,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
   List<Widget> overview(Portfolio p) {
     final pending = ref.watch(pendingSmsUpdatesProvider).updates;
     final buffer = p.buffer;
-    final timeline=p.events;
+    final timeline = p.events;
     final color = buffer == null
         ? context.folioTextSecondary
         : buffer < 0
@@ -166,30 +209,101 @@ class _DashboardState extends ConsumerState<Dashboard> {
       ),
     );
     return [
-      if(!widget.demo&&p.cards.isEmpty&&p.banks.isEmpty&&p.events.isEmpty)
-       panel([Text('Get started',style:type.titleLarge),Wrap(spacing:8,children:[
-         FilledButton(onPressed:()=>open(const DiscoverScreen()),child:const Text('Discover from SMS')),
-         TextButton(onPressed:()=>DemoVault.show(context),child:const Text('Try demo')),
-         TextButton(onPressed:()=>StatementImportCoordinator.pickAndImport(context,ref),child:const Text('Import statement')),
-        ]),small('Set up manually'),Wrap(children:[
-          TextButton(onPressed:()=>BankFormSheet.show(context),child:const Text('Add bank')),
-          TextButton(onPressed:()=>CardFormSheet.show(context),child:const Text('Add card')),
-          TextButton(onPressed:()=>LoanFormSheet.show(context),child:const Text('Add loan')),
-        ])]),
-      Wrap(spacing:6,children:[for(final n in [14,30])ChoiceChip(label:Text('$n days'),selected:p.days==n,onSelected:(_)=>window(n)),
-      ActionChip(label:const Text('Custom'),onPressed:()async{
-       final date=await showDatePicker(context:context,firstDate:p.today.add(const Duration(days:1)),lastDate:p.today.add(const Duration(days:366)));
-       if(date!=null&&mounted)await window(date.difference(p.today).inDays);
-      }),
-      if(p.plans.any((e)=>e.kind=='income'&&e.at.isAfter(p.today)))ActionChip(label:const Text('Until payday'),onPressed:()=>window((p.plans.where((e)=>e.kind=='income'&&e.at.isAfter(p.today)).map((e)=>e.at.difference(p.today).inDays).toList()..sort()).first.clamp(1,366)))]),
+      if (!widget.demo &&
+          p.cards.isEmpty &&
+          p.banks.isEmpty &&
+          p.events.isEmpty)
+        panel([
+          Text('Get started', style: type.titleLarge),
+          Wrap(
+            spacing: 8,
+            children: [
+              FilledButton(
+                onPressed: () => open(const DiscoverScreen()),
+                child: const Text('Discover from SMS'),
+              ),
+              TextButton(
+                onPressed: () => DemoVault.show(context),
+                child: const Text('Try demo'),
+              ),
+              TextButton(
+                onPressed: () =>
+                    StatementImportCoordinator.pickAndImport(context, ref),
+                child: const Text('Import statement'),
+              ),
+            ],
+          ),
+          small('Set up manually'),
+          Wrap(
+            children: [
+              TextButton(
+                onPressed: () => BankFormSheet.show(context),
+                child: const Text('Add bank'),
+              ),
+              TextButton(
+                onPressed: () => CardFormSheet.show(context),
+                child: const Text('Add card'),
+              ),
+              TextButton(
+                onPressed: () => LoanFormSheet.show(context),
+                child: const Text('Add loan'),
+              ),
+            ],
+          ),
+        ]),
+      Wrap(
+        spacing: 6,
+        children: [
+          for (final n in [14, 30])
+            ChoiceChip(
+              label: Text('$n days'),
+              selected: p.days == n,
+              onSelected: (_) => window(n),
+            ),
+          ActionChip(
+            label: const Text('Custom'),
+            onPressed: () async {
+              final date = await showDatePicker(
+                context: context,
+                firstDate: p.today.add(const Duration(days: 1)),
+                lastDate: p.today.add(const Duration(days: 366)),
+              );
+              if (date != null && mounted) {
+                await window(date.difference(p.today).inDays);
+              }
+            },
+          ),
+          if (p.plans.any((e) => e.kind == 'income' && e.at.isAfter(p.today)))
+            ActionChip(
+              label: const Text('Until payday'),
+              onPressed: () => window(
+                (p.plans
+                        .where(
+                          (e) => e.kind == 'income' && e.at.isAfter(p.today),
+                        )
+                        .map((e) => e.at.difference(p.today).inDays)
+                        .toList()
+                      ..sort())
+                    .first
+                    .clamp(1, 366),
+              ),
+            ),
+        ],
+      ),
       const SizedBox(height: 12),
-      small(buffer==null?'COMMITTED \u00B7 CASH INCOMPLETE':buffer<0?'PROJECTED SHORTFALL':'SAFE TO SPEND'),
+      small(
+        buffer == null
+            ? 'COMMITTED \u00B7 CASH INCOMPLETE'
+            : buffer < 0
+            ? 'PROJECTED SHORTFALL'
+            : 'SAFE TO SPEND',
+      ),
       const SizedBox(height: 4),
       FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
         child: OdometerAmount(
-          amount: (buffer?.abs()??p.due) / 100,
+          amount: (buffer?.abs() ?? p.due) / 100,
           style: type.displayMedium!.copyWith(
             letterSpacing: -2,
             fontWeight: FontWeight.w600,
@@ -208,7 +322,9 @@ class _DashboardState extends ConsumerState<Dashboard> {
         )
       else ...[
         Text(
-          p.firstGap!=null?'First shortfall \u00B7 ${_day(p.firstGap!.date.isBefore(p.today)?p.today:p.firstGap!.date)} \u00B7 ${p.label(p.firstGap!)}':'Committed  ${_money(p.due)}',
+          p.firstGap != null
+              ? 'First shortfall \u00B7 ${_day(p.firstGap!.date.isBefore(p.today) ? p.today : p.firstGap!.date)} \u00B7 ${p.label(p.firstGap!)}'
+              : 'Committed  ${_money(p.due)}',
           style: type.titleMedium!.tabular.copyWith(color: color),
         ),
         const SizedBox(height: 16),
@@ -249,12 +365,55 @@ class _DashboardState extends ConsumerState<Dashboard> {
           onPressed: () => open(CardDetailScreen(cardId: c.id)),
           child: Text('Check imported payments \u00B7 ${c.last4}'),
         ),
-      ExpansionTile(title:const Text('See calculation'),children:[
-        ListTile(title:Text('Cash ${_money(p.cash)} less reserve ${_money(p.reserve)} and bills ${_money(p.due)}',style:type.bodyMedium!.tabular),subtitle:const Text('Unbilled purchases and expected income are excluded. Missing balances make the projection incomplete.')),
-        for(final b in p.banks)ListTile(title:Text(b.accountNickname),subtitle:Text(b.balanceKnown==false?'Balance unknown':'${_money((b.currentBalance*100).round())} \u00B7 ${b.lastBalanceSource} \u00B7 ${_day(b.balanceUpdatedAt)}')),
-        if(p.income.isNotEmpty)ListTile(title:Text('With dated income, lowest cash ${_money((p.scenario.toList()..sort()).first)}'),subtitle:Text(p.income.map((i)=>'${_day(i.at)} ${i.payload} ${_money(i.paise!)}').join('\n'))),
-        for(final e in timeline)ListTile(title:Text('${p.label(e)}  ${_money(e.amount)}'),subtitle:Text('${_day(e.date)} \u00B7 ${p.banks.where((b)=>b.id==p.funding(e)).firstOrNull?.accountNickname??"Unassigned"}'))]),
-      for(final gap in p.gaps().entries)Text('${p.banks.firstWhere((b)=>b.id==gap.key).accountNickname} short ${_money(gap.value.$2)} on ${_day(gap.value.$1.date)} for ${p.label(gap.value.$1)}',style:type.titleMedium!.tabular),
+      ExpansionTile(
+        title: const Text('See calculation'),
+        trailing: const Icon(LucideIcons.chevronDown),
+        children: [
+          ListTile(
+            title: Text(
+              'Cash ${_money(p.cash)} less reserve ${_money(p.reserve)} and bills ${_money(p.due)}',
+              style: type.bodyMedium!.tabular,
+            ),
+            subtitle: const Text(
+              'Unbilled purchases and expected income are excluded. Missing balances make the projection incomplete.',
+            ),
+          ),
+          for (final b in p.banks)
+            ListTile(
+              title: Text(b.accountNickname),
+              subtitle: Text(
+                b.balanceKnown == false
+                    ? 'Balance unknown'
+                    : '${_money((b.currentBalance * 100).round())} \u00B7 ${b.lastBalanceSource} \u00B7 ${_day(b.balanceUpdatedAt)}',
+              ),
+            ),
+          if (p.income.isNotEmpty)
+            ListTile(
+              title: Text(
+                'With dated income, lowest cash ${_money((p.scenario.toList()..sort()).first)}',
+              ),
+              subtitle: Text(
+                p.income
+                    .map(
+                      (i) => '${_day(i.at)} ${i.payload} ${_money(i.paise!)}',
+                    )
+                    .join('\n'),
+              ),
+            ),
+          for (final e in timeline)
+            ListTile(
+              title: Text('${p.label(e)}  ${_money(e.amount)}'),
+              subtitle: Text(
+                '${_day(e.date)} \u00B7 ${p.banks.where((b) => b.id == p.funding(e)).firstOrNull?.accountNickname ?? "Unassigned"}',
+              ),
+            ),
+        ],
+      ),
+      for (final gap in p.gaps().entries)
+        Text(
+          '${p.banks.firstWhere((b) => b.id == gap.key).accountNickname} short ${_money(gap.value.$2)} on ${_day(gap.value.$1.date)} for ${p.label(gap.value.$1)}',
+          style: type.titleMedium!.tabular,
+        ),
       title('Next ${p.days} days'),
       if (timeline.isEmpty)
         panel([
@@ -282,7 +441,13 @@ class _DashboardState extends ConsumerState<Dashboard> {
   }
 
   Widget obligation(Obligation e, DateTime today) {
-    if(e.plan!=null)return ListTile(title:Text(e.plan!.payload),subtitle:Text(_day(e.date)),trailing:Text(_money(e.amount),style:type.bodyMedium!.tabular));
+    if (e.plan != null) {
+      return ListTile(
+        title: Text(e.plan!.payload),
+        subtitle: Text(_day(e.date)),
+        trailing: Text(_money(e.amount), style: type.bodyMedium!.tabular),
+      );
+    }
     final c = e.card, l = e.loan;
     final d = e.date.difference(today).inDays;
     final status = d < 0
@@ -335,7 +500,34 @@ class _DashboardState extends ConsumerState<Dashboard> {
             minimumSize: const Size(48, 42),
           ),
           onPressed: future
-              ? details
+              ? () async {
+                  final input = await fields(
+                    context,
+                    'Record for ${_day(e.date)}',
+                    ['Amount already paid (INR)'],
+                    initial: [(e.amount / 100).toString()],
+                  );
+                  if (input == null || !mounted) return;
+                  try {
+                    await ref
+                        .read(folioRepositoryProvider)
+                        .payInstalment(
+                          l,
+                          e.date,
+                          positive(input.first),
+                          reminders: ref
+                              .read(appSettingsProvider)
+                              .remindersEnabled,
+                        );
+                  } catch (_) {
+                    if (mounted) {
+                      FolioToast.error(
+                        context,
+                        'Review the amount and instalment.',
+                      );
+                    }
+                  }
+                }
               : () => c != null
                     ? UpiPaySheet.show(
                         context,
@@ -350,7 +542,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
                       ),
           child: Text(
             future
-                ? 'View'
+                ? 'Log'
                 : c == null
                 ? 'Log'
                 : 'Pay',
@@ -403,13 +595,13 @@ class _DashboardState extends ConsumerState<Dashboard> {
           Plot(
             kind: PlotKind.runway,
             values: p.runway,
-            selected: runway.clamp(0,p.days),
+            selected: runway.clamp(0, p.days),
             onSelect: (v) => setState(() => runway = v),
             labels: [
               for (int i = 0; i <= p.days; i++)
                 '${_day(DateTime(p.today.year, p.today.month, p.today.day + i))}   \u00B7   ${_money(p.runway[i])}',
             ],
-            caption: ['Today','Day ${p.days~/2}','Day ${p.days}'],
+            caption: ['Today', 'Day ${p.days ~/ 2}', 'Day ${p.days}'],
           ),
           const SizedBox(height: 12),
           small(

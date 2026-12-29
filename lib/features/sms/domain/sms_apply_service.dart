@@ -63,15 +63,6 @@ abstract final class SmsApplyService {
     var cardApplied = 0;
     var skipped = 0;
 
-    final insertedBankTxs = <({
-      int id,
-      int accountId,
-      String direction,
-      double amount,
-      DateTime txDate,
-    })>[];
-    final cardPaymentEvents = <({double amount, DateTime txDate})>[];
-
     // Keep live mutable snapshots of cards/banks inside this batch loop so
     // sequential alerts for the same account see previous updates immediately.
     final cardMap = {for (final c in cards) c.id: c};
@@ -96,7 +87,8 @@ abstract final class SmsApplyService {
           final direction = u.isCredit ? 'credit' : 'debit';
           final hasTxAmount = u.availableBalance == null
               ? u.amount > 0
-              : (u.amount > 0 && (u.amount - u.availableBalance!).abs() > 0.001);
+              : (u.amount > 0 &&
+                    (u.amount - u.availableBalance!).abs() > 0.001);
           final outcome = await repo.applyBankSmsUpdate(
             accountId: bank.id,
             txDate: txDate,
@@ -109,15 +101,6 @@ abstract final class SmsApplyService {
             source: u.source,
             hasTxAmount: hasTxAmount,
           );
-          if (outcome.insertedId != null && hasTxAmount) {
-            insertedBankTxs.add((
-              id: outcome.insertedId!,
-              accountId: bank.id,
-              direction: direction,
-              amount: u.amount,
-              txDate: txDate,
-            ));
-          }
           if (outcome.account != null) {
             bankMap[bank.id] = outcome.account!;
           }
@@ -191,7 +174,6 @@ abstract final class SmsApplyService {
             source: u.source,
           );
           if (recorded) {
-            cardPaymentEvents.add((amount: u.amount, txDate: txDate));
             final refreshed = await repo.getCardById(card.id);
             if (refreshed != null) cardMap[card.id] = refreshed;
             cardApplied++;
@@ -260,17 +242,19 @@ abstract final class SmsApplyService {
           if (refreshed != null) cardMap[card.id] = refreshed;
 
         case SmsUpdateType.loanEmiDue:
-          skipped++;
+          final posted = await repo.confirmEmiAlert(
+            lender: u.bankName,
+            tail: u.matchTail,
+            amount: u.amount,
+            at: u.txDate ?? DateTime.fromMillisecondsSinceEpoch(u.smsDateMs),
+            reminders: remindersEnabled,
+          );
+          if (posted) {
+            bankApplied++;
+          } else {
+            skipped++;
+          }
       }
-    }
-
-    // Link self-transfers across saved banks & CC bill settlements within 10 minutes.
-    if (insertedBankTxs.isNotEmpty) {
-      await _linkTransfersAndCcSettlements(
-        repo: repo,
-        insertedBankTxs: insertedBankTxs,
-        cardPaymentEvents: cardPaymentEvents,
-      );
     }
 
     return SmsBatchApplyResult(
@@ -278,63 +262,5 @@ abstract final class SmsApplyService {
       cardApplied: cardApplied,
       skippedCount: skipped,
     );
-  }
-
-  static Future<void> _linkTransfersAndCcSettlements({
-    required FolioRepository repo,
-    required List<({
-      int id,
-      int accountId,
-      String direction,
-      double amount,
-      DateTime txDate,
-    })> insertedBankTxs,
-    required List<({double amount, DateTime txDate})> cardPaymentEvents,
-  }) async {
-    const windowMs = 10 * 60 * 1000;
-    final tagged = <int, String>{};
-
-    // Bank-to-bank self transfer check
-    for (var i = 0; i < insertedBankTxs.length; i++) {
-      final a = insertedBankTxs[i];
-      if (a.direction != 'debit') continue;
-      for (var j = 0; j < insertedBankTxs.length; j++) {
-        final b = insertedBankTxs[j];
-        if (b.direction != 'credit' || b.accountId == a.accountId) continue;
-        if ((a.amount - b.amount).abs() < 0.01 &&
-            (a.txDate.millisecondsSinceEpoch - b.txDate.millisecondsSinceEpoch)
-                    .abs() <=
-                windowMs) {
-          tagged[a.id] = 'Transfer';
-          tagged[b.id] = 'Transfer';
-        }
-      }
-    }
-
-    // CC Bill Settlement check against card payment confirmations in batch
-    // or recent card payment history entries.
-    final recentCardPayments = List<({double amount, DateTime txDate})>.from(
-      cardPaymentEvents,
-    );
-    final persisted = await repo.getCardPaymentEvents();
-    recentCardPayments.addAll(persisted);
-
-    for (final tx in insertedBankTxs) {
-      if (tx.direction != 'debit' || tagged.containsKey(tx.id)) continue;
-      final matched = recentCardPayments.any(
-        (p) =>
-            (p.amount - tx.amount).abs() < 0.01 &&
-            (p.txDate.millisecondsSinceEpoch - tx.txDate.millisecondsSinceEpoch)
-                    .abs() <=
-                windowMs,
-      );
-      if (matched) {
-        tagged[tx.id] = 'CC Bill Settlement';
-      }
-    }
-
-    for (final entry in tagged.entries) {
-      await repo.tagBankTransactionTransfer(entry.key, entry.value);
-    }
   }
 }

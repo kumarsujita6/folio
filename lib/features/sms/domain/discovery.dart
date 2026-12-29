@@ -77,7 +77,9 @@ Future<List<SmsParsedUpdate>> parsePage(List<RawSmsEnvelope> page) async {
   return out;
 }
 
-Future<List<SmsParsedUpdate>> _parseOffThread(List<RawSmsEnvelope> rows)=>Isolate.run(()=>parsePage(rows));
+Future<List<SmsParsedUpdate>> _parseOffThread(List<RawSmsEnvelope> rows) =>
+    Isolate.run(() => parsePage(rows));
+
 class Discovery {
   Discovery(this.db, this.repo);
   final AppDatabase db;

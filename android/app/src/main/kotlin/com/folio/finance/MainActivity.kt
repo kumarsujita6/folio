@@ -214,7 +214,7 @@ class MainActivity : FlutterFragmentActivity() {
                     pendingBackupContent = content
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "application/octet-stream"
+                        type = if (name.endsWith(".csv")) "text/csv" else "application/octet-stream"
                         putExtra(Intent.EXTRA_TITLE, name)
                     }
                     try {

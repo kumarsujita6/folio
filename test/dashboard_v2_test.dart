@@ -190,4 +190,59 @@ void main() {
       await closing;
     },
   );
+
+  for (final width in [320.0, 360.0, 412.0]) {
+    for (final dark in [false, true]) {
+      testWidgets(
+        '15 Overview empty and populated at $width dp dark=$dark with large text',
+        (tester) async {
+          tester.view.physicalSize = Size(width, 800);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final db = AppDatabase.forTesting(NativeDatabase.memory());
+          final container = ProviderContainer(
+            overrides: [
+              appDatabaseProvider.overrideWithValue(db),
+              appSettingsProvider.overrideWith(_Settings.new),
+            ],
+          );
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: dark ? FolioTheme.dark() : FolioTheme.light(),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    disableAnimations: true,
+                    textScaler: const TextScaler.linear(1.45),
+                  ),
+                  child: child!,
+                ),
+                home: const HomeShell(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Try demo'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await SampleData.seed(db);
+          await tester.pump(const Duration(milliseconds: 200));
+          await tester.pumpAndSettle();
+          await tester.drag(find.byType(ListView).first, const Offset(0, -480));
+          await tester.pumpAndSettle();
+          expect(find.text('Try demo'), findsNothing);
+          expect(find.text('See calculation'), findsOneWidget);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+          container.dispose();
+          await tester.pump(const Duration(milliseconds: 100));
+          final closing = db.close();
+          await tester.pump(const Duration(milliseconds: 100));
+          await closing;
+        },
+      );
+    }
+  }
 }

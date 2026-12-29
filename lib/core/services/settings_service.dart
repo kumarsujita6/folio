@@ -5,14 +5,15 @@ import 'package:material_ui/material_ui.dart';
 /// Android Keystore-backed encrypted storage (`flutter_secure_storage`).
 class SettingsService {
   SettingsService({FlutterSecureStorage? storage})
-      : _storage = storage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(
-                keyCipherAlgorithm:
-                    KeyCipherAlgorithm.RSA_ECB_OAEPwithSHA_256andMGF1Padding,
-                storageCipherAlgorithm: StorageCipherAlgorithm.AES_GCM_NoPadding,
-              ),
-            );
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            aOptions: AndroidOptions(
+              keyCipherAlgorithm:
+                  KeyCipherAlgorithm.RSA_ECB_OAEPwithSHA_256andMGF1Padding,
+              storageCipherAlgorithm: StorageCipherAlgorithm.AES_GCM_NoPadding,
+            ),
+          );
 
   static const _kThemeMode = 'folio_theme_mode';
   static const _kBiometricEnabled = 'folio_biometric_enabled';
@@ -73,6 +74,10 @@ class SettingsService {
     );
   }
 
+  Future<bool> immediate() async =>
+      await _storage.read(key: 'folio_immediate') == 'true';
+  Future<void> saveImmediate(bool value) =>
+      _storage.write(key: 'folio_immediate', value: value.toString());
   Future<bool> readBiometricEnabled() async {
     final value = await _storage.read(key: _kBiometricEnabled);
     return value == null ? true : value == 'true';

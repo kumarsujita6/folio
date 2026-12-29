@@ -963,7 +963,7 @@ Minimum Amount Due: Rs. 440.00
     },
   );
 
-  for (final version in [6, 7, 8]) {
+  for (final version in [6, 7, 8, 9]) {
     test('Drift v$version -> v10 preserves all financial tables', () async {
       final rawDb = sql.sqlite3.openInMemory();
       rawDb.execute('''
@@ -1160,7 +1160,7 @@ Minimum Amount Due: Rs. 440.00
             VALUES ('card', 1, 300, 'synthetic-key');
         ''');
       }
-      if (version == 8) {
+      if (version >= 8) {
         rawDb.execute('''
           ALTER TABLE payment_history ADD COLUMN is_reverted INTEGER NOT NULL DEFAULT 0;
           UPDATE payment_history SET is_reverted=1 WHERE source_sms_key IS NOT NULL;
@@ -1171,6 +1171,20 @@ Minimum Amount Due: Rs. 440.00
           );
           INSERT INTO processed_imap_uids VALUES (1, '${'b' * 64}', 77, 'dismissed', 0);
         ''');
+      }
+      if (version == 9) {
+        rawDb.execute('''
+       ALTER TABLE payment_history ADD COLUMN cycle_at INTEGER;
+       ALTER TABLE payment_history ADD COLUMN bank_tx_id INTEGER;
+       ALTER TABLE loans ADD COLUMN paid_month INTEGER;
+       ALTER TABLE statements ADD COLUMN fingerprint TEXT;
+       ALTER TABLE statements ADD COLUMN archived INTEGER DEFAULT 0;
+       ALTER TABLE card_transactions ADD COLUMN event_key TEXT;
+       CREATE TABLE card_billing_cycles(card_id INTEGER,statement_date INTEGER,due_date INTEGER,billed_paise INTEGER,minimum_paise INTEGER,source TEXT,needs_review INTEGER,PRIMARY KEY(card_id,statement_date));
+       INSERT INTO card_billing_cycles VALUES(1,1,2,289600,10000,'manual',0);
+       CREATE TABLE sync_review_items(digest TEXT PRIMARY KEY,payload TEXT);
+       UPDATE bank_accounts SET current_balance=90000.005;
+       ''');
       }
       rawDb.execute('PRAGMA user_version = $version;');
 
@@ -1184,8 +1198,21 @@ Minimum Amount Due: Rs. 440.00
       expect(card.manualBillAnchorAt, isNull);
       expect(
         (await db.select(db.bankAccounts).get()).single.currentBalance,
-        90000,
+        version == 9 ? 90000.01 : 90000,
       );
+      if (version == 9) {
+        expect(
+          (await db.select(db.cardBillingCycles).getSingle()).billedPaise,
+          289600,
+        );
+        expect(
+          (await db
+                  .customSelect('SELECT current_balance FROM bank_accounts')
+                  .getSingle())
+              .read<int>('current_balance'),
+          9000001,
+        );
+      }
       expect((await db.select(db.loans).get()).single.loanName, 'Home Loan');
       expect(
         (await db.select(db.statements).get()).single.billingMonth,
@@ -1207,7 +1234,7 @@ Minimum Amount Due: Rs. 440.00
         expect(undone.isReverted, isTrue);
       }
       final uids = await db.select(db.processedImapUids).get();
-      expect(uids.map((e) => e.uid), version == 8 ? [77] : isEmpty);
+      expect(uids.map((e) => e.uid), version >= 8 ? [77] : isEmpty);
       expect(
         (await db.select(db.cardBillingCycles).getSingle()).billedPaise,
         289600,

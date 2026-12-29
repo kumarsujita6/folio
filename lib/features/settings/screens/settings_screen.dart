@@ -1,4 +1,6 @@
 import '../../shell/demo_vault.dart';
+import '../../../core/ui/privacy_curtain.dart';
+import '../../sms/screens/discover_screen.dart';
 import '../../../core/services/platform_channel_service.dart';
 import '../../../data/repositories/snapshot_validation.dart';
 
@@ -138,6 +140,62 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: FolioSpacing.lg),
 
+            const _SectionHeader('Privacy centre'),
+            _SettingsCard(
+              children: [
+                _SettingsActionRow(
+                  icon: LucideIcons.inbox,
+                  title: 'Review SMS access and history',
+                  subtitle: 'Check consent, pause or resume. Only structured alerts stay on this device.',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DiscoverScreen(),
+                    ),
+                  ),
+                ),
+                _SettingsActionRow(
+                  icon: LucideIcons.shield,
+                  title: 'Hide details on screen',
+                  subtitle: 'Manual GitHub checks and downloads expose normal connection details such as IP. Chosen file providers and payment apps control data you send.',
+                  onTap: () => hiddenVault.value = true,
+                ),
+                if (settings.biometricEnabled)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: immediateLock,
+                    builder: (_, value, child) => _SettingsSwitchRow(
+                      icon: LucideIcons.lock,
+                      title: 'Lock immediately',
+                      subtitle: 'Otherwise lock after 30 seconds away',
+                      value: value,
+                      onChanged: (v) async {
+                        await ref
+                            .read(settingsServiceProvider)
+                            .saveImmediate(v);
+                        immediateLock.value = v;
+                      },
+                    ),
+                  ),
+                for (final profile in ['family', 'business'])
+                  _SettingsActionRow(
+                    icon: LucideIcons.users,
+                    title: 'Open $profile profile',
+                    subtitle: 'Separate local vault. SMS and reminders stay with Personal.',
+                    onTap: () async {
+                      try {
+                        await DemoVault.profileScreen(context, profile);
+                      } catch (_) {
+                        if (context.mounted) {
+                          FolioToast.error(
+                            context,
+                            'Profile unavailable. Existing data preserved.',
+                          );
+                        }
+                      }
+                    },
+                  ),
+              ],
+            ),
             const _SectionHeader('SMS Sync'),
             _SettingsCard(
               children: [

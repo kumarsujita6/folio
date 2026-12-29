@@ -65,6 +65,39 @@ void main() {
         isFalse,
       );
       expect(manifest.contains('android:allowBackup="false"'), isTrue);
+      for (final required in [
+        'android.permission.RECEIVE_SMS',
+        'android.permission.BROADCAST_SMS',
+        'android.permission.BIND_JOB_SERVICE',
+        '.PrivateWidget',
+        '.CatchUpService',
+      ]) {
+        expect(manifest, contains(required));
+      }
+      expect(manifest, isNot(contains('android.permission.SEND_SMS')));
+      final kotlin = Directory('android/app/src/main/kotlin')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.kt'));
+      for (final f in kotlin) {
+        final code = f.readAsStringSync();
+        expect(
+          code,
+          isNot(
+            matches(
+              RegExp(
+                r'java\.net\.|openConnection\(|okhttp3|android\.webkit\.WebView|javax\.net\.ssl|Log\.[idewv]\(',
+              ),
+            ),
+          ),
+        );
+        if (f.path.endsWith('Inbox.kt')) {
+          expect(code, isNot(contains('intent.extras')));
+        }
+        if (f.path.endsWith('PrivateWidget.kt')) {
+          expect(code, isNot(contains('setTextViewText')));
+        }
+      }
       expect(manifest.contains('android:scheme="upi"'), isTrue);
       expect(manifest.contains('android.hardware.nfc'), isTrue);
       expect(manifest.contains('android:name=".FolioFileProvider"'), isTrue);

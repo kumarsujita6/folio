@@ -65,6 +65,38 @@ jobs:
             exit 1
           }
 
+  integration:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '9.5.0'
+      - name: Prepare isolated test device
+        run: |
+          flutter pub get
+          echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties
+          sudo chmod 666 /dev/kvm
+      - name: Verify installed debug manifest, permissions and cold start
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: bash .github/android-smoke.sh
+
   candidate:
     needs: checks
     if: >-
@@ -183,7 +215,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/tags/v3.0.0'
-    needs: candidate
+    needs: [candidate, integration]
     permissions:
       contents: write
     runs-on: ubuntu-latest

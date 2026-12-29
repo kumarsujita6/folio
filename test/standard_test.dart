@@ -1,3 +1,6 @@
+import 'package:folio/features/standard/ledger.dart';
+import 'package:folio/features/sms/domain/discovery.dart';
+import 'package:folio/core/services/platform_channel_service.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -137,5 +140,247 @@ void main() {
       now: now,
     );
     expect(slots.map((s) => s.scheduledAt.day), [28, 31, 2]);
+  });
+
+  Future<int> bank(double n, String tail) => repo.saveBankAccount(
+    bankName: 'HDFC',
+    accountNickname: 'Synthetic',
+    accountType: 'Savings',
+    last4: tail,
+    currentBalance: n,
+    skinId: 'test',
+  );
+  test('02 second assigned debit shows the gap in one account', () async {
+    final id = await bank(6000, '0001');
+    await bank(100000, '0002');
+    for (final d in [1, 2]) {
+      await db
+          .into(db.standardRecords)
+          .insert(
+            StandardRecordsCompanion.insert(
+              kind: 'recurring',
+              token: '$d',
+              owner: Value('$id'),
+              at: DateTime(2031, 1, d),
+              paise: const Value(400000),
+              payload: const Value('Example'),
+            ),
+          );
+    }
+    final p = Portfolio(
+      today: DateTime(2030, 12, 29),
+      banks: await db.select(db.bankAccounts).get(),
+      plans: await db.select(db.standardRecords).get(),
+    );
+    expect(p.buffer, greaterThan(0));
+    expect(p.gaps()[id]!.$2, 200000);
+    expect(p.gaps()[id]!.$1.date, DateTime(2031, 1, 2));
+  });
+  for (final bankFirst in [true, false]) {
+    test(
+      '04 one issuer settlement across scans, bank first $bankFirst',
+      () async {
+        final b = await bank(15000, '0001'), c = await addCard();
+        final at = DateTime.now().add(const Duration(seconds: 10));
+        Future<void> debit() async {
+          await repo.applyBankSmsUpdate(
+            accountId: b,
+            txDate: at,
+            amount: 1000,
+            direction: 'debit',
+            counterparty: 'Card payment',
+            paymentMode: 'UPI',
+            referenceId: 'ABC00000042',
+          );
+        }
+
+        if (bankFirst) await debit();
+        await repo.recordCardPaymentFromSms(
+          card: (await repo.getCardById(c))!,
+          amount: 1000,
+          paidAt: at,
+          referenceId: 'ABC00000042',
+          sourceSmsKey: 'fixture',
+          remindersEnabled: false,
+        );
+        if (!bankFirst) await debit();
+        final payment = await db.select(db.paymentHistory).getSingle();
+        expect(
+          payment.bankTxId,
+          (await db.select(db.bankTransactions).getSingle()).id,
+        );
+        expect(Breakdown(await Ledger(db).page()).gross, 0);
+        await repo.revertCardPayment(payment.id, remindersEnabled: false);
+        expect(
+          (await db.select(db.bankAccounts).getSingle()).currentBalance,
+          14000,
+        );
+        expect((await db.select(db.bankTransactions).get()).length, 1);
+      },
+    );
+  }
+  test('05 internal transfer does not inflate income or spending', () async {
+    final a = await bank(6000, '0001'), b = await bank(10000, '0002');
+    await repo.transfer(a, b, 5000);
+    final stats = Breakdown(await Ledger(db).page());
+    expect(stats.gross, 0);
+    expect(stats.income, 0);
+  });
+  test('07 undo only the selected payment once', () async {
+    final b = await bank(10000, '0001'), c = await addCard();
+    for (final n in [2000.0, 3000.0]) {
+      await repo.recordPayment(
+        (await repo.getCardById(c))!,
+        amount: n,
+        bankId: b,
+        remindersEnabled: false,
+      );
+    }
+    final row = (await db.select(db.paymentHistory).get()).firstWhere(
+      (p) => p.amount == 3000,
+    );
+    for (int i = 0; i < 2; i++) {
+      await repo.revertCardPayment(row.id, remindersEnabled: false);
+    }
+    expect((await repo.getCardById(c))!.paidAmount, 2000);
+    expect((await db.select(db.bankAccounts).getSingle()).currentBalance, 8000);
+  });
+  test(
+    '08 stale nickname edit preserves SMS, late history is separate',
+    () async {
+      final id = await bank(9000, '0001');
+      final time = DateTime.now().add(const Duration(minutes: 5));
+      await repo.applyBankSmsUpdate(
+        accountId: id,
+        txDate: time,
+        amount: 250,
+        direction: 'debit',
+        counterparty: 'Test',
+        paymentMode: 'UPI',
+        balanceAfter: 8750,
+      );
+      await repo.saveBankAccount(
+        id: id,
+        originalBalance: 9000,
+        currentBalance: 9000,
+        bankName: 'HDFC',
+        accountNickname: 'New',
+        accountType: 'Savings',
+        last4: '0001',
+        skinId: 'test',
+      );
+      await repo.applyBankSmsUpdate(
+        accountId: id,
+        txDate: today,
+        amount: 10,
+        direction: 'debit',
+        counterparty: 'Earlier',
+        paymentMode: 'UPI',
+      );
+      expect(
+        (await db.select(db.bankAccounts).getSingle()).currentBalance,
+        8750,
+      );
+      expect((await db.select(db.bankTransactions).get()).length, 2);
+    },
+  );
+  test('10 pause, restart and replay 3151 synthetic messages with tied timestamps', () async {
+    final service = Discovery(db, repo);
+    Future<List<RawSmsEnvelope>> read({
+      required int lastDateMs,
+      required int lastId,
+    }) async => [
+      for (int n = lastId + 1; n <= 3151 && n <= lastId + 250; n++)
+        RawSmsEnvelope(
+          id: n,
+          dateMs: today.millisecondsSinceEpoch,
+          sender: 'VM-HDFCBK',
+          body: n % 100 == 0
+              ? 'Sent Rs.5,000.00 From HDFC Bank A/c *1111 To SELF On 23/12/26 Ref ${500000000000 + n}'
+              : 'OTP for synthetic data only',
+        ),
+    ];
+    final partial = await service.scan(
+      read: read,
+      allowed: () async => true,
+      since: 0,
+      maxPages: 5,
+    );
+    expect(partial.complete, isFalse);
+    expect(partial.scanned, 1250);
+    final done = await Discovery(
+      db,
+      repo,
+    ).scan(read: read, allowed: () async => true, since: 0);
+    expect(done.scanned, 1901);
+    expect(done.complete, isTrue);
+    await service.scan(
+      read: read,
+      allowed: () async => true,
+      since: 0,
+      restart: true,
+    );
+    final records = await (db.select(
+      db.standardRecords,
+    )..where((r) => r.kind.equals('evidence'))).get();
+    expect(records.length, 31);
+    expect(
+      records.every(
+        (r) =>
+            !r.payload.contains('Sent Rs') && !r.payload.contains('500000000'),
+      ),
+      isTrue,
+    );
+  });
+
+  test('08 late delta, tied deltas and intermediate snapshot settle in either order', () async {
+    final start = today.add(const Duration(days: 1));
+    for (final order in [
+      [3, 1, 2, 4],
+      [2, 4, 1, 3],
+    ]) {
+      final id = await bank(9000, order.first == 3 ? '0001' : '0002');
+      for (final n in order) {
+        await repo.applyBankSmsUpdate(
+          accountId: id,
+          txDate: start.add(Duration(minutes: n == 4 ? 3 : n)),
+          amount: 100,
+          direction: 'debit',
+          counterparty: 'Synthetic',
+          paymentMode: 'UPI',
+          referenceId: 'demoRef$n',
+          balanceAfter: n == 2 ? 8500 : null,
+        );
+      }
+      expect(
+        (await (db.select(
+          db.bankAccounts,
+        )..where((b) => b.id.equals(id))).getSingle()).currentBalance,
+        8300,
+      );
+    }
+  });
+  test('04 unrelated same-amount rows are not settlements', () async {
+    final b = await bank(8000, '0001'), c = await addCard();
+    final at = DateTime.now().add(const Duration(minutes: 1));
+    await repo.applyBankSmsUpdate(
+      accountId: b,
+      txDate: at,
+      amount: 1000,
+      direction: 'debit',
+      counterparty: 'Synthetic Cafe',
+      paymentMode: 'UPI',
+      referenceId: 'ABC00000042',
+    );
+    await repo.recordCardPaymentFromSms(
+      card: (await repo.getCardById(c))!,
+      amount: 1000,
+      paidAt: at,
+      referenceId: 'ABC00000043',
+      sourceSmsKey: 'demo',
+      remindersEnabled: false,
+    );
+    expect((await db.select(db.paymentHistory).getSingle()).bankTxId, isNull);
+    expect(Breakdown(await Ledger(db).page()).gross, 100000);
   });
 }

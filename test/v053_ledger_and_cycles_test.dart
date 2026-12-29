@@ -17,11 +17,16 @@ void main() {
     test('processes chronological deltas, dedupes UPI refs, fixes ICICI 3-digit & semicolon trap, applies Axis snapshot, ignores older/OTP/mandate SMS', () async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(() async => db.close());
-      final repo = FolioRepository(db: db, notifications: NotificationService());
+      final repo = FolioRepository(
+        db: db,
+        notifications: NotificationService(),
+      );
 
       final t0 = DateTime(2026, 8, 26, 10, 0);
 
-      final bankId = await db.into(db.bankAccounts).insert(
+      final bankId = await db
+          .into(db.bankAccounts)
+          .insert(
             BankAccountsCompanion.insert(
               bankName: 'HDFC Bank',
               accountNickname: 'Primary',
@@ -32,7 +37,9 @@ void main() {
               updatedAt: Value(t0),
             ),
           );
-      final iciciId = await db.into(db.bankAccounts).insert(
+      final iciciId = await db
+          .into(db.bankAccounts)
+          .insert(
             BankAccountsCompanion.insert(
               bankName: 'ICICI Bank',
               accountNickname: 'Savings',
@@ -43,7 +50,9 @@ void main() {
               updatedAt: Value(t0),
             ),
           );
-      final sbiId = await db.into(db.bankAccounts).insert(
+      final sbiId = await db
+          .into(db.bankAccounts)
+          .insert(
             BankAccountsCompanion.insert(
               bankName: 'SBI',
               accountNickname: 'Reserve',
@@ -54,7 +63,9 @@ void main() {
               updatedAt: Value(t0),
             ),
           );
-      final axisId = await db.into(db.bankAccounts).insert(
+      final axisId = await db
+          .into(db.bankAccounts)
+          .insert(
             BankAccountsCompanion.insert(
               bankName: 'Axis Bank',
               accountNickname: 'Spend',
@@ -69,7 +80,9 @@ void main() {
       // 1. Unified single-account sequence matching exact spec values:
       //    50,000 -> ignore older -> -450 (HDFC) -> +2,000 (SBI) -> ignore dup
       //    -> -500 (ICICI 3-digit debit, NOT credit) -> Axis snapshot 49,800.
-      final seqId = await db.into(db.bankAccounts).insert(
+      final seqId = await db
+          .into(db.bankAccounts)
+          .insert(
             BankAccountsCompanion.insert(
               bankName: 'ICICI Axis HDFC SBI Test',
               accountNickname: 'Unified',
@@ -100,9 +113,9 @@ void main() {
       );
       expect(olderRes.outcome, BankApplyOutcome.ignoredOlderThanBaseline);
       expect(
-        (await (db.select(db.bankAccounts)..where((t) => t.id.equals(bankId)))
-                .getSingle())
-            .currentBalance,
+        (await (db.select(
+          db.bankAccounts,
+        )..where((t) => t.id.equals(bankId))).getSingle()).currentBalance,
         50000.0,
       );
 
@@ -166,9 +179,9 @@ void main() {
       );
       expect(dupRes.outcome, BankApplyOutcome.ignoredDuplicate);
       expect(
-        (await (db.select(db.bankAccounts)..where((t) => t.id.equals(seqId)))
-                .getSingle())
-            .currentBalance,
+        (await (db.select(
+          db.bankAccounts,
+        )..where((t) => t.id.equals(seqId))).getSingle()).currentBalance,
         51550.0,
       );
 
@@ -176,9 +189,10 @@ void main() {
       final iciciSms = BankSmsParser.parse(
         id: 4,
         sender: 'TM-ICICIB',
-        body:
-            'ICICI Bank Acct XX234 debited for Rs 500.00 on 26-Aug-26; MERCHANT credited. UPI:334455667788',
-        dateMs: t0.add(const Duration(hours: 2, minutes: 30)).millisecondsSinceEpoch,
+        body: 'ICICI Bank Acct XX234 debited for Rs 500.00 on 26-Aug-26; MERCHANT credited. UPI:334455667788',
+        dateMs: t0
+            .add(const Duration(hours: 2, minutes: 30))
+            .millisecondsSinceEpoch,
       )!;
       expect(iciciSms.type, SmsUpdateType.bankDebit);
       expect(iciciSms.isCredit, isFalse);
@@ -210,8 +224,7 @@ void main() {
       final axisSms = BankSmsParser.parse(
         id: 5,
         sender: 'AD-AXISBK',
-        body:
-            'INR 1,000.00 debited A/c no. XX1234 on 26-08-26 UPI/P2M/445566778899/SWIGGY. Avl Bal INR 49,800.00.',
+        body: 'INR 1,000.00 debited A/c no. XX1234 on 26-08-26 UPI/P2M/445566778899/SWIGGY. Avl Bal INR 49,800.00.',
         dateMs: t0.add(const Duration(hours: 3)).millisecondsSinceEpoch,
       )!;
       expect(axisSms.type, SmsUpdateType.bankBalance);
@@ -257,7 +270,8 @@ void main() {
       final failedDiag = BankSmsParser.parseDiagnostic(
         id: 8,
         sender: 'VM-HDFCBK',
-        body: 'Transaction of Rs 900 on A/c XX1234 failed due to network error.',
+        body:
+            'Transaction of Rs 900 on A/c XX1234 failed due to network error.',
         dateMs: t0.add(const Duration(hours: 4)).millisecondsSinceEpoch,
       );
       expect(failedDiag.status, SmsDiagnosticStatus.ignored);
@@ -279,56 +293,57 @@ void main() {
 
     test('parses Kotak, IDFC, BOB, PNB, Canara, Union, Federal, IPPB and tags self-transfers & CC bill settlements', () async {
       final nowMs = DateTime(2026, 12, 23, 12, 0).millisecondsSinceEpoch;
-      final samples = <({String sender, String body, String bank, bool credit})>[
-        (
-          sender: 'AD-KOTAKB',
-          body: 'Sent Rs 250.00 from Kotak Bank AC X4321 to CAFE on 23-12-26. UPI Ref 100000000001',
-          bank: 'Kotak',
-          credit: false,
-        ),
-        (
-          sender: 'VM-IDFCFB',
-          body: 'Your A/c XX4321 is debited by INR 1,200.00 on 23-12-26. Avl Bal INR 40,000.00.',
-          bank: 'IDFC',
-          credit: false,
-        ),
-        (
-          sender: 'VK-BOBTXN',
-          body: 'Rs. 500 credited to A/c ...XX4321 on 23-12-26 by UPI Ref 100000000002',
-          bank: 'BOB',
-          credit: true,
-        ),
-        (
-          sender: 'AD-PNBSMS',
-          body: 'A/c XX4321 debited with \u20B9 300.00 on 23-12-26 via UPI Ref 100000000003',
-          bank: 'PNB',
-          credit: false,
-        ),
-        (
-          sender: 'VM-CANBNK',
-          body: 'INR 1,500.00 credited to your A/c XX4321 on 23/12/26',
-          bank: 'Canara',
-          credit: true,
-        ),
-        (
-          sender: 'VK-UNIONB',
-          body: 'Your A/c XX4321 debited Rs. 750 on 23-12-26',
-          bank: 'Union',
-          credit: false,
-        ),
-        (
-          sender: 'AD-FEDBNK',
-          body: 'INR 200.00 debited from A/c XX4321 via UPI on 23-12-26',
-          bank: 'Federal',
-          credit: false,
-        ),
-        (
-          sender: 'VM-IPPB',
-          body: 'A/c XX4321 credited with Rs.1000.00 on 23-12-26',
-          bank: 'IPPB',
-          credit: true,
-        ),
-      ];
+      final samples =
+          <({String sender, String body, String bank, bool credit})>[
+            (
+              sender: 'AD-KOTAKB',
+              body: 'Sent Rs 250.00 from Kotak Bank AC X4321 to CAFE on 23-12-26. UPI Ref 100000000001',
+              bank: 'Kotak',
+              credit: false,
+            ),
+            (
+              sender: 'VM-IDFCFB',
+              body: 'Your A/c XX4321 is debited by INR 1,200.00 on 23-12-26. Avl Bal INR 40,000.00.',
+              bank: 'IDFC',
+              credit: false,
+            ),
+            (
+              sender: 'VK-BOBTXN',
+              body: 'Rs. 500 credited to A/c ...XX4321 on 23-12-26 by UPI Ref 100000000002',
+              bank: 'BOB',
+              credit: true,
+            ),
+            (
+              sender: 'AD-PNBSMS',
+              body: 'A/c XX4321 debited with \u20B9 300.00 on 23-12-26 via UPI Ref 100000000003',
+              bank: 'PNB',
+              credit: false,
+            ),
+            (
+              sender: 'VM-CANBNK',
+              body: 'INR 1,500.00 credited to your A/c XX4321 on 23/12/26',
+              bank: 'Canara',
+              credit: true,
+            ),
+            (
+              sender: 'VK-UNIONB',
+              body: 'Your A/c XX4321 debited Rs. 750 on 23-12-26',
+              bank: 'Union',
+              credit: false,
+            ),
+            (
+              sender: 'AD-FEDBNK',
+              body: 'INR 200.00 debited from A/c XX4321 via UPI on 23-12-26',
+              bank: 'Federal',
+              credit: false,
+            ),
+            (
+              sender: 'VM-IPPB',
+              body: 'A/c XX4321 credited with Rs.1000.00 on 23-12-26',
+              bank: 'IPPB',
+              credit: true,
+            ),
+          ];
 
       for (var i = 0; i < samples.length; i++) {
         final s = samples[i];
@@ -338,18 +353,27 @@ void main() {
           body: s.body,
           dateMs: nowMs,
         );
-        expect(parsed, isNotNull, reason: 'Failed to parse ${s.bank}: ${s.body}');
+        expect(
+          parsed,
+          isNotNull,
+          reason: 'Failed to parse ${s.bank}: ${s.body}',
+        );
         expect(parsed!.bankName, s.bank);
         expect(parsed.isCredit, s.credit);
       }
 
-      // Self-transfer & CC bill settlement linking within 10 minutes
+      // Self-transfer and settlement need the same independent reference
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(() async => db.close());
-      final repo = FolioRepository(db: db, notifications: NotificationService());
+      final repo = FolioRepository(
+        db: db,
+        notifications: NotificationService(),
+      );
       final t0 = DateTime(2026, 12, 23, 9, 0);
 
-      await db.into(db.bankAccounts).insert(
+      await db
+          .into(db.bankAccounts)
+          .insert(
             BankAccountsCompanion.insert(
               bankName: 'HDFC Bank',
               accountNickname: 'Salary',
@@ -359,7 +383,9 @@ void main() {
               updatedAt: Value(t0),
             ),
           );
-      await db.into(db.bankAccounts).insert(
+      await db
+          .into(db.bankAccounts)
+          .insert(
             BankAccountsCompanion.insert(
               bankName: 'SBI',
               accountNickname: 'Savings',
@@ -369,7 +395,9 @@ void main() {
               updatedAt: Value(t0),
             ),
           );
-      await db.into(db.creditCards).insert(
+      await db
+          .into(db.creditCards)
+          .insert(
             CreditCardsCompanion.insert(
               bankName: 'Axis',
               cardName: 'Neo',
@@ -394,7 +422,7 @@ void main() {
         BankSmsParser.parse(
           id: 2,
           sender: 'VK-SBIUPI',
-          body: 'Your A/c X2222-credited by Rs.5000.0 on date 23Dec26 transfer from SELF Refno 500000000002',
+          body: 'Your A/c X2222-credited by Rs.5000.0 on date 23Dec26 transfer from SELF Refno 500000000001',
           dateMs: t1.add(const Duration(minutes: 3)).millisecondsSinceEpoch,
         )!,
         BankSmsParser.parse(
@@ -406,7 +434,7 @@ void main() {
         BankSmsParser.parse(
           id: 4,
           sender: 'AD-AXISBK',
-          body: 'Payment of Rs 2,896 received towards Credit Card xx9999 Ref 500000000004',
+          body: 'Payment of Rs 2,896 received towards Credit Card xx9999 Ref 500000000003',
           dateMs: t1.add(const Duration(minutes: 32)).millisecondsSinceEpoch,
         )!,
       ];
@@ -422,10 +450,7 @@ void main() {
       expect(res.cardApplied, 1);
 
       final bankTxs = await db.select(db.bankTransactions).get();
-      expect(
-        bankTxs.where((t) => t.transferTag == 'Transfer').length,
-        2,
-      );
+      expect(bankTxs.where((t) => t.transferTag == 'Transfer').length, 2);
       expect(
         bankTxs.where((t) => t.transferTag == 'CC Bill Settlement').length,
         1,
@@ -437,7 +462,10 @@ void main() {
     test('PDF statement blocks same-cycle reminder SMS from overwriting or un-marking Paid, keeps overdue exact dates, marks payment SMS Paid & filters unbilled spends', () async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(() async => db.close());
-      final repo = FolioRepository(db: db, notifications: NotificationService());
+      final repo = FolioRepository(
+        db: db,
+        notifications: NotificationService(),
+      );
 
       final cardId = await repo.saveCard(
         bankName: 'HDFC',
@@ -580,7 +608,10 @@ void main() {
     test('manual statementDay/dueDay edit on non-PDF card recomputes anchored cycle dates', () async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(() async => db.close());
-      final repo = FolioRepository(db: db, notifications: NotificationService());
+      final repo = FolioRepository(
+        db: db,
+        notifications: NotificationService(),
+      );
 
       final cardId = await repo.saveCard(
         bankName: 'ICICI',
@@ -810,10 +841,15 @@ void main() {
 
       expect((await db.select(db.loans).get()).single.loanName, 'Auto Loan');
       expect((await db.select(db.statements).get()).length, 1);
-      expect((await db.select(db.cardTransactions).get()).single.merchant, 'CAFE');
+      expect(
+        (await db.select(db.cardTransactions).get()).single.merchant,
+        'CAFE',
+      );
 
       // bank_transactions enforces unique dedupe_key and FK cascade delete.
-      await db.into(db.bankTransactions).insert(
+      await db
+          .into(db.bankTransactions)
+          .insert(
             BankTransactionsCompanion.insert(
               accountId: bank.id,
               txDate: DateTime(2026, 12, 23),
@@ -823,7 +859,9 @@ void main() {
             ),
           );
       expect(
-        () => db.into(db.bankTransactions).insert(
+        () => db
+            .into(db.bankTransactions)
+            .insert(
               BankTransactionsCompanion.insert(
                 accountId: bank.id,
                 txDate: DateTime(2026, 12, 23),
@@ -835,7 +873,9 @@ void main() {
         throwsA(anything),
       );
 
-      await (db.delete(db.bankAccounts)..where((t) => t.id.equals(bank.id))).go();
+      await (db.delete(
+        db.bankAccounts,
+      )..where((t) => t.id.equals(bank.id))).go();
       expect(await db.select(db.bankTransactions).get(), isEmpty);
     });
   });
