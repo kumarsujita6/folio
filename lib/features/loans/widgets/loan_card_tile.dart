@@ -34,10 +34,18 @@ class LoanCardTile extends StatelessWidget {
     final progress = loan.totalEmis > 0
         ? (loan.paidEmis / loan.totalEmis).clamp(0.0, 1.0)
         : 0.0;
-    final urgency = DueDateUtils.urgencyFor(
-      dueDay: loan.emiDay,
-      isPaid: loan.isPaidThisMonth || completed,
-    );
+    final urgency =
+        !loan.isPaidThisMonth &&
+            !completed &&
+            DueDateUtils.emiDate(
+              loan.emiDay,
+              paid: false,
+            ).isBefore(DateTime.now())
+        ? DueUrgency.critical
+        : DueDateUtils.urgencyFor(
+            dueDay: loan.emiDay,
+            isPaid: loan.isPaidThisMonth || completed,
+          );
     final urgencyColor = switch (urgency) {
       DueUrgency.paid => context.folioSuccess,
       DueUrgency.critical => context.folioError,
@@ -47,14 +55,18 @@ class LoanCardTile extends StatelessWidget {
     final barColor = completed || loan.isPaidThisMonth
         ? context.folioSuccess
         : context.folioChampagne;
-    final nextDebit = DueDateUtils.nextDueDate(loan.emiDay);
+    final nextDebit = DueDateUtils.emiDate(
+      loan.emiDay,
+      paid: loan.isPaidThisMonth,
+    );
     final statusLabel = completed
         ? 'Completed'
         : DueDateUtils.loanStatusLabel(
             emiDay: loan.emiDay,
             isPaid: loan.isPaidThisMonth,
           );
-    final bankShort = !loan.isPaidThisMonth &&
+    final bankShort =
+        !loan.isPaidThisMonth &&
         !completed &&
         linkedBank != null &&
         linkedBank!.currentBalance < loan.emiAmount;
@@ -130,8 +142,7 @@ class LoanCardTile extends StatelessWidget {
                           color: urgencyColor.withValues(
                             alpha: isDark ? 0.14 : 0.10,
                           ),
-                          borderRadius:
-                              BorderRadius.circular(FolioRadius.pill),
+                          borderRadius: BorderRadius.circular(FolioRadius.pill),
                           border: Border.all(
                             color: urgencyColor.withValues(
                               alpha: isDark ? 0.28 : 0.22,
@@ -224,8 +235,9 @@ class LoanCardTile extends StatelessWidget {
                               color: isDark
                                   ? Colors.white.withValues(alpha: 0.08)
                                   : Colors.black.withValues(alpha: 0.07),
-                              borderRadius:
-                                  BorderRadius.circular(FolioRadius.pill),
+                              borderRadius: BorderRadius.circular(
+                                FolioRadius.pill,
+                              ),
                             ),
                           ),
                         ),
@@ -236,8 +248,9 @@ class LoanCardTile extends StatelessWidget {
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 color: barColor,
-                                borderRadius:
-                                    BorderRadius.circular(FolioRadius.pill),
+                                borderRadius: BorderRadius.circular(
+                                  FolioRadius.pill,
+                                ),
                                 boxShadow: isDark
                                     ? [
                                         BoxShadow(
@@ -290,8 +303,9 @@ class LoanCardTile extends StatelessWidget {
                                 color: loan.isPaidThisMonth
                                     ? FolioColors.emeraldLight
                                     : context.folioPrimaryCta,
-                                borderRadius:
-                                    BorderRadius.circular(FolioRadius.pill),
+                                borderRadius: BorderRadius.circular(
+                                  FolioRadius.pill,
+                                ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -307,9 +321,7 @@ class LoanCardTile extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 5),
                                   Text(
-                                    loan.isPaidThisMonth
-                                        ? 'Paid'
-                                        : 'Mark Paid',
+                                    loan.isPaidThisMonth ? 'Paid' : 'Mark Paid',
                                     style: TextStyle(
                                       color: loan.isPaidThisMonth
                                           ? Colors.white
@@ -335,8 +347,9 @@ class LoanCardTile extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: bankShort
-                            ? context.folioError
-                                .withValues(alpha: isDark ? 0.14 : 0.09)
+                            ? context.folioError.withValues(
+                                alpha: isDark ? 0.14 : 0.09,
+                              )
                             : context.folioSurface2,
                         borderRadius: BorderRadius.circular(FolioRadius.sm),
                         border: Border.all(

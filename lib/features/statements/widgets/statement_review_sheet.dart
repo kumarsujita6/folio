@@ -94,7 +94,9 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
   void initState() {
     super.initState();
     final h = widget.result.header;
-    _totalDueCtrl = TextEditingController(text:h.totalDue?.toStringAsFixed(2) ?? '');
+    _totalDueCtrl = TextEditingController(
+      text: h.totalDue?.toStringAsFixed(2) ?? '',
+    );
     _minDueCtrl = TextEditingController(
       text: h.minDue != null && h.minDue! > 0
           ? h.minDue!.toStringAsFixed(2)
@@ -117,7 +119,8 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
     String? reason = _matchReason;
 
     if (!_userSelectedCard) {
-      final preferredId = widget.initialCardId ?? widget.result.matchedCard?.cardId;
+      final preferredId =
+          widget.initialCardId ?? widget.result.matchedCard?.cardId;
       if (preferredId != null && liveCards.any((c) => c.id == preferredId)) {
         targetId = preferredId;
         reason = widget.result.matchedCard?.reason;
@@ -133,7 +136,8 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
             )
             .toList();
         final match = CardAutoMatcher.match(
-          text: widget.extractedTextForMatching ??
+          text:
+              widget.extractedTextForMatching ??
               widget.result.diagnosticPreview ??
               '',
           header: widget.result.header,
@@ -283,7 +287,8 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
         : widget.cards;
 
     if (liveCards.isNotEmpty) {
-      final invalidSelection = _selectedCardId != null &&
+      final invalidSelection =
+          _selectedCardId != null &&
           !liveCards.any((c) => c.id == _selectedCardId);
       final cardsListChanged = liveCards.length != _lastAutoMatchCardCount;
       if (invalidSelection ||
@@ -600,7 +605,9 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                       )
                     else
                       DropdownButtonFormField<int>(
-                        key: ValueKey('card_dd_${liveCards.length}_$_selectedCardId'),
+                        key: ValueKey(
+                          'card_dd_${liveCards.length}_$_selectedCardId',
+                        ),
                         initialValue: _selectedCardId,
                         hint: const Text('Select a credit card'),
                         decoration: InputDecoration(
@@ -608,8 +615,8 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                           helperText: _matchReason != null
                               ? 'Auto-matched by $_matchReason'
                               : (_selectedCardId == null
-                                  ? 'No exact card last4 matched \u2014 select the card explicitly'
-                                  : 'Select the card this statement belongs to'),
+                                    ? 'No exact card last4 matched \u2014 select the card explicitly'
+                                    : 'Select the card this statement belongs to'),
                         ),
                         items: liveCards
                             .map(
@@ -633,11 +640,12 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                                   .where((c) => c.id == v)
                                   .firstOrNull;
                               if (card != null) {
-                                _dueDate = BillingCycleUtils.dueDateForStatement(
-                                  statementDate: _statementDate,
-                                  statementDay: card.statementDay,
-                                  dueDay: card.dueDay,
-                                );
+                                _dueDate =
+                                    BillingCycleUtils.dueDateForStatement(
+                                      statementDate: _statementDate,
+                                      statementDay: card.statementDay,
+                                      dueDay: card.dueDay,
+                                    );
                                 _dueDateEstimated = true;
                               }
                             }
@@ -721,10 +729,9 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                               labelText: 'Total Due (\u20B9)',
                               prefixText: '\u20B9 ',
                             ),
-                            validator: (v) => FolioValidators.amount(
-                              v,
-                              label: 'total due',
-                            ),
+                            validator: (v) => v == null || v.trim().isEmpty
+                                ? 'Enter the statement total'
+                                : FolioValidators.amount(v, label: 'total due'),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -738,10 +745,8 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                               labelText: 'Min Due (\u20B9)',
                               prefixText: '\u20B9 ',
                             ),
-                            validator: (v) => FolioValidators.amount(
-                              v,
-                              label: 'min due',
-                            ),
+                            validator: (v) =>
+                                FolioValidators.amount(v, label: 'min due'),
                           ),
                         ),
                       ],
@@ -940,8 +945,8 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                           _saving
                               ? 'Saving to Encrypted Vault\u2026'
                               : (archiveOnlyMode
-                                  ? 'Archive Statement'
-                                  : 'Save & Update Card'),
+                                    ? 'Archive Statement'
+                                    : 'Save & Update Card'),
                           style: const TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
@@ -1056,11 +1061,7 @@ class _SummaryChip extends StatelessWidget {
 }
 
 class _MiniMetric extends StatelessWidget {
-  const _MiniMetric({
-    required this.label,
-    required this.value,
-    this.color,
-  });
+  const _MiniMetric({required this.label, required this.value, this.color});
 
   final String label;
   final String value;

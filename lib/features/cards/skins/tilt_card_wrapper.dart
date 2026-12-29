@@ -17,7 +17,7 @@ class TiltCardWrapper extends StatefulWidget {
   });
 
   final Widget Function(BuildContext context, double tiltX, double tiltY)
-      builder;
+  builder;
   final bool enabled;
   final double maxAngleRad;
   final bool triggerShimmer;
@@ -42,13 +42,24 @@ class _TiltCardWrapperState extends State<TiltCardWrapper>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
-    _attachSensor();
     if (widget.triggerShimmer) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !MediaQuery.disableAnimationsOf(context)) {
           _shimmerCtrl?.forward(from: 0);
         }
       });
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      _detachSensor();
+      _shimmerCtrl?.stop();
+    } else {
+      _attachSensor();
     }
   }
 
@@ -74,33 +85,39 @@ class _TiltCardWrapperState extends State<TiltCardWrapper>
   }
 
   void _attachSensor() {
-    if (!widget.enabled) return;
+    if (!widget.enabled ||
+        _subscription != null ||
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      return;
+    }
     if (kIsWeb ||
         (defaultTargetPlatform != TargetPlatform.android &&
             defaultTargetPlatform != TargetPlatform.iOS)) {
       return;
     }
     try {
-      _subscription = gyroscopeEventStream(
-        samplingPeriod: SensorInterval.uiInterval,
-      ).listen(
-        (event) {
-          if (!mounted) return;
-          _targetX = (_targetX * 0.86 + event.y * 0.14).clamp(-1.0, 1.0);
-          _targetY = (_targetY * 0.86 + event.x * 0.14).clamp(-1.0, 1.0);
-          final nextX = _tiltX + (_targetX - _tiltX) * 0.35;
-          final nextY = _tiltY + (_targetY - _tiltY) * 0.35;
-          if ((nextX - _tiltX).abs() > 0.004 ||
-              (nextY - _tiltY).abs() > 0.004) {
-            setState(() {
-              _tiltX = nextX;
-              _tiltY = nextY;
-            });
-          }
-        },
-        onError: (_) => _detachSensor(),
-        cancelOnError: true,
-      );
+      _subscription =
+          gyroscopeEventStream(
+            samplingPeriod: SensorInterval.uiInterval,
+          ).listen(
+            (event) {
+              if (!mounted) return;
+              _targetX = (_targetX * 0.86 + event.y * 0.14).clamp(-1.0, 1.0);
+              _targetY = (_targetY * 0.86 + event.x * 0.14).clamp(-1.0, 1.0);
+              final nextX = _tiltX + (_targetX - _tiltX) * 0.35;
+              final nextY = _tiltY + (_targetY - _tiltY) * 0.35;
+              if ((nextX - _tiltX).abs() > 0.004 ||
+                  (nextY - _tiltY).abs() > 0.004) {
+                setState(() {
+                  _tiltX = nextX;
+                  _tiltY = nextY;
+                });
+              }
+            },
+            onError: (_) => _detachSensor(),
+            cancelOnError: true,
+          );
     } catch (_) {
       // Gracefully stay flat when platform sensors are absent.
     }
@@ -128,7 +145,9 @@ class _TiltCardWrapperState extends State<TiltCardWrapper>
         final shimmerVal = (anim != null && anim.isAnimating && !disableAnim)
             ? (Curves.easeInOut.transform(anim.value) * 2.0 - 1.0)
             : 0.0;
-        final tx = disableAnim ? 0.0 : (_tiltX + shimmerVal * 0.35).clamp(-1.0, 1.0);
+        final tx = disableAnim
+            ? 0.0
+            : (_tiltX + shimmerVal * 0.35).clamp(-1.0, 1.0);
         final ty = disableAnim ? 0.0 : _tiltY;
 
         final matrix = Matrix4.identity()

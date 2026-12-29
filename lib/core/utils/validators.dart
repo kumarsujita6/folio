@@ -32,9 +32,15 @@ abstract final class FolioValidators {
     String label = 'Amount',
     bool allowZero = true,
   }) {
-    final cleaned = (value ?? '').replaceAll(',', '').replaceAll('\u20B9', '').trim();
+    final cleaned = (value ?? '')
+        .replaceAll(',', '')
+        .replaceAll('\u20B9', '')
+        .trim();
     if (cleaned.isEmpty) {
       return allowZero ? null : 'Enter $label';
+    }
+    if (!RegExp(r'^(?:\d+|\d*\.\d{1,2})$').hasMatch(cleaned)) {
+      return 'Use up to two decimal places';
     }
     final parsed = double.tryParse(cleaned);
     if (parsed == null || parsed.isNaN || parsed.isInfinite) {
@@ -50,7 +56,10 @@ abstract final class FolioValidators {
 
   /// Parses sanitized currency string safely to double.
   static double parseAmount(String? value) {
-    final cleaned = (value ?? '').replaceAll(',', '').replaceAll('\u20B9', '').trim();
+    final cleaned = (value ?? '')
+        .replaceAll(',', '')
+        .replaceAll('\u20B9', '')
+        .trim();
     if (cleaned.isEmpty) return 0.0;
     return double.tryParse(cleaned) ?? 0.0;
   }

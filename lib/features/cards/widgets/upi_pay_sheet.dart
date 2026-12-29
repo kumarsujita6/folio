@@ -111,6 +111,10 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
 
   Future<void> launch({String? package, bool direct = false}) async {
     if (!valid || busy) return;
+    if (ref.read(demoModeProvider)) {
+      FolioToast.info(context, 'External payments are disabled in demo mode.');
+      return;
+    }
     setState(() => busy = true);
     try {
       final service = ref.read(upiQuickPayServiceProvider);
@@ -128,11 +132,12 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
       if (!ok) throw StateError('Unavailable');
       awaitingReturn = true;
     } catch (_) {
-      if (mounted){
+      if (mounted) {
         FolioToast.error(
           context,
           'Could not open the app. Copy the amount and pay in your bank app.',
-        );}
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -164,11 +169,12 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
       FolioToast.success(context, 'Payment recorded');
       Navigator.pop(context);
     } catch (_) {
-      if (mounted){
+      if (mounted) {
         FolioToast.error(
           context,
           'Could not confirm. Check Payments This Cycle before retrying.',
-        );}
+        );
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }

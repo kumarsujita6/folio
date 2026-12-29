@@ -51,16 +51,18 @@ class _StatementOverviewScreenState
   Widget build(BuildContext context) {
     final cards = ref.watch(creditCardsProvider).value ?? const [];
     final card = cards.cast<CreditCardEntry?>().firstWhere(
-          (c) => c?.id == widget.cardId,
-          orElse: () => null,
-        );
+      (c) => c?.id == widget.cardId,
+      orElse: () => null,
+    );
     final statements =
         ref.watch(cardStatementsProvider(widget.cardId)).value ?? const [];
     final statement = statements.cast<StatementEntry?>().firstWhere(
-          (s) => s?.id == widget.statementId,
-          orElse: () => null,
-        );
-    final txsAsync = ref.watch(statementTransactionsProvider(widget.statementId));
+      (s) => s?.id == widget.statementId,
+      orElse: () => null,
+    );
+    final txsAsync = ref.watch(
+      statementTransactionsProvider(widget.statementId),
+    );
 
     if (statement == null) {
       return Scaffold(
@@ -69,10 +71,12 @@ class _StatementOverviewScreenState
       );
     }
 
-    final monthLabel =
-        StatementTextUtils.monthNameFromBillingMonth(statement.billingMonth);
-    final shortMonth =
-        StatementTextUtils.shortMonthNameFromBillingMonth(statement.billingMonth);
+    final monthLabel = StatementTextUtils.monthNameFromBillingMonth(
+      statement.billingMonth,
+    );
+    final shortMonth = StatementTextUtils.shortMonthNameFromBillingMonth(
+      statement.billingMonth,
+    );
     final yearLabel = statement.billingMonth.split('-').first;
     final headerTitle = card != null
         ? '$shortMonth $yearLabel \u00B7 ${card.bankName} \u2022\u2022 ${card.last4}'
@@ -118,14 +122,12 @@ class _StatementOverviewScreenState
                 ),
               );
               if (ok == true && context.mounted) {
-                final reminders =
-                    ref.read(appSettingsProvider).remindersEnabled;
+                final reminders = ref
+                    .read(appSettingsProvider)
+                    .remindersEnabled;
                 final result = await ref
                     .read(folioRepositoryProvider)
-                    .deleteStatement(
-                      statement.id,
-                      remindersEnabled: reminders,
-                    );
+                    .deleteStatement(statement.id, remindersEnabled: reminders);
                 if (context.mounted) {
                   switch (result.outcome) {
                     case DeleteStatementOutcome.activeResetToSchedule:
@@ -157,17 +159,24 @@ class _StatementOverviewScreenState
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (allTxs) {
-          var spend=0, emi=0, fees=0, credits=0;
+          var spend = 0, emi = 0, fees = 0, credits = 0;
           for (final t in allTxs) {
-            final n=Money.paise(t.amount);
-            if(t.isCredit){credits+=n;}
-            else if(StatementTextUtils.matchFeeReason(t.merchant)!=null){fees+=n;}
-            else if(StatementTextUtils.isEmiInstallmentMerchant(t.merchant)){emi+=n;}
-            else {spend+=n;}
+            final n = Money.paise(t.amount);
+            if (t.isCredit) {
+              credits += n;
+            } else if (StatementTextUtils.matchFeeReason(t.merchant) != null) {
+              fees += n;
+            } else if (StatementTextUtils.isEmiInstallmentMerchant(
+              t.merchant,
+            )) {
+              emi += n;
+            } else {
+              spend += n;
+            }
           }
-          final opening=Money.paise(statement.previousDues ?? 0);
-          final net=Money.paise(statement.totalDue);
-          final gap=net-opening-spend-emi-fees+credits;
+          final opening = Money.paise(statement.previousDues ?? 0);
+          final net = Money.paise(statement.totalDue);
+          final gap = net - opening - spend - emi - fees + credits;
           final flaggedTxs = allTxs.where((t) => t.isFlaggedFee).toList();
           final categoryTotals = _computeCategoryTotals(allTxs);
           final totalDebit = categoryTotals.values.fold<double>(
@@ -214,9 +223,8 @@ class _StatementOverviewScreenState
                       children: [
                         Text(
                           '${monthLabel.toUpperCase()} ${statement.billingMonth.split('-').first}',
-                          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                letterSpacing: 1.2,
-                              ),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(letterSpacing: 1.2),
                         ),
                         const Spacer(),
                         Text(
@@ -265,19 +273,37 @@ class _StatementOverviewScreenState
                   ],
                 ),
               ),
-              const SizedBox(height:20),
-              Text('How this bill adds up',style:Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height:8),
-              for(final row in {
-                if(statement.previousDues!=null) 'Opening balance':opening,
-                'New spends':spend, 'EMIs':emi, 'Fees & GST':fees, 'Credits':-credits,
-                if(gap!=0) 'Unexplained balance':gap,
-                'Net payable':net,
+              const SizedBox(height: 20),
+              Text(
+                'How this bill adds up',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              for (final row in {
+                if (statement.previousDues != null) 'Opening balance': opening,
+                'New spends': spend,
+                'EMIs': emi,
+                'Fees & GST': fees,
+                'Credits': -credits,
+                if (gap != 0) 'Unexplained balance': gap,
+                'Net payable': net,
               }.entries)
-                Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[
-                  Expanded(child:Text(row.key)),Text('\u20B9${Money.edit(row.value/100)}',style:Theme.of(context).textTheme.bodyMedium!.tabular),
-                ])),
-              if(gap!=0) const Text('Check the statement for carry-forward balances or rows the parser missed.'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(row.key)),
+                      Text(
+                        '\u20B9${Money.edit(row.value / 100)}',
+                        style: Theme.of(context).textTheme.bodyMedium!.tabular,
+                      ),
+                    ],
+                  ),
+                ),
+              if (gap != 0)
+                const Text(
+                  'Check the statement for carry-forward balances or rows the parser missed.',
+                ),
               // Extended summary fields (schema v4)
               if (statement.previousDues != null ||
                   statement.paymentsCredits != null ||
@@ -380,9 +406,8 @@ class _StatementOverviewScreenState
                   children: [
                     Text(
                       'SPEND BY CATEGORY',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            letterSpacing: 1.2,
-                          ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(letterSpacing: 1.2),
                     ),
                     const Spacer(),
                     if (_selectedCategory != null)
@@ -414,18 +439,18 @@ class _StatementOverviewScreenState
                         _CategoryBarRow(
                           category: entry.key,
                           amount: entry.value,
-                          fraction:
-                              totalDebit > 0 ? entry.value / totalDebit : 0.0,
+                          fraction: totalDebit > 0
+                              ? entry.value / totalDebit
+                              : 0.0,
                           selected: _selectedCategory == entry.key,
                           color: _categoryColor(entry.key),
                           onTap: () {
                             HapticFeedback.selectionClick();
                             setState(() {
                               _filter = _LedgerFilter.all;
-                              _selectedCategory =
-                                  _selectedCategory == entry.key
-                                      ? null
-                                      : entry.key;
+                              _selectedCategory = _selectedCategory == entry.key
+                                  ? null
+                                  : entry.key;
                             });
                           },
                         ),
@@ -438,9 +463,8 @@ class _StatementOverviewScreenState
               // Ledger Header + Search + Filters
               Text(
                 'TRANSACTIONS (${visibleTxs.length})',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      letterSpacing: 1.2,
-                    ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(letterSpacing: 1.2),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -467,7 +491,8 @@ class _StatementOverviewScreenState
                   children: [
                     _FilterChipPill(
                       label: 'All',
-                      selected: _filter == _LedgerFilter.all &&
+                      selected:
+                          _filter == _LedgerFilter.all &&
                           _selectedCategory == null,
                       onTap: () {
                         HapticFeedback.selectionClick();
@@ -791,7 +816,9 @@ class _FeeAlertBanner extends StatelessWidget {
                   borderRadius: BorderRadius.circular(FolioRadius.sm),
                 ),
                 child: Icon(
-                  isSevere ? LucideIcons.circleAlert : LucideIcons.triangleAlert,
+                  isSevere
+                      ? LucideIcons.circleAlert
+                      : LucideIcons.triangleAlert,
                   color: color,
                   size: 19,
                 ),
@@ -1071,8 +1098,8 @@ class _TransactionRow extends StatelessWidget {
                   color: tx.isCredit
                       ? context.folioSuccess
                       : (tx.isFlaggedFee
-                          ? context.folioWarning
-                          : context.folioTextPrimary),
+                            ? context.folioWarning
+                            : context.folioTextPrimary),
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
                 ).tabular,

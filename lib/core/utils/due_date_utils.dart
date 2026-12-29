@@ -90,13 +90,25 @@ abstract final class DueDateUtils {
   }
 
   /// Human-readable pill text for loans / EMIs.
+  static DateTime emiDate(int day, {required bool paid, DateTime? now}) {
+    final date = now ?? DateTime.now();
+    final month = date.month + (paid ? 1 : 0);
+    return DateTime(date.year, month, clampDay(date.year, month, day));
+  }
+
   static String loanStatusLabel({
     required int emiDay,
     required bool isPaid,
     DateTime? now,
   }) {
     if (isPaid) return 'Paid this month';
-    final days = daysUntilDue(emiDay, now: now);
+    final date = now ?? DateTime.now();
+    final days = emiDate(
+      emiDay,
+      paid: false,
+      now: date,
+    ).difference(DateTime(date.year, date.month, date.day)).inDays;
+    if (days < 0) return 'EMI overdue by ${-days}d';
     if (days == 0) return 'EMI due today';
     if (days == 1) return 'EMI due tomorrow';
     return 'EMI due in $days days';

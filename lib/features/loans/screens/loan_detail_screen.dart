@@ -1,4 +1,5 @@
 import '../emi_action.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -25,9 +26,9 @@ class LoanDetailScreen extends ConsumerWidget {
     final loans = ref.watch(loansProvider).value ?? const [];
     final banks = ref.watch(bankAccountsProvider).value ?? const [];
     final loan = loans.cast<LoanEntry?>().firstWhere(
-          (l) => l?.id == loanId,
-          orElse: () => null,
-        );
+      (l) => l?.id == loanId,
+      orElse: () => null,
+    );
     final remindersEnabled = ref.watch(appSettingsProvider).remindersEnabled;
 
     if (loan == null) {
@@ -40,9 +41,9 @@ class LoanDetailScreen extends ConsumerWidget {
     final linkedBank = loan.linkedBankAccountId == null
         ? null
         : banks.cast<BankAccountEntry?>().firstWhere(
-              (b) => b?.id == loan.linkedBankAccountId,
-              orElse: () => null,
-            );
+            (b) => b?.id == loan.linkedBankAccountId,
+            orElse: () => null,
+          );
     final historyAsync = ref.watch(
       paymentHistoryProvider((entityType: 'loan', entityId: loan.id)),
     );
@@ -50,8 +51,10 @@ class LoanDetailScreen extends ConsumerWidget {
     final progress = loan.totalEmis > 0
         ? (loan.paidEmis / loan.totalEmis).clamp(0.0, 1.0)
         : 0.0;
-    final remainingEmis =
-        (loan.totalEmis - loan.paidEmis).clamp(0, loan.totalEmis);
+    final remainingEmis = (loan.totalEmis - loan.paidEmis).clamp(
+      0,
+      loan.totalEmis,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -152,8 +155,9 @@ class LoanDetailScreen extends ConsumerWidget {
                           value: progress,
                           minHeight: 6,
                           backgroundColor: Colors.black.withValues(alpha: 0.3),
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(skin.accentColor),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            skin.accentColor,
+                          ),
                         ),
                       ),
                       const SizedBox(height: FolioSpacing.xs),
@@ -187,7 +191,10 @@ class LoanDetailScreen extends ConsumerWidget {
                 _InfoRow(
                   label: 'Next Debit Date',
                   value: DueDateUtils.formatFull(
-                    DueDateUtils.nextDueDate(loan.emiDay),
+                    DueDateUtils.emiDate(
+                      loan.emiDay,
+                      paid: loan.isPaidThisMonth,
+                    ),
                   ),
                 ),
                 const Divider(height: FolioSpacing.lg),
@@ -219,7 +226,7 @@ class LoanDetailScreen extends ConsumerWidget {
                   ? null
                   : () {
                       HapticFeedback.mediumImpact();
-                      confirmEmi(context,ref,loan,remindersEnabled);
+                      confirmEmi(context, ref, loan, remindersEnabled);
                     },
               style: FilledButton.styleFrom(
                 backgroundColor: loan.isPaidThisMonth
@@ -247,10 +254,7 @@ class LoanDetailScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: FolioSpacing.xl),
-          Text(
-            'EMI HISTORY',
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
+          Text('EMI HISTORY', style: Theme.of(context).textTheme.labelSmall),
           const SizedBox(height: FolioSpacing.sm),
           historyAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
@@ -340,11 +344,7 @@ class LoanDetailScreen extends ConsumerWidget {
 }
 
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.label,
-    required this.value,
-    this.valueColor,
-  });
+  const _InfoRow({required this.label, required this.value, this.valueColor});
 
   final String label;
   final String value;

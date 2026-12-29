@@ -55,7 +55,7 @@ class ImapSyncBatchResult {
 /// - Raw email bodies are parsed in RAM and discarded immediately.
 class ImapSyncService {
   ImapSyncService({NetworkPolicyGuard? policyGuard})
-      : _guard = policyGuard ?? NetworkPolicyGuard();
+    : _guard = policyGuard ?? NetworkPolicyGuard();
 
   final NetworkPolicyGuard _guard;
 
@@ -114,11 +114,12 @@ class ImapSyncService {
     int lastUid = 0,
     int maxMessages = 25,
   }) {
-    final filtered = allUids
-        .where((u) => u > 0 && u > lastUid && !processedUids.contains(u))
-        .toSet()
-        .toList()
-      ..sort((a, b) => b.compareTo(a));
+    final filtered =
+        allUids
+            .where((u) => u > 0 && u > lastUid && !processedUids.contains(u))
+            .toSet()
+            .toList()
+          ..sort((a, b) => b.compareTo(a));
     if (filtered.length > maxMessages) {
       return filtered.sublist(0, maxMessages);
     }
@@ -184,14 +185,18 @@ class ImapSyncService {
           ? 'UID SEARCH UID ${lastUid + 1}:*'
           : 'UID SEARCH SINCE ${_formatImapDate(DateTime.now().subtract(Duration(days: lookbackDays)))}';
       final searchResp = await conn.sendCommand(searchCmd);
-      if(!searchResp.ok) throw const NetworkPolicyException('Mail search failed. Try again.');
+      if (!searchResp.ok) {
+        throw const NetworkPolicyException('Mail search failed. Try again.');
+      }
       final rawUids = _parseSearchUids(searchResp.lines);
       // The initial window intentionally takes only the newest 25. Incremental
       // pages must consume contiguous UIDs before advancing their cursor.
       if (lastUid > 0) {
-        rawUids.removeWhere((uid) => uid <= lastUid || processedUids.contains(uid));
+        rawUids.removeWhere(
+          (uid) => uid <= lastUid || processedUids.contains(uid),
+        );
         rawUids.sort();
-        if(rawUids.length>maxMessages) rawUids.length=maxMessages;
+        if (rawUids.length > maxMessages) rawUids.length = maxMessages;
       }
       final targetUids = selectNewestTargetUids(
         rawUids,
@@ -222,7 +227,9 @@ class ImapSyncService {
         final headerResp = await conn.sendCommand(
           'UID FETCH $uid (BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE)])',
         );
-        if(!headerResp.ok) throw const NetworkPolicyException('Could not read mail headers.');
+        if (!headerResp.ok) {
+          throw const NetworkPolicyException('Could not read mail headers.');
+        }
         final headerText = headerResp.rawBody;
         final subject = _extractHeader(headerText, 'Subject');
         final from = _extractHeader(headerText, 'From');
@@ -230,13 +237,12 @@ class ImapSyncService {
 
         if (!_matchesBankFilter(subject, from)) continue;
 
-        final fullResp = await conn.sendCommand(
-          'UID FETCH $uid (BODY.PEEK[])',
-        );
-        if(!fullResp.ok) throw const NetworkPolicyException('Could not fetch message.');
+        final fullResp = await conn.sendCommand('UID FETCH $uid (BODY.PEEK[])');
+        if (!fullResp.ok) {
+          throw const NetworkPolicyException('Could not fetch message.');
+        }
         final rawMessage = fullResp.rawBody;
-        final msgDateMs =
-            _tryParseRfcDate(dateHeader)?.millisecondsSinceEpoch;
+        final msgDateMs = _tryParseRfcDate(dateHeader)?.millisecondsSinceEpoch;
 
         // Extract plain-text alert body (in memory only) for unbilled spend parsing.
         final plainText = _extractPlainTextBody(rawMessage);
@@ -305,7 +311,10 @@ class ImapSyncService {
     final uids = <int>[];
     for (final line in lines) {
       if (!line.startsWith('* SEARCH')) continue;
-      final parts = line.substring('* SEARCH'.length).trim().split(RegExp(r'\s+'));
+      final parts = line
+          .substring('* SEARCH'.length)
+          .trim()
+          .split(RegExp(r'\s+'));
       for (final p in parts) {
         final v = int.tryParse(p);
         if (v != null && v > 0) uids.add(v);
@@ -327,11 +336,14 @@ class ImapSyncService {
   static DateTime? _tryParseRfcDate(String raw) {
     if (raw.trim().isEmpty) return null;
     try {
-      final zone = RegExp(r'([+-])(\d{2})(\d{2})(?:\s+\(.*\))?$').firstMatch(raw.trim());
-      if(zone == null) return HttpDate.parse(raw.trim());
-      final utc = HttpDate.parse('${raw.trim().substring(0,zone.start)}GMT');
-      final minutes = int.parse(zone[2]!)*60 + int.parse(zone[3]!);
-      return utc.subtract(Duration(minutes:zone[1]=='-' ? -minutes : minutes));
+      final zone = RegExp(r'([+-])(\d{2})(\d{2})(?:\s+\(.*\))?$')
+          .firstMatch(raw.trim());
+      if (zone == null) return HttpDate.parse(raw.trim());
+      final utc = HttpDate.parse('${raw.trim().substring(0, zone.start)}GMT');
+      final minutes = int.parse(zone[2]!) * 60 + int.parse(zone[3]!);
+      return utc.subtract(
+        Duration(minutes: zone[1] == '-' ? -minutes : minutes),
+      );
     } catch (_) {
       return null;
     }
@@ -339,9 +351,10 @@ class ImapSyncService {
 
   static String _extractPlainTextBody(String rawMime) {
     final normalized = rawMime.replaceAll('\r\n', '\n');
-    final boundaryMatch =
-        RegExp(r'boundary="?([^"\r\n;]+)"?', caseSensitive: false)
-            .firstMatch(normalized);
+    final boundaryMatch = RegExp(
+      r'boundary="?([^"\r\n;]+)"?',
+      caseSensitive: false,
+    ).firstMatch(normalized);
 
     if (boundaryMatch == null) {
       final sep = normalized.indexOf('\n\n');
@@ -358,8 +371,10 @@ class ImapSyncService {
         final body = part.substring(sep + 2).trim();
         if (part.toLowerCase().contains('base64')) {
           try {
-            return utf8.decode(base64.decode(body.replaceAll(RegExp(r'\s+'), '')),
-                allowMalformed: true);
+            return utf8.decode(
+              base64.decode(body.replaceAll(RegExp(r'\s+'), '')),
+              allowMalformed: true,
+            );
           } catch (_) {
             continue;
           }
@@ -383,9 +398,10 @@ class ImapSyncService {
     String rawMime,
   ) {
     final normalized = rawMime.replaceAll('\r\n', '\n');
-    final boundaryMatch =
-        RegExp(r'boundary="?([^"\r\n;]+)"?', caseSensitive: false)
-            .firstMatch(normalized);
+    final boundaryMatch = RegExp(
+      r'boundary="?([^"\r\n;]+)"?',
+      caseSensitive: false,
+    ).firstMatch(normalized);
     if (boundaryMatch == null) return const [];
 
     final boundary = '--${boundaryMatch.group(1)!}';
@@ -394,13 +410,17 @@ class ImapSyncService {
 
     for (final part in parts) {
       final lower = part.toLowerCase();
-      if (lower.contains('content-type: multipart/') && part.contains('boundary=')) {
-        results.addAll(_extractPdfAttachments(uid,subject,part));
+      if (lower.contains('content-type: multipart/') &&
+          part.contains('boundary=')) {
+        results.addAll(_extractPdfAttachments(uid, subject, part));
         continue;
       }
-      final isPdf = lower.contains('application/pdf') ||
-          RegExp(r'filename="?[^"\n]+\.pdf"?', caseSensitive: false)
-              .hasMatch(part);
+      final isPdf =
+          lower.contains('application/pdf') ||
+          RegExp(
+            r'filename="?[^"\n]+\.pdf"?',
+            caseSensitive: false,
+          ).hasMatch(part);
       if (!isPdf) continue;
 
       final sep = part.indexOf('\n\n');
@@ -438,18 +458,25 @@ class ImapSyncService {
   }
 
   static String _decodeQuotedPrintable(String input) {
-    return input
-        .replaceAll('=\n', '')
-        .replaceAllMapped(RegExp(r'=([0-9A-Fa-f]{2})'), (m) {
-      final code = int.tryParse(m.group(1)!, radix: 16);
-      return code != null ? String.fromCharCode(code) : m.group(0)!;
-    });
+    return input.replaceAll('=\n', '').replaceAllMapped(
+      RegExp(r'=([0-9A-Fa-f]{2})'),
+      (m) {
+        final code = int.tryParse(m.group(1)!, radix: 16);
+        return code != null ? String.fromCharCode(code) : m.group(0)!;
+      },
+    );
   }
 
   static String _stripTags(String html) {
     return html
-        .replaceAll(RegExp(r'<style[^>]*>[\s\S]*?</style>', caseSensitive: false), ' ')
-        .replaceAll(RegExp(r'<script[^>]*>[\s\S]*?</script>', caseSensitive: false), ' ')
+        .replaceAll(
+          RegExp(r'<style[^>]*>[\s\S]*?</style>', caseSensitive: false),
+          ' ',
+        )
+        .replaceAll(
+          RegExp(r'<script[^>]*>[\s\S]*?</script>', caseSensitive: false),
+          ' ',
+        )
         .replaceAll(RegExp(r'<[^>]+>'), ' ')
         .replaceAll('&nbsp;', ' ')
         .replaceAll('&amp;', '&')
@@ -537,7 +564,10 @@ class _ImapConnection {
     while (true) {
       final line = await readLine();
       if (line.startsWith('$tag ')) {
-        final ok = line.substring(tag.length + 1).toUpperCase().startsWith('OK');
+        final ok = line
+            .substring(tag.length + 1)
+            .toUpperCase()
+            .startsWith('OK');
         return _ImapResponse(ok: ok, lines: lines, rawBody: bodyBuf.toString());
       }
       lines.add(line);
@@ -551,7 +581,11 @@ class _ImapConnection {
         bodyBuf.write(utf8.decode(litBytes, allowMalformed: true));
       }
       if (_closed && _buffer.isEmpty) {
-        return _ImapResponse(ok: false, lines: lines, rawBody: bodyBuf.toString());
+        return _ImapResponse(
+          ok: false,
+          lines: lines,
+          rawBody: bodyBuf.toString(),
+        );
       }
     }
   }

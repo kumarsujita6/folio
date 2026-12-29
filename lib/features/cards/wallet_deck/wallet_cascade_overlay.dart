@@ -73,10 +73,9 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
 
         // Order cards so the active/collapsing-front card sits at index 0
         // (rendered last with highest z-index at the bottom of the stack).
-        final frontId =
-            isCollapsing && controller.collapsingFrontCardId != null
-                ? controller.collapsingFrontCardId!
-                : activeCardId;
+        final frontId = isCollapsing && controller.collapsingFrontCardId != null
+            ? controller.collapsingFrontCardId!
+            : activeCardId;
         final frontIdx = cards.indexWhere((c) => c.id == frontId);
         final safeFrontIdx = frontIdx >= 0 ? frontIdx : 0;
         final orderedFrontFirst = <CreditCardEntry>[
@@ -105,24 +104,25 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
                     );
 
                     final bgCount = orderedFrontFirst.length - 1;
-                    // Dynamic vertical peek per background card: clamp(54, 72)dp.
+                    // Dynamic vertical peek per background card: clamp(64, 104)dp.
                     final rawStep = bgCount > 0
                         ? (availH - cardH - 20.0) / bgCount
                         : 64.0;
-                    final peekStep = rawStep.clamp(54.0, 72.0);
+                    final peekStep = rawStep.clamp(64.0, 104.0);
                     final stackContentH = cardH + (bgCount * peekStep) + 16.0;
                     final needsScroll = stackContentH > availH;
                     final frontBaseTop = needsScroll
                         ? (bgCount * peekStep) + 8.0
-                        : math.max(
-                            bgCount * peekStep,
-                            availH - cardH - 12.0,
-                          );
+                        : (availH - stackContentH) * .32 +
+                              bgCount * peekStep +
+                              8;
 
                     // Stage C / D fade for overlay header & footer.
                     final uiAlpha = isCollapsing
-                        ? (1.0 - (controller.collapseProgress / 0.35))
-                            .clamp(0.0, 1.0)
+                        ? (1.0 - (controller.collapseProgress / 0.35)).clamp(
+                            0.0,
+                            1.0,
+                          )
                         : controller.cascadeProgress.clamp(0.0, 1.0);
 
                     return Column(
@@ -133,7 +133,9 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
                           child: SizedBox(
                             height: topHeaderH,
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
                               child: Row(
                                 children: [
                                   Flexible(
@@ -208,9 +210,11 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
                                 clipBehavior: Clip.none,
                                 children: [
                                   // Render back-to-front so depth 0 (active front card) has highest z-index.
-                                  for (int depth = orderedFrontFirst.length - 1;
-                                      depth >= 0;
-                                      depth--)
+                                  for (
+                                    int depth = orderedFrontFirst.length - 1;
+                                    depth >= 0;
+                                    depth--
+                                  )
                                     _buildCascadeCard(
                                       context: context,
                                       card: orderedFrontFirst[depth],
@@ -235,8 +239,9 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
                           child: SizedBox(
                             height: bottomFooterH,
                             child: Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 20),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
                               child: Row(
                                 children: [
                                   Expanded(
@@ -356,7 +361,8 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
       } else {
         final visibleEdge = depth <= 4;
         final compressedTop = frontBaseTop - (depth * 3.5);
-        top = targetTop + (compressedTop - targetTop) * eased1 + heroAnchorOffset;
+        top =
+            targetTop + (compressedTop - targetTop) * eased1 + heroAnchorOffset;
         scale = 1.0 - (0.02 * depth * eased1);
         shade = (depth * 0.08 * eased1).clamp(0.0, 0.34);
 
@@ -375,9 +381,7 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
         : (card.totalDue - card.paidAmount).clamp(0.0, double.infinity);
     final isPaid = card.isPaidThisCycle || rem <= 0;
     final badge = _badgeFor(card, isPaid, rem);
-    final amountStr = isPaid
-        ? 'PAID'
-        : CurrencyFormatter.formatInr(rem);
+    final amountStr = isPaid ? 'PAID' : CurrencyFormatter.formatInr(rem);
 
     return Positioned(
       key: ValueKey('cascade_card_${card.id}'),

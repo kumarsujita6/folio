@@ -1,3 +1,5 @@
+import '../../shell/demo_vault.dart';
+
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,7 +26,7 @@ import '../wallet_deck/folio_wallet_deck.dart';
 import '../wallet_deck/wallet_cascade_overlay.dart';
 import '../wallet_deck/wallet_deck_controller.dart';
 import '../widgets/card_form_sheet.dart';
-import '../widgets/cash_flow_pill.dart';
+
 import '../widgets/log_spend_sheet.dart';
 import '../widgets/odometer_amount.dart';
 import '../widgets/upi_pay_sheet.dart';
@@ -89,7 +91,6 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
 
   @override
   void dispose() {
-
     _scrollCtrl.dispose();
     _deckCtrl.removeListener(_onDeckChanged);
     _deckCtrl.dispose();
@@ -106,7 +107,8 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
       selectedCardId: tappedId,
       disableAnimations: disableAnim,
       onPromote: () {
-        final inDeckFilter = filter != CardsFilterMode.unbilledSpends &&
+        final inDeckFilter =
+            filter != CardsFilterMode.unbilledSpends &&
             effectiveCards.any((c) => c.id == tappedId);
         if (!inDeckFilter) {
           ref
@@ -134,7 +136,8 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
     if (_lastCardCount == allCards.length) return;
     final prev = _lastCardCount;
     _lastCardCount = allCards.length;
-    final shouldReveal = (prev == -1 &&
+    final shouldReveal =
+        (prev == -1 &&
             allCards.isNotEmpty &&
             !_deckCtrl.hasPlayedInitialEntry) ||
         (prev >= 0 && allCards.length > prev);
@@ -148,7 +151,11 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
     }
   }
 
-  void _openUpiPay(CreditCardEntry card) => UpiPaySheet.show(context,card:card,remainingAmount:card.totalDue-card.paidAmount);
+  void _openUpiPay(CreditCardEntry card) => UpiPaySheet.show(
+    context,
+    card: card,
+    remainingAmount: card.totalDue - card.paidAmount,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -160,24 +167,36 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
     final latestStatements =
         ref.watch(latestStatementsByCardProvider).value ?? const {};
     final pendingSms = ref.watch(pendingSmsUpdatesProvider);
-    final byId = {for(final c in ref.watch(creditCardsProvider).value ?? <CreditCardEntry>[]) c.id:c};
-    final unbilledTxs = (ref.watch(unbilledTransactionsProvider).value ?? const [])
-        .where((t) => byId.containsKey(t.cardId) && BillingCycleUtils.isUnbilledSpendDate(byId[t.cardId]!,t.txDate)).toList();
+    final byId = {
+      for (final c
+          in ref.watch(creditCardsProvider).value ?? <CreditCardEntry>[])
+        c.id: c,
+    };
+    final unbilledTxs =
+        (ref.watch(unbilledTransactionsProvider).value ?? const [])
+            .where(
+              (t) =>
+                  byId.containsKey(t.cardId) &&
+                  BillingCycleUtils.isUnbilledSpendDate(
+                    byId[t.cardId]!,
+                    t.txDate,
+                  ),
+            )
+            .toList();
 
     final unbilledByCard = <int, double>{};
     double totalUnbilled = 0.0;
     for (final tx in unbilledTxs) {
       final delta = tx.isCredit ? -tx.amount : tx.amount;
       unbilledByCard[tx.cardId] = (unbilledByCard[tx.cardId] ?? 0.0) + delta;
-      totalUnbilled += delta;
     }
-    if (totalUnbilled < 0) totalUnbilled = 0.0;
+    totalUnbilled = unbilledByCard.values
+        .where((v) => v > 0)
+        .fold(0.0, (s, v) => s + v);
 
     return cardsAsync.when(
       loading: () => const Scaffold(
-        body: SafeArea(
-          child: Center(child: CircularProgressIndicator()),
-        ),
+        body: SafeArea(child: Center(child: CircularProgressIndicator())),
       ),
       error: (err, _) => Scaffold(
         body: SafeArea(
@@ -201,8 +220,9 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
               }).toList()
             : allCards;
 
-        final effectiveCards =
-            visibleCards.isNotEmpty ? visibleCards : allCards;
+        final effectiveCards = visibleCards.isNotEmpty
+            ? visibleCards
+            : allCards;
 
         final activeCard = effectiveCards.isEmpty
             ? null
@@ -214,8 +234,8 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
         final ambientAccent = activeCard != null
             ? CardSkins.byId(activeCard.skinId).accentColor
             : (context.isDark
-                ? FolioColors.champagneGold
-                : const Color(0xFF64748B));
+                  ? FolioColors.champagneGold
+                  : const Color(0xFF64748B));
 
         final heroScale = 1.0 - (_headerCollapse * 0.035);
         final heroOpacity = (1.0 - (_headerCollapse * 0.25)).clamp(0.75, 1.0);
@@ -263,7 +283,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                             Row(
                               children: [
                                 Text(
-                                  'Folio',
+                                  'Wallet',
                                   style: TextStyle(
                                     color: context.folioTextPrimary,
                                     fontSize: 24,
@@ -366,15 +386,9 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                 index: 0,
                                 child: _EditorialBalanceHeader(
                                   summary: summary,
-                                  accentColor: summary.totalRemainingDue <= 0
+                                  accentColor: summary.remainingCardDue <= 0
                                       ? context.folioSuccess
                                       : context.folioChampagne,
-                                  onTapCashFlow: () {
-                                    HapticFeedback.lightImpact();
-                                    ref
-                                        .read(selectedTabProvider.notifier)
-                                        .setTab(2);
-                                  },
                                 ),
                               ),
                             ),
@@ -404,14 +418,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                             index: 1,
                             child: _EmptyCardsState(
                               onAdd: () => CardFormSheet.show(context),
-                              onLoadSample: () async {
-                                HapticFeedback.mediumImpact();
-                                await ref
-                                    .read(folioRepositoryProvider)
-                                    .loadSampleData(
-                                      remindersEnabled: remindersEnabled,
-                                    );
-                              },
+                              onLoadSample: () => DemoVault.show(context),
                             ),
                           )
                         else ...[
@@ -428,13 +435,16 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                   vertical: FolioSpacing.xs + 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: context.folioSuccess
-                                      .withValues(alpha: 0.12),
-                                  borderRadius:
-                                      BorderRadius.circular(FolioRadius.pill),
+                                  color: context.folioSuccess.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    FolioRadius.pill,
+                                  ),
                                   border: Border.all(
-                                    color: context.folioSuccess
-                                        .withValues(alpha: 0.28),
+                                    color: context.folioSuccess.withValues(
+                                      alpha: 0.28,
+                                    ),
                                     width: FolioBorders.hairline,
                                   ),
                                 ),
@@ -468,8 +478,10 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                               activeCard: activeCard,
                               latestStatement: latestStatements[activeCard.id],
                               unbilledTotal:
-                                  (unbilledByCard[activeCard.id] ?? 0.0)
-                                      .clamp(0.0, double.infinity),
+                                  (unbilledByCard[activeCard.id] ?? 0.0).clamp(
+                                    0.0,
+                                    double.infinity,
+                                  ),
                               scrollController: _scrollCtrl,
                               onOpenCascade: () {
                                 _deckCtrl.openExpandedStack(
@@ -505,21 +517,38 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                               },
                               onOpenStatement:
                                   latestStatements[activeCard.id] == null
-                                      ? null
-                                      : () {
-                                          HapticFeedback.selectionClick();
-                                          final stmt =
-                                              latestStatements[activeCard.id]!;
-                                          Navigator.of(context).push(
-                                            MaterialPageRoute<void>(
-                                              builder: (_) =>
-                                                  StatementOverviewScreen(
+                                  ? null
+                                  : () {
+                                      HapticFeedback.selectionClick();
+                                      final stmt =
+                                          latestStatements[activeCard.id]!;
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              StatementOverviewScreen(
                                                 statementId: stmt.id,
                                                 cardId: activeCard.id,
                                               ),
-                                            ),
-                                          );
-                                        },
+                                        ),
+                                      );
+                                    },
+                            ),
+                          if (summary.totalCardDue > 0)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: FolioSpacing.lg,
+                              ),
+                              child: Text(
+                                '${CurrencyFormatter.formatInr(summary.totalCardPaid)} paid of ${CurrencyFormatter.formatInr(summary.totalCardDue)} across all cards',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall!
+                                    .tabular
+                                    .copyWith(
+                                      color: context.folioTextSecondary,
+                                    ),
+                              ),
                             ),
                         ],
                       ],
@@ -569,12 +598,10 @@ class _EditorialBalanceHeader extends StatelessWidget {
   const _EditorialBalanceHeader({
     required this.summary,
     required this.accentColor,
-    required this.onTapCashFlow,
   });
 
   final CashFlowSummary summary;
   final Color accentColor;
-  final VoidCallback onTapCashFlow;
 
   @override
   Widget build(BuildContext context) {
@@ -590,39 +617,37 @@ class _EditorialBalanceHeader extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                'TOTAL REMAINING DUE',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontSize: 10.5,
-                      color: context.folioTextMuted,
-                    ),
+                'CARD BILLS DUE',
+                style: Theme.of(context).textTheme.labelSmall,
               ),
             ),
-            const SizedBox(width: FolioSpacing.xs),
-            CashFlowPill(
-              summary: summary,
-              compact: true,
-              onTap: onTapCashFlow,
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: OdometerAmount(
+                  amount: summary.remainingCardDue,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -.8,
+                    color: context.folioTextPrimary,
+                  ),
+                ),
+              ),
             ),
           ],
-        ),
-        const SizedBox(height: 4),
-        OdometerAmount(
-          amount: summary.totalRemainingDue,
-          style: TextStyle(
-            fontFamily: FolioTypography.fontFamily,
-            color: context.folioTextPrimary,
-            fontSize: 38,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -1.4,
-            height: 1.06,
-          ),
         ),
         const SizedBox(height: 8),
         // Ultra-thin 4dp glowing progress hairline
         TweenAnimationBuilder<double>(
-          tween: Tween<double>(end: summary.paidProgress.clamp(0.0, 1.0)),
+          tween: Tween<double>(
+            end: summary.totalCardDue == 0
+                ? 0.0
+                : (summary.totalCardPaid / summary.totalCardDue).clamp(
+                    0.0,
+                    1.0,
+                  ),
+          ),
           duration: FolioMotion.durationOf(context, FolioMotion.weighted),
           curve: FolioMotion.curveOf(context, FolioMotion.easeOut),
           builder: (context, value, _) {
@@ -646,8 +671,7 @@ class _EditorialBalanceHeader extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           color: accentColor,
-                          borderRadius:
-                              BorderRadius.circular(FolioRadius.pill),
+                          borderRadius: BorderRadius.circular(FolioRadius.pill),
                           boxShadow: isDark
                               ? [
                                   BoxShadow(
@@ -663,17 +687,6 @@ class _EditorialBalanceHeader extends StatelessWidget {
               ),
             );
           },
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '${CurrencyFormatter.formatInr(summary.totalMonthlyPaid)} paid of ${CurrencyFormatter.formatInr(summary.totalMonthlyDue)}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: context.folioTextSecondary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w500,
-          ).tabular,
         ),
       ],
     );
@@ -701,10 +714,8 @@ class _EditorialUnbilledHeader extends StatelessWidget {
                 'UNBILLED SPENDS',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontSize: 10.5,
-                      color: context.folioTextMuted,
-                    ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(fontSize: 10.5, color: context.folioTextMuted),
               ),
             ),
             Text(
@@ -768,10 +779,10 @@ class _LiquidSegmentedSwitcherState extends State<_LiquidSegmentedSwitcher>
   late final AnimationController _slideCtrl;
 
   static int _indexOf(CardsFilterMode m) => switch (m) {
-        CardsFilterMode.totalDue => 0,
-        CardsFilterMode.unbilledSpends => 1,
-        CardsFilterMode.allAccounts => 2,
-      };
+    CardsFilterMode.totalDue => 0,
+    CardsFilterMode.unbilledSpends => 1,
+    CardsFilterMode.allAccounts => 2,
+  };
 
   @override
   void initState() {
@@ -942,10 +953,7 @@ class _SegmentTabButton extends StatelessWidget {
 }
 
 class _CascadeChromeFade extends StatelessWidget {
-  const _CascadeChromeFade({
-    required this.controller,
-    required this.child,
-  });
+  const _CascadeChromeFade({required this.controller, required this.child});
 
   final WalletDeckController controller;
   final Widget child;
@@ -983,8 +991,8 @@ class _SmsUpdatesPill extends StatelessWidget {
     final message = onlyPayments
         ? '$count card payment${count == 1 ? '' : 's'} detected \u00B7 Review'
         : (paymentCount > 0
-            ? '$count update${count == 1 ? '' : 's'} ($paymentCount payment) \u00B7 Review'
-            : '$count new bank update${count == 1 ? '' : 's'} \u00B7 Review');
+              ? '$count update${count == 1 ? '' : 's'} ($paymentCount payment) \u00B7 Review'
+              : '$count new bank update${count == 1 ? '' : 's'} \u00B7 Review');
     return FolioGlassPill(
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: FolioSpacing.md),
@@ -998,10 +1006,7 @@ class _SmsUpdatesPill extends StatelessWidget {
               shape: BoxShape.circle,
               color: amber,
               boxShadow: [
-                BoxShadow(
-                  color: amber.withValues(alpha: 0.65),
-                  blurRadius: 8,
-                ),
+                BoxShadow(color: amber.withValues(alpha: 0.65), blurRadius: 8),
               ],
             ),
           ),
@@ -1065,14 +1070,18 @@ class _UnbilledCycleSection extends StatelessWidget {
               ),
               boxShadow: context.folioCardShadow,
             ),
-            child: const Text('Add a credit card to track live unbilled usage.'),
+            child: const Text(
+              'Add a credit card to track live unbilled usage.',
+            ),
           )
         else
           for (final card in cards) ...[
             _UnbilledCardTile(
               card: card,
-              unbilled:
-                  (unbilledByCard[card.id] ?? 0.0).clamp(0.0, double.infinity),
+              unbilled: (unbilledByCard[card.id] ?? 0.0).clamp(
+                0.0,
+                double.infinity,
+              ),
               onLogSpend: () => onLogSpend(card),
               onTap: () => onOpenCard(card),
             ),
@@ -1084,9 +1093,8 @@ class _UnbilledCycleSection extends StatelessWidget {
             padding: const EdgeInsets.only(left: 4, bottom: FolioSpacing.xs),
             child: Text(
               'RECENT UNBILLED LEDGER',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: context.folioTextMuted,
-                  ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: context.folioTextMuted),
             ),
           ),
           for (final tx in unbilledTxs.take(15))
@@ -1219,8 +1227,10 @@ class _UnbilledCardTile extends StatelessWidget {
                           const SizedBox(height: 1),
                           Text(
                             '\u2022\u2022 ${card.last4} \u00B7 Next bill in ${cycle.daysUntilNextStatement}d',
-                            style:
-                                Theme.of(context).textTheme.bodySmall?.tabular,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.tabular,
                           ),
                         ],
                       ),
@@ -1292,8 +1302,9 @@ class _UnbilledCardTile extends StatelessWidget {
                               color: isDark
                                   ? Colors.white.withValues(alpha: 0.08)
                                   : Colors.black.withValues(alpha: 0.07),
-                              borderRadius:
-                                  BorderRadius.circular(FolioRadius.pill),
+                              borderRadius: BorderRadius.circular(
+                                FolioRadius.pill,
+                              ),
                             ),
                           ),
                         ),
@@ -1304,8 +1315,9 @@ class _UnbilledCardTile extends StatelessWidget {
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 color: utilColor,
-                                borderRadius:
-                                    BorderRadius.circular(FolioRadius.pill),
+                                borderRadius: BorderRadius.circular(
+                                  FolioRadius.pill,
+                                ),
                               ),
                             ),
                           ),
@@ -1333,11 +1345,7 @@ class _UnbilledCardTile extends StatelessWidget {
 }
 
 class _TinyMetricCol extends StatelessWidget {
-  const _TinyMetricCol({
-    required this.label,
-    required this.value,
-    this.color,
-  });
+  const _TinyMetricCol({required this.label, required this.value, this.color});
 
   final String label;
   final String value;
@@ -1377,10 +1385,7 @@ class _TinyMetricCol extends StatelessWidget {
 }
 
 class _EmptyCardsState extends StatelessWidget {
-  const _EmptyCardsState({
-    required this.onAdd,
-    required this.onLoadSample,
-  });
+  const _EmptyCardsState({required this.onAdd, required this.onLoadSample});
 
   final VoidCallback onAdd;
   final VoidCallback onLoadSample;

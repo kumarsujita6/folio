@@ -688,13 +688,15 @@ class MainActivity : FlutterFragmentActivity() {
 
     private fun launchUpiUri(uriStr: String, packageName: String?): Boolean {
         return try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uriStr)).apply {
-                if (!packageName.isNullOrBlank()) {
-                    setPackage(packageName)
-                }
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val uri = Uri.parse(uriStr)
+            if (uri.scheme != "upi" || uri.host != "pay" || uri.getQueryParameter("pa").isNullOrBlank()) return false
+            val intent = Intent(Intent.ACTION_VIEW, uri)
+            if (packageName.isNullOrBlank()) {
+                if (queryInstalledUpiApps().isEmpty()) return false
+                startActivity(Intent.createChooser(intent, "Open UPI App"))
+            } else {
+                startActivity(intent.setPackage(packageName))
             }
-            startActivity(intent)
             true
         } catch (_: Exception) {
             false

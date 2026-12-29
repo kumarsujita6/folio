@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
-import '../../../core/ui/folio_toast.dart';
+
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
@@ -95,11 +95,14 @@ class CardActionBar extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: urgencyColor.withValues(alpha: isDark ? 0.14 : 0.10),
+                      color: urgencyColor.withValues(
+                        alpha: isDark ? 0.14 : 0.10,
+                      ),
                       borderRadius: BorderRadius.circular(FolioRadius.pill),
                       border: Border.all(
-                        color:
-                            urgencyColor.withValues(alpha: isDark ? 0.28 : 0.22),
+                        color: urgencyColor.withValues(
+                          alpha: isDark ? 0.28 : 0.22,
+                        ),
                         width: FolioBorders.hairline,
                       ),
                     ),
@@ -184,9 +187,9 @@ class CardActionBar extends StatelessWidget {
                     Text(
                       isEffectivelyPaid ? 'STATEMENT TOTAL' : 'REMAINING DUE',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            fontSize: 10,
-                            color: context.folioTextMuted,
-                          ),
+                        fontSize: 10,
+                        color: context.folioTextMuted,
+                      ),
                     ),
                     const SizedBox(height: 3),
                     FittedBox(
@@ -214,8 +217,8 @@ class CardActionBar extends StatelessWidget {
                       isEffectivelyPaid
                           ? cycle.nextBillLabel
                           : (card.minDue > 0
-                              ? 'Min ${CurrencyFormatter.formatInr(card.minDue)}'
-                              : 'Due ${DueDateUtils.formatShort(dueDate)}'),
+                                ? 'Min ${CurrencyFormatter.formatInr(card.minDue)}'
+                                : 'Due ${DueDateUtils.formatShort(dueDate)}'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -270,8 +273,9 @@ class CardActionBar extends StatelessWidget {
                               HapticFeedback.lightImpact();
                               onLogSpend!();
                             },
-                            borderRadius:
-                                BorderRadius.circular(FolioRadius.pill),
+                            borderRadius: BorderRadius.circular(
+                              FolioRadius.pill,
+                            ),
                             child: Ink(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
@@ -279,8 +283,9 @@ class CardActionBar extends StatelessWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: context.folioSurface2,
-                                borderRadius:
-                                    BorderRadius.circular(FolioRadius.pill),
+                                borderRadius: BorderRadius.circular(
+                                  FolioRadius.pill,
+                                ),
                                 border: Border.all(
                                   color: context.folioGlassBorder,
                                   width: FolioBorders.hairline,
@@ -317,119 +322,36 @@ class CardActionBar extends StatelessWidget {
           ),
           const SizedBox(height: FolioSpacing.md),
 
-          // Bottom action row: Copy circle, frosted Pay pill, primary Mark Paid pill
-          Row(
-            children: [
-              FolioBubbleTap(
-                child: Material(
-                  color: Colors.transparent,
-                  child: Tooltip(
-                    message: 'Copy \u20B9',
-                    child: InkWell(
-                      onTap: () async {
-                        final copyVal = CurrencyFormatter.formatForClipboard(
-                          isEffectivelyPaid ? card.totalDue : remaining,
-                        );
-                        await Clipboard.setData(ClipboardData(text: copyVal));
-                        if (context.mounted) {
-                          FolioToast.success(
-                            context,
-                            'Copied \u20B9$copyVal for ${card.bankName} \u2022\u2022 ${card.last4}',
-                          );
-                        }
-                      },
-                      customBorder: const CircleBorder(),
-                      child: Ink(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: context.folioSurface2,
-                          border: Border.all(
-                            color: context.folioGlassBorder,
-                            width: FolioBorders.hairline,
-                          ),
-                        ),
-                        child: Center(
-                          child: Icon(
-                            LucideIcons.copy,
-                            size: 16,
-                            color: context.folioTextPrimary,
-                          ),
-                        ),
+          if (remaining > 0 || isEffectivelyPaid)
+            Row(
+              children: [
+                if (remaining > 0 && onPayTap != null) ...[
+                  Expanded(
+                    child: FolioBubbleTap(
+                      child: FilledButton(
+                        onPressed: onPayTap,
+                        child: const FittedBox(child: Text('Pay Bill')),
                       ),
                     ),
                   ),
-                ),
-              ),
-              if (!isEffectivelyPaid && onPayTap != null) ...[
-                const SizedBox(width: FolioSpacing.xs),
-                FolioBubbleTap(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () {
-                        HapticFeedback.lightImpact();
-                        onPayTap!();
-                      },
-                      borderRadius: BorderRadius.circular(FolioRadius.pill),
-                      child: Ink(
-                        height: 44,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: FolioSpacing.md + 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? FolioSurfaces.darkGlass
-                              : FolioSurfaces.lightSurface2,
-                          borderRadius:
-                              BorderRadius.circular(FolioRadius.pill),
-                          border: Border.all(
-                            color: context.folioGlassBorder,
-                            width: FolioBorders.hairline,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              LucideIcons.zap,
-                              size: 15,
-                              color: context.folioChampagne,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Pay',
-                              style: TextStyle(
-                                color: context.folioTextPrimary,
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
+                  const SizedBox(width: FolioSpacing.xs),
+                ],
+                Expanded(
+                  child: FolioPaidBurstOverlay(
+                    triggerKey: card.isPaidThisCycle,
+                    child: FolioBubbleTap(
+                      child: _MorphMarkPaidButton(
+                        isPaid: card.isPaidThisCycle,
+                        onTap: () {
+                          HapticFeedback.mediumImpact();
+                          onTogglePaid();
+                        },
                       ),
                     ),
                   ),
                 ),
               ],
-              const SizedBox(width: FolioSpacing.xs),
-              Expanded(
-                child: FolioPaidBurstOverlay(
-                  triggerKey: card.isPaidThisCycle,
-                  child: FolioBubbleTap(
-                    child: _MorphMarkPaidButton(
-                      isPaid: card.isPaidThisCycle,
-                      onTap: () {
-                        HapticFeedback.mediumImpact();
-                        onTogglePaid();
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
         ],
       ),
     );
@@ -437,18 +359,16 @@ class CardActionBar extends StatelessWidget {
 }
 
 class _InlineStatementChip extends StatelessWidget {
-  const _InlineStatementChip({
-    required this.statement,
-    required this.onTap,
-  });
+  const _InlineStatementChip({required this.statement, required this.onTap});
 
   final StatementEntry statement;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final month =
-        StatementTextUtils.monthNameFromBillingMonth(statement.billingMonth);
+    final month = StatementTextUtils.monthNameFromBillingMonth(
+      statement.billingMonth,
+    );
     final hasFees = statement.totalFees > 0;
     final accent = hasFees ? context.folioWarning : context.folioSuccess;
 
@@ -501,25 +421,23 @@ class _InlineStatementChip extends StatelessWidget {
 }
 
 class _MorphMarkPaidButton extends StatelessWidget {
-  const _MorphMarkPaidButton({
-    required this.isPaid,
-    required this.onTap,
-  });
+  const _MorphMarkPaidButton({required this.isPaid, required this.onTap});
 
   final bool isPaid;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final bgColor =
-        isPaid ? FolioColors.emeraldLight : context.folioPrimaryCta;
-    final fgColor = isPaid ? Colors.white : context.folioOnPrimaryCta;
+    final bgColor = isPaid ? FolioColors.emeraldLight : context.folioSurface2;
+    final fgColor = isPaid ? Colors.white : context.folioTextPrimary;
 
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration:
-            FolioMotion.durationOf(context, const Duration(milliseconds: 280)),
+        duration: FolioMotion.durationOf(
+          context,
+          const Duration(milliseconds: 280),
+        ),
         curve: FolioMotion.curveOf(context, Curves.easeOutBack),
         height: 44,
         decoration: BoxDecoration(

@@ -193,7 +193,11 @@ class _PlotPainter extends CustomPainter {
     switch (kind) {
       case PlotKind.coverage:
       case PlotKind.utilization:
-        final fraction = hi == 0 ? 0.0 : a.first / hi;
+        final fraction = hi == 0
+            ? 0.0
+            : kind == PlotKind.coverage
+            ? a.last / hi
+            : a.first / hi;
         for (int i = 0; i < 40; i++) {
           final rect = Rect.fromLTWH(i * w / 40, 6, w / 40 - 2, 16);
           final color = kind == PlotKind.coverage
@@ -201,7 +205,16 @@ class _PlotPainter extends CustomPainter {
               : palette[0];
           canvas.drawRRect(
             RRect.fromRectAndRadius(rect, const Radius.circular(2)),
-            paint..color = i < 40 * fraction * t ? color : grid,
+            paint
+              ..color = kind == PlotKind.coverage && hi > 0
+                  ? (i >= 40 * t
+                        ? grid
+                        : a.first < a.last
+                        ? (i < 40 * t * a.first / hi ? palette[0] : color)
+                        : (i < 40 * fraction * t ? palette[0] : color))
+                  : i < 40 * fraction * t
+                  ? color
+                  : grid,
           );
         }
       case PlotKind.categories:

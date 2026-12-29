@@ -17,7 +17,7 @@ class ProceduralCardWidget extends StatelessWidget {
     required this.headerTitle,
     required this.subtitle,
     required this.last4,
-    this.network = 'Visa',
+    this.network = 'Other',
     this.badgeText,
     this.badgeColor,
     this.peekHeaderRight,

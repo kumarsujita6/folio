@@ -295,7 +295,8 @@ class _DashboardState extends ConsumerState<Dashboard> {
             ),
           ),
         ),
-        Flexible(
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 104),
           child: FittedBox(
             child: Text(_money(e.amount), style: type.titleSmall!.tabular),
           ),

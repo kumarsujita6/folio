@@ -46,7 +46,8 @@ abstract final class BankBalanceEngine {
     DateTime nextBalanceUpdatedAt,
     String nextSource,
     bool shouldInsertLedger,
-  }) evaluate({
+  })
+  evaluate({
     required BankAccountEntry account,
     required DateTime txDate,
     required double amount,
@@ -97,8 +98,9 @@ abstract final class BankBalanceEngine {
       );
     }
 
-    final signedDelta =
-        direction.toLowerCase() == 'credit' ? amount.abs() : -amount.abs();
+    final signedDelta = direction.toLowerCase() == 'credit'
+        ? amount.abs()
+        : -amount.abs();
     return (
       outcome: BankApplyOutcome.appliedDelta,
       nextBalance: Money.exact(account.currentBalance + signedDelta),
@@ -147,7 +149,9 @@ abstract final class BankBalanceEngine {
     if (tail != null && tail.isNotEmpty) {
       if (tail.length == 4) {
         final exactBoth = banks
-            .where((b) => b.last4 == tail && banksCompatible(b.bankName, bankName))
+            .where(
+              (b) => b.last4 == tail && banksCompatible(b.bankName, bankName),
+            )
             .toList();
         if (exactBoth.length == 1) return exactBoth.first;
         final exactTail = banks.where((b) => b.last4 == tail).toList();
@@ -170,8 +174,9 @@ abstract final class BankBalanceEngine {
       return null;
     }
 
-    final bankMatches =
-        banks.where((b) => banksCompatible(b.bankName, bankName)).toList();
+    final bankMatches = banks
+        .where((b) => banksCompatible(b.bankName, bankName))
+        .toList();
     return bankMatches.length == 1 ? bankMatches.first : null;
   }
 
@@ -189,7 +194,9 @@ abstract final class BankBalanceEngine {
     final tail = last4?.trim();
     if (tail != null && tail.length == 4) {
       final exactBoth = cards
-          .where((c) => c.last4 == tail && banksCompatible(c.bankName, bankName))
+          .where(
+            (c) => c.last4 == tail && banksCompatible(c.bankName, bankName),
+          )
           .toList();
       if (exactBoth.length == 1) return exactBoth.first;
       if (exactBoth.length > 1) return null;
@@ -199,8 +206,9 @@ abstract final class BankBalanceEngine {
       return null;
     }
     if (requireExactLast4) return null;
-    final bankMatches =
-        cards.where((c) => banksCompatible(c.bankName, bankName)).toList();
+    final bankMatches = cards
+        .where((c) => banksCompatible(c.bankName, bankName))
+        .toList();
     return bankMatches.length == 1 ? bankMatches.first : null;
   }
 
@@ -218,7 +226,9 @@ abstract final class BankBalanceEngine {
     final ref = now ?? DateTime.now();
     final diff = ref.difference(timestamp);
     if (diff.inSeconds < 60 && !diff.isNegative) return 'just now';
-    if (diff.inMinutes < 60 && !diff.isNegative) return '${diff.inMinutes}m ago';
+    if (diff.inMinutes < 60 && !diff.isNegative) {
+      return '${diff.inMinutes}m ago';
+    }
     if (diff.inHours < 24 && !diff.isNegative) return '${diff.inHours}h ago';
     if (diff.inDays < 7 && !diff.isNegative) return '${diff.inDays}d ago';
     return DueDateUtils.formatShort(timestamp);

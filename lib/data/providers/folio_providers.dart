@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -22,6 +23,8 @@ import '../db/app_database.dart';
 import '../repositories/folio_repository.dart';
 
 /// Overridden in `main.dart` after opening the SQLCipher encrypted vault.
+final demoModeProvider = Provider<bool>((ref) => false);
+
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   throw UnimplementedError('appDatabaseProvider must be overridden at launch');
 });
@@ -89,55 +92,65 @@ final bankAccountsProvider = StreamProvider<List<BankAccountEntry>>((ref) {
 
 final bankTransactionsProvider =
     StreamProvider.family<List<BankTransactionEntry>, int>((ref, accountId) {
-  return ref.watch(folioRepositoryProvider).watchBankTransactions(accountId);
-});
+      return ref
+          .watch(folioRepositoryProvider)
+          .watchBankTransactions(accountId);
+    });
 
 typedef HistoryKey = ({String entityType, int entityId});
 
 final paymentHistoryProvider =
     StreamProvider.family<List<PaymentHistoryEntry>, HistoryKey>((ref, key) {
-  return ref
-      .watch(folioRepositoryProvider)
-      .watchPaymentHistory(entityType: key.entityType, entityId: key.entityId);
-});
+      return ref
+          .watch(folioRepositoryProvider)
+          .watchPaymentHistory(
+            entityType: key.entityType,
+            entityId: key.entityId,
+          );
+    });
 
-final allPaymentHistoryProvider =
-    StreamProvider<List<PaymentHistoryEntry>>((ref) {
+final allPaymentHistoryProvider = StreamProvider<List<PaymentHistoryEntry>>((
+  ref,
+) {
   return ref.watch(folioRepositoryProvider).watchPaymentHistory();
 });
 
 // --- Statements (Schema v2) ---
 
-final latestStatementsByCardProvider =
-    StreamProvider<Map<int, StatementEntry>>((ref) {
-  return ref.watch(folioRepositoryProvider).watchLatestStatementsByCard();
-});
-
-final cardStatementsProvider =
-    StreamProvider.family<List<StatementEntry>, int>((ref, cardId) {
-  return ref.watch(folioRepositoryProvider).watchStatementsForCard(cardId);
-});
-
-final statementTransactionsProvider =
-    StreamProvider.family<List<StatementTransactionEntry>, int>(
-  (ref, statementId) {
-    return ref
-        .watch(folioRepositoryProvider)
-        .watchTransactionsForStatement(statementId);
+final latestStatementsByCardProvider = StreamProvider<Map<int, StatementEntry>>(
+  (ref) {
+    return ref.watch(folioRepositoryProvider).watchLatestStatementsByCard();
   },
 );
 
+final cardStatementsProvider = StreamProvider.family<List<StatementEntry>, int>(
+  (ref, cardId) {
+    return ref.watch(folioRepositoryProvider).watchStatementsForCard(cardId);
+  },
+);
+
+final statementTransactionsProvider =
+    StreamProvider.family<List<StatementTransactionEntry>, int>((
+      ref,
+      statementId,
+    ) {
+      return ref
+          .watch(folioRepositoryProvider)
+          .watchTransactionsForStatement(statementId);
+    });
+
 // --- Unified Card Transactions (Schema v4: Unbilled + Billed) ---
 
-final unbilledTransactionsProvider =
-    StreamProvider<List<CardTransactionEntry>>((ref) {
-  return ref.watch(folioRepositoryProvider).watchUnbilledTransactions();
-});
+final unbilledTransactionsProvider = StreamProvider<List<CardTransactionEntry>>(
+  (ref) {
+    return ref.watch(folioRepositoryProvider).watchUnbilledTransactions();
+  },
+);
 
 final cardTransactionsProvider =
     StreamProvider.family<List<CardTransactionEntry>, int>((ref, cardId) {
-  return ref.watch(folioRepositoryProvider).watchCardTransactions(cardId);
-});
+      return ref.watch(folioRepositoryProvider).watchCardTransactions(cardId);
+    });
 
 // --- Derived Cash-Flow Summary ---
 
@@ -290,8 +303,9 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
   }
 
   Future<void> setAllowScreenshots(bool allow) async {
-    final applied =
-        await ref.read(platformChannelProvider).setAllowScreenshots(allow);
+    final applied = await ref
+        .read(platformChannelProvider)
+        .setAllowScreenshots(allow);
     state = state.copyWith(allowScreenshots: applied);
   }
 
@@ -364,8 +378,8 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
 
 final appSettingsProvider =
     NotifierProvider<AppSettingsNotifier, AppSettingsState>(
-  AppSettingsNotifier.new,
-);
+      AppSettingsNotifier.new,
+    );
 
 // --- Pending In-Memory SMS Updates (Zero Raw SMS Storage) ---
 
@@ -401,23 +415,31 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
   }
 
   Future<void> _restore() async {
-    if(!ref.mounted) return;
+    if (!ref.mounted) return;
     final db = ref.read(appDatabaseProvider);
     final rows = await db.select(db.syncReviewItems).get();
-    if(!ref.mounted || rows.isEmpty) return;
-    await queueExternalUpdates(rows.map((r) =>
-        SmsParsedUpdate.fromReview(jsonDecode(r.payload))).toList());
+    if (!ref.mounted || rows.isEmpty) return;
+    await queueExternalUpdates(
+      rows
+          .map((r) => SmsParsedUpdate.fromReview(jsonDecode(r.payload)))
+          .toList(),
+    );
   }
 
   Future<void> _persist(List<SmsParsedUpdate> updates) async {
     final db = ref.read(appDatabaseProvider);
-    if(updates.isEmpty) return;
-    final entries = [for(final u in updates)
-      ReviewEntry(digest:await SmsPaymentGuard.dedupeKeyForUpdate(u),
-        payload:jsonEncode(u.toReview()))];
-    await db.batch((b) => b.insertAllOnConflictUpdate(db.syncReviewItems,entries));
+    if (updates.isEmpty) return;
+    final entries = [
+      for (final u in updates)
+        ReviewEntry(
+          digest: await SmsPaymentGuard.dedupeKeyForUpdate(u),
+          payload: jsonEncode(u.toReview()),
+        ),
+    ];
+    await db.batch(
+      (b) => b.insertAllOnConflictUpdate(db.syncReviewItems, entries),
+    );
   }
-
 
   Future<int> scanInbox() async {
     final result = await scanInboxWithResult(forceManual: true);
@@ -455,7 +477,9 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
     final hasPerm = await platform.hasSmsPermission();
     if (!hasPerm) return const PendingSmsScanResult(pendingCount: 0);
 
-    if(state.scanning) return PendingSmsScanResult(pendingCount:state.updates.length);
+    if (state.scanning) {
+      return PendingSmsScanResult(pendingCount: state.updates.length);
+    }
     state = PendingSmsUpdatesState(
       updates: state.updates,
       latestDateMs: state.latestDateMs,
@@ -470,14 +494,17 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
       final envelopes = <RawSmsEnvelope>[];
       var date = checkpoint.lastDateMs, id = checkpoint.lastId;
       for (var page = 0; page < 12; page++) {
-        final batch = await platform.readInboxSmsSince(lastDateMs:date,lastId:id);
-        if(batch.isEmpty) break;
+        final batch = await platform.readInboxSmsSince(
+          lastDateMs: date,
+          lastId: id,
+        );
+        if (batch.isEmpty) break;
         final last = batch.last;
-        if(last.dateMs < date || (last.dateMs == date && last.id <= id)) break;
+        if (last.dateMs < date || (last.dateMs == date && last.id <= id)) break;
         envelopes.addAll(batch);
         date = last.dateMs;
         id = last.id;
-        if(batch.length < 250) break;
+        if (batch.length < 250) break;
       }
       // Persist scan timestamp monotonically after every scan (manual or auto).
       await settingsService.writeLastSmsScanTimestamp(scanStartedMs);
@@ -497,8 +524,7 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
       final parsed = <SmsParsedUpdate>[];
 
       for (final env in envelopes) {
-        if (env.dateMs > maxDate ||
-            (env.dateMs == maxDate && env.id > maxId)) {
+        if (env.dateMs > maxDate || (env.dateMs == maxDate && env.id > maxId)) {
           maxDate = env.dateMs;
           maxId = env.id;
         }
@@ -556,6 +582,7 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
             cards,
             bankName: u.bankName,
             last4: u.last4,
+            requireExactLast4: true,
           );
           final smsDate = DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
           if (matchedCard == null || u.last4 == null) continue;
@@ -579,11 +606,13 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
           banks: banks,
           remindersEnabled: reminders,
         );
-        final mergedPending = await _dedupePending(
-          [...state.updates,...queuedNonPayments, ...queuedPayments],
-        );
+        final mergedPending = await _dedupePending([
+          ...state.updates,
+          ...queuedNonPayments,
+          ...queuedPayments,
+        ]);
         await _persist(mergedPending);
-        await repo.saveSmsCheckpoint(lastDateMs:maxDate,lastId:maxId);
+        await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
         state = PendingSmsUpdatesState(
           updates: mergedPending,
           latestDateMs: maxDate,
@@ -592,14 +621,17 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
         );
         return PendingSmsScanResult(
           pendingCount: mergedPending.length,
-          autoAppliedMessage:
-              applyResult.totalApplied > 0 ? applyResult.toToastMessage() : null,
+          autoAppliedMessage: applyResult.totalApplied > 0
+              ? applyResult.toToastMessage()
+              : null,
         );
       }
 
-      final combined = await _dedupePending(
-        [...state.updates, ...queuedNonPayments, ...queuedPayments],
-      );
+      final combined = await _dedupePending([
+        ...state.updates,
+        ...queuedNonPayments,
+        ...queuedPayments,
+      ]);
       await _persist(combined);
       await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
       state = PendingSmsUpdatesState(
@@ -703,8 +735,8 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
 
 final pendingSmsUpdatesProvider =
     NotifierProvider<PendingSmsUpdatesNotifier, PendingSmsUpdatesState>(
-  PendingSmsUpdatesNotifier.new,
-);
+      PendingSmsUpdatesNotifier.new,
+    );
 
 // --- Selected Tab Index ---
 
@@ -730,8 +762,8 @@ class CardsFilterNotifier extends Notifier<CardsFilterMode> {
 
 final cardsFilterProvider =
     NotifierProvider<CardsFilterNotifier, CardsFilterMode>(
-  CardsFilterNotifier.new,
-);
+      CardsFilterNotifier.new,
+    );
 
 class SelectedCardIdNotifier extends Notifier<int?> {
   @override
@@ -739,8 +771,7 @@ class SelectedCardIdNotifier extends Notifier<int?> {
   void select(int? id) => state = id;
 }
 
-final selectedCardIdProvider =
-    NotifierProvider<SelectedCardIdNotifier, int?>(
+final selectedCardIdProvider = NotifierProvider<SelectedCardIdNotifier, int?>(
   SelectedCardIdNotifier.new,
 );
 
@@ -759,5 +790,5 @@ class WalletCascadeProgressNotifier extends Notifier<double> {
 
 final walletCascadeProgressProvider =
     NotifierProvider<WalletCascadeProgressNotifier, double>(
-  WalletCascadeProgressNotifier.new,
-);
+      WalletCascadeProgressNotifier.new,
+    );

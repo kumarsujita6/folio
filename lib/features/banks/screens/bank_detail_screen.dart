@@ -27,9 +27,9 @@ class BankDetailScreen extends ConsumerWidget {
     final banks = ref.watch(bankAccountsProvider).value ?? const [];
     final loans = ref.watch(loansProvider).value ?? const [];
     final account = banks.cast<BankAccountEntry?>().firstWhere(
-          (b) => b?.id == accountId,
-          orElse: () => null,
-        );
+      (b) => b?.id == accountId,
+      orElse: () => null,
+    );
 
     if (account == null) {
       return Scaffold(
@@ -39,8 +39,9 @@ class BankDetailScreen extends ConsumerWidget {
     }
 
     final txsAsync = ref.watch(bankTransactionsProvider(account.id));
-    final linkedLoans =
-        loans.where((l) => l.linkedBankAccountId == account.id).toList();
+    final linkedLoans = loans
+        .where((l) => l.linkedBankAccountId == account.id)
+        .toList();
     final skin = CardSkins.byId(account.skinId);
     final updatedLabel =
         'Updated ${BankBalanceEngine.relativeTime(account.balanceUpdatedAt)} \u00B7 ${BankBalanceEngine.sourceBadge(account.lastBalanceSource)}';
@@ -156,27 +157,97 @@ class BankDetailScreen extends ConsumerWidget {
           ),
           const SizedBox(height: FolioSpacing.md),
 
-          if(banks.length>1) Align(alignment:Alignment.centerRight,child:TextButton.icon(
-            icon:const Icon(LucideIcons.arrowRightLeft,size:16),label:const Text('Transfer'),
-            onPressed:()async{
-              final options=banks.where((b)=>b.id!=accountId).toList();
-              var target=options.first.id;
-              final key=GlobalKey<FormState>();
-              String amount='';
-              final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
-                title:const Text('Transfer between accounts'),content:Form(key:key,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-                  DropdownButtonFormField<int>(isExpanded:true,initialValue:target,decoration:const InputDecoration(labelText:'To'),
-                    items:[for(final b in options) DropdownMenuItem(value:b.id,child:Text('${b.accountNickname} \u2022\u2022 ${b.last4}',overflow:TextOverflow.ellipsis))],
-                    onChanged:(v)=>target=v!),
-                  TextFormField(keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:const InputDecoration(labelText:'Amount',prefixText:'\u20B9 '),
-                    validator:(v)=>FolioValidators.amount(v,label:'amount',allowZero:false),onChanged:(v)=>amount=v),
-                ]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Cancel')),FilledButton(onPressed:(){
-                  if(key.currentState!.validate())Navigator.pop(ctx,true);
-                },child:const Text('Record transfer'))]));
-              if(ok!=true||!context.mounted)return;
-              await ref.read(folioRepositoryProvider).transfer(accountId,target,FolioValidators.parseAmount(amount));
-              if(context.mounted)FolioToast.success(context,'Transfer recorded');
-            })),
+          if (banks.length > 1)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                icon: const Icon(LucideIcons.arrowRightLeft, size: 16),
+                label: const Text('Transfer'),
+                onPressed: () async {
+                  final options = banks
+                      .where((b) => b.id != accountId)
+                      .toList();
+                  var target = options.first.id;
+                  final key = GlobalKey<FormState>();
+                  String amount = '';
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Transfer between accounts'),
+                      content: Form(
+                        key: key,
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              DropdownButtonFormField<int>(
+                                isExpanded: true,
+                                initialValue: target,
+                                decoration: const InputDecoration(
+                                  labelText: 'To',
+                                ),
+                                items: [
+                                  for (final b in options)
+                                    DropdownMenuItem(
+                                      value: b.id,
+                                      child: Text(
+                                        '${b.accountNickname} \u2022\u2022 ${b.last4}',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (v) => target = v!,
+                              ),
+                              TextFormField(
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Amount',
+                                  prefixText: '\u20B9 ',
+                                ),
+                                validator: (v) => FolioValidators.amount(
+                                  v,
+                                  label: 'amount',
+                                  allowZero: false,
+                                ),
+                                onChanged: (v) => amount = v,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: () {
+                            if (key.currentState!.validate()) {
+                              Navigator.pop(ctx, true);
+                            }
+                          },
+                          child: const Text('Record transfer'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok != true || !context.mounted) return;
+                  await ref
+                      .read(folioRepositoryProvider)
+                      .transfer(
+                        accountId,
+                        target,
+                        FolioValidators.parseAmount(amount),
+                      );
+                  if (context.mounted) {
+                    FolioToast.success(context, 'Transfer recorded');
+                  }
+                },
+              ),
+            ),
           // Quick actions: + Debit, + Credit, Set Exact Balance
           Row(
             children: [
@@ -275,10 +346,7 @@ class BankDetailScreen extends ConsumerWidget {
           ),
 
           const SizedBox(height: FolioSpacing.xl),
-          Text(
-            'ACCOUNT LEDGER',
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
+          Text('ACCOUNT LEDGER', style: Theme.of(context).textTheme.labelSmall),
           const SizedBox(height: FolioSpacing.sm),
           txsAsync.when(
             loading: () => const Center(
@@ -306,7 +374,7 @@ class BankDetailScreen extends ConsumerWidget {
                   ),
                 );
               }
-              return _Ledger(rows:txs);
+              return _Ledger(rows: txs);
             },
           ),
 
@@ -353,7 +421,8 @@ class BankDetailScreen extends ConsumerWidget {
                           ? LucideIcons.triangleAlert
                           : LucideIcons.repeat,
                       size: 19,
-                      color: account.currentBalance < loan.emiAmount &&
+                      color:
+                          account.currentBalance < loan.emiAmount &&
                               !loan.isPaidThisMonth
                           ? context.folioError
                           : context.folioSuccess,
@@ -372,8 +441,10 @@ class BankDetailScreen extends ConsumerWidget {
                           ),
                           Text(
                             'Debit on day ${loan.emiDay} \u00B7 ${loan.isPaidThisMonth ? "Paid this month" : "Pending"}',
-                            style:
-                                Theme.of(context).textTheme.bodySmall?.tabular,
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.tabular,
                           ),
                         ],
                       ),
@@ -440,7 +511,9 @@ class BankDetailScreen extends ConsumerWidget {
 
     if (confirmed == true) {
       HapticFeedback.mediumImpact();
-      await ref.read(folioRepositoryProvider).updateBankBalance(
+      await ref
+          .read(folioRepositoryProvider)
+          .updateBankBalance(
             account.id,
             FolioValidators.parseAmount(ctrl.text),
           );
@@ -474,8 +547,9 @@ class BankDetailScreen extends ConsumerWidget {
               TextFormField(
                 controller: amountCtrl,
                 autofocus: true,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: const InputDecoration(
                   labelText: 'Amount (\u20B9)',
                   prefixText: '\u20B9 ',
@@ -517,7 +591,9 @@ class BankDetailScreen extends ConsumerWidget {
 
     if (confirmed == true) {
       HapticFeedback.mediumImpact();
-      await ref.read(folioRepositoryProvider).recordManualBankTransaction(
+      await ref
+          .read(folioRepositoryProvider)
+          .recordManualBankTransaction(
             accountId: account.id,
             amount: FolioValidators.parseAmount(amountCtrl.text),
             direction: direction,
@@ -549,7 +625,9 @@ class _BankTransactionRow extends StatelessWidget {
     final title = tx.counterparty.trim().isNotEmpty
         ? tx.counterparty.trim()
         : (isCredit ? 'Incoming Credit' : 'Outgoing Debit');
-    final modeText = tx.paymentMode == 'OTHER' ? tx.source.toUpperCase() : tx.paymentMode;
+    final modeText = tx.paymentMode == 'OTHER'
+        ? tx.source.toUpperCase()
+        : tx.paymentMode;
     final metaParts = <String>[
       DueDateUtils.formatShort(tx.txDate),
       modeText,
@@ -602,7 +680,8 @@ class _BankTransactionRow extends StatelessWidget {
                         ),
                       ),
                     ),
-                    if (tx.transferTag != null && tx.transferTag!.isNotEmpty) ...[
+                    if (tx.transferTag != null &&
+                        tx.transferTag!.isNotEmpty) ...[
                       const SizedBox(width: FolioSpacing.xs),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -650,24 +729,46 @@ class _BankTransactionRow extends StatelessWidget {
   }
 }
 
-class _Ledger extends StatefulWidget{
- const _Ledger({required this.rows});
- final List<BankTransactionEntry> rows;
- @override
- State<_Ledger> createState()=>_LedgerState();
+class _Ledger extends StatefulWidget {
+  const _Ledger({required this.rows});
+  final List<BankTransactionEntry> rows;
+  @override
+  State<_Ledger> createState() => _LedgerState();
 }
-class _LedgerState extends State<_Ledger>{
- String query='';
- int count=30;
- @override
- Widget build(BuildContext context){
-   final rows=widget.rows.where((t)=>'${t.counterparty} ${t.amount} ${t.direction} ${t.paymentMode} ${t.source} ${t.txDate}'.toLowerCase().contains(query)).toList();
-   return Column(children:[
-    TextField(decoration:const InputDecoration(prefixIcon:Icon(LucideIcons.search),hintText:'Search ledger or filter by debit / credit'),
-      onChanged:(v)=>setState((){query=v.toLowerCase().trim();count=30;})),
-    if(rows.isEmpty)const Text('No matching entries'),
-    for(final tx in rows.take(count))_BankTransactionRow(tx:tx),
-    if(rows.length>count)TextButton(onPressed:()=>setState(()=>count+=30),child:const Text('Show earlier entries')),
-   ]);
- }
+
+class _LedgerState extends State<_Ledger> {
+  String query = '';
+  int count = 30;
+  @override
+  Widget build(BuildContext context) {
+    final rows = widget.rows
+        .where(
+          (t) =>
+              '${t.counterparty} ${t.amount} ${t.direction} ${t.paymentMode} ${t.source} ${t.txDate}'
+                  .toLowerCase()
+                  .contains(query),
+        )
+        .toList();
+    return Column(
+      children: [
+        TextField(
+          decoration: const InputDecoration(
+            prefixIcon: Icon(LucideIcons.search),
+            hintText: 'Search ledger or filter by debit / credit',
+          ),
+          onChanged: (v) => setState(() {
+            query = v.toLowerCase().trim();
+            count = 30;
+          }),
+        ),
+        if (rows.isEmpty) const Text('No matching entries'),
+        for (final tx in rows.take(count)) _BankTransactionRow(tx: tx),
+        if (rows.length > count)
+          TextButton(
+            onPressed: () => setState(() => count += 30),
+            child: const Text('Show earlier entries'),
+          ),
+      ],
+    );
+  }
 }

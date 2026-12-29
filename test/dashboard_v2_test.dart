@@ -1,0 +1,193 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:folio/core/theme/folio_theme.dart';
+import 'package:folio/core/ui/folio_floating_dock.dart';
+import 'package:folio/data/db/app_database.dart';
+import 'package:folio/data/db/sample_data.dart';
+import 'package:folio/data/providers/folio_providers.dart';
+import 'package:folio/features/insights/portfolio.dart';
+import 'package:folio/features/statements/parser/transaction_extractor.dart';
+import 'package:folio/features/insights/plot.dart';
+import 'package:folio/features/shell/home_shell.dart';
+import 'package:folio/features/cards/widgets/upi_pay_sheet.dart';
+
+class _Settings extends AppSettingsNotifier {
+  @override
+  AppSettingsState build() => const AppSettingsState(remindersEnabled: false);
+}
+
+void main() {
+  test(
+    'no cash data differs from zero and overdue obligations hit today',
+    () async {
+      final now = DateTime(2030, 2, 26);
+      final empty = Portfolio(today: now);
+      expect(empty.buffer, isNull);
+      expect(empty.runway, List.filled(31, 0));
+      expect(empty.utilization, isNull);
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db
+          .into(db.bankAccounts)
+          .insert(
+            BankAccountsCompanion.insert(
+              bankName: 'Test',
+              accountNickname: 'Test',
+              last4: '0001',
+            ),
+          );
+      await db
+          .into(db.creditCards)
+          .insert(
+            CreditCardsCompanion.insert(
+              bankName: 'Test',
+              cardName: 'Test',
+              last4: '0002',
+              statementDay: 1,
+              dueDay: 20,
+              activeStatementDate: Value(DateTime(2030, 2)),
+              activeDueDate: Value(DateTime(2030, 2, 20)),
+              totalDue: const Value(12.34),
+              paidAmount: const Value(2.33),
+              creditLimit: const Value(100),
+            ),
+          );
+      await db
+          .into(db.loans)
+          .insert(
+            LoansCompanion.insert(
+              lenderName: 'Test',
+              loanName: 'Test',
+              emiDay: 31,
+              totalEmis: 3,
+              emiAmount: const Value(9.99),
+            ),
+          );
+      final p = Portfolio(
+        today: now,
+        banks: await db.select(db.bankAccounts).get(),
+        cards: await db.select(db.creditCards).get(),
+        loans: await db.select(db.loans).get(),
+      );
+      expect(p.buffer, -2000);
+      expect(p.runway.first, -1001);
+      expect(p.runway[2], -2000);
+      expect(p.runway.last, -2000);
+      expect(p.blocked, 1001);
+    },
+  );
+  test('foreign quote is excluded until the posted INR amount is present', () {
+    final rows = StatementTransactionExtractor.extract(
+      '01/04/2030  Synthetic Merchant USD 10.00\n02/04/2030  Synthetic Merchant USD 10.00 INR 855.30',
+    );
+    expect(rows.single.amount, 855.30);
+  });
+  testWidgets(
+    '360dp reduced motion overview, linked tabs, charts and payment selector',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      await SampleData.seed(db);
+      final container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          appSettingsProvider.overrideWith(_Settings.new),
+        ],
+      );
+      final p = Portfolio(
+        today: DateTime.now(),
+        cards: await db.select(db.creditCards).get(),
+        rows: await db.select(db.cardTransactions).get(),
+      );
+      expect(p.categories.length, 6);
+      expect(p.fees, isNotEmpty);
+      expect(p.periods.every((e) => e.spend > 0), isTrue);
+      Future<void> show(Widget page) async {
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              theme: FolioTheme.dark(),
+              builder: (ctx, child) => MediaQuery(
+                data: MediaQuery.of(ctx).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: page,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 4),
+        );
+      }
+
+      Future<void> tap(String text) async {
+        await tester.tap(find.text(text).last);
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 4),
+        );
+      }
+
+      await show(const HomeShell());
+      expect(find.text('Next 14 days'), findsOneWidget);
+      await tap('Insights');
+      expect(find.text('30-day runway'), findsOneWidget);
+      await tester.tapAt(tester.getCenter(find.byType(Plot).first));
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 100),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 4),
+      );
+      for (int i = 0; i < 8; i++) {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -380));
+        await tester.pumpAndSettle(
+          const Duration(milliseconds: 100),
+          EnginePhase.sendSemanticsUpdate,
+          const Duration(seconds: 4),
+        );
+      }
+      expect(find.text('Fees and charges'), findsOneWidget);
+      await tap('Money');
+      await tap('Loans');
+      await tap('Wallet');
+      final dockTop = tester.getTopLeft(find.byType(FolioFloatingDock)).dy;
+      for (final label in ['Pay Bill', 'Mark Paid']) {
+        final action = find.text(label);
+        expect(action.hitTestable(), findsOneWidget);
+        expect(tester.getBottomLeft(action).dy, lessThan(dockTop));
+      }
+      await tap('Overview');
+      expect(tester.takeException(), isNull);
+      await show(
+        Scaffold(
+          body: UpiPaySheet(card: p.cards.first, remainingAmount: 48250),
+        ),
+      );
+      await tap('Min Due \u20B92410');
+      expect(find.text('\u20B92410.00'), findsOneWidget);
+      await tap('Custom');
+      await tester.enterText(find.byType(TextField).first, '34.56');
+      await tester.pump();
+      await tap('Log Payment');
+      expect(find.text('\u20B934.56'), findsOneWidget);
+      expect(find.text('Record payment'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      container.dispose();
+      await tester.pump(const Duration(milliseconds: 100));
+      final closing = db.close();
+      await tester.pump(const Duration(milliseconds: 100));
+      await closing;
+    },
+  );
+}

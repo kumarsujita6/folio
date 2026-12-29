@@ -50,9 +50,10 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
     setState(() => _applying = true);
     try {
       final repo = ref.read(folioRepositoryProvider);
-      final cards = ref.read(creditCardsProvider).value ?? const [];
-      final banks = ref.read(bankAccountsProvider).value ?? const [];
       final reminders = ref.read(appSettingsProvider).remindersEnabled;
+      final cards = await repo.watchCards().first;
+      final banks = await repo.watchBankAccounts().first;
+      if (!mounted) return;
 
       final selected = [
         for (final idx in _selectedIndices) widget.updates[idx],
@@ -163,18 +164,18 @@ class _SmsReviewSheetState extends ConsumerState<SmsReviewSheet> {
                     SmsUpdateType.bankDebit => LucideIcons.arrowUpRight,
                     SmsUpdateType.bankCredit => LucideIcons.arrowDownLeft,
                   };
-                  final color = u.type == SmsUpdateType.paymentConfirmation ||
-                          u.isCredit
+                  final color =
+                      u.type == SmsUpdateType.paymentConfirmation || u.isCredit
                       ? context.folioSuccess
                       : (u.type == SmsUpdateType.bankDebit
-                          ? context.folioError
-                          : context.folioAccent);
+                            ? context.folioError
+                            : context.folioAccent);
                   final sourceBadge = u.source == 'imap' ? 'IMAP' : 'SMS';
                   final extraText = u.availableBalance != null
                       ? ' \u00B7 Bal ${CurrencyFormatter.formatInr(u.availableBalance!)}'
                       : (u.availableLimit != null
-                          ? ' \u00B7 Avl Lmt ${CurrencyFormatter.formatCompact(u.availableLimit!)}'
-                          : '');
+                            ? ' \u00B7 Avl Lmt ${CurrencyFormatter.formatCompact(u.availableLimit!)}'
+                            : '');
                   return Container(
                     decoration: BoxDecoration(
                       color: context.folioSurface1,

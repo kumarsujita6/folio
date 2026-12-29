@@ -1,3 +1,5 @@
+import '../../shell/demo_vault.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -30,7 +32,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busy = false;
   bool _checkingUpdates = false;
-  String _currentVersionLabel = 'v1.0.1';
+  String _currentVersionLabel = 'v2.0.0';
   String? _deviceAbi;
   String? _upToDateMessage;
   String? _updateError;
@@ -60,6 +62,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isDark = settings.themeMode == ThemeMode.dark;
 
     return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
         bottom: false,
         child: ListView(
@@ -73,17 +76,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             parent: AlwaysScrollableScrollPhysics(),
           ),
           children: [
-            Text(
-              'Settings',
-              style: TextStyle(
-                color: context.folioTextPrimary,
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.7,
-              ),
-            ),
-            const SizedBox(height: FolioSpacing.lg),
-
             const _SectionHeader('Appearance'),
             _SettingsCard(
               children: [
@@ -165,7 +157,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   _SettingsSwitchRow(
                     icon: LucideIcons.zap,
                     title: 'Auto-Apply Updates',
-                    subtitle: 'Updates matched balances silently',
+                    subtitle: 'Apply balance and spend alerts. Review bills and payments.',
                     value: settings.smsAutoApplyUpdates,
                     onChanged: (v) {
                       ref
@@ -299,7 +291,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   enabled: !_busy,
                   icon: LucideIcons.sparkles,
                   title: 'Load Demo Data',
-                  subtitle: 'Try Folio with sample accounts',
+                  subtitle: 'Explore a separate, temporary vault',
                   onTap: () => _loadSampleData(context),
                 ),
                 const _InsetDivider(),
@@ -459,8 +451,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
     if (agreed != true) return;
 
-    final granted =
-        await ref.read(platformChannelProvider).requestSmsPermission();
+    final granted = await ref
+        .read(platformChannelProvider)
+        .requestSmsPermission();
     if (!granted) {
       if (mounted) {
         FolioToast.warning(
@@ -542,7 +535,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         emailCtrl.text.trim().isNotEmpty &&
         passCtrl.text.trim().isNotEmpty) {
       await ref.read(appSettingsProvider.notifier).setImapHost(hostCtrl.text);
-      await ref.read(appSettingsProvider.notifier).setImapCredentials(
+      await ref
+          .read(appSettingsProvider.notifier)
+          .setImapCredentials(
             email: emailCtrl.text.trim(),
             appPassword: passCtrl.text.trim(),
           );
@@ -573,13 +568,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _busy = true);
     try {
       final repo = ref.read(folioRepositoryProvider);
-      final batch = await ref.read(imapSyncServiceProvider).syncInbox(
+      final batch = await ref
+          .read(imapSyncServiceProvider)
+          .syncInbox(
             imapEnabled: settings.imapEnabled,
             host: settings.imapHost,
             email: email,
             appPassword: pass,
             readLastUid: settingsService.readImapLastUid,
-            readProcessedUids: (scope) => repo.getProcessedImapUids(scopeHash: scope),
+            readProcessedUids: (scope) =>
+                repo.getProcessedImapUids(scopeHash: scope),
           );
 
       await ref
@@ -627,9 +625,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           }
         }
         if (context.mounted) {
-          for (final uid in batch.pdfAttachments.map((p) => p.uid).toSet().difference(failures)) {
-            await repo.markImapUidProcessed(scopeHash:batch.scopeHash,uid:uid,
-              status:imported.contains(uid) ? 'imported' : 'dismissed');
+          for (final uid
+              in batch.pdfAttachments
+                  .map((p) => p.uid)
+                  .toSet()
+                  .difference(failures)) {
+            await repo.markImapUidProcessed(
+              scopeHash: batch.scopeHash,
+              uid: uid,
+              status: imported.contains(uid) ? 'imported' : 'dismissed',
+            );
           }
         }
       }
@@ -642,10 +647,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (batch.alertUpdates.isNotEmpty &&
           queuedUpdates.isNotEmpty &&
           context.mounted) {
-        await SmsReviewSheet.show(
-          context,
-          updates: queuedUpdates,
-        );
+        await SmsReviewSheet.show(context, updates: queuedUpdates);
       } else if (batch.pdfAttachments.isEmpty && context.mounted) {
         FolioToast.info(
           context,
@@ -669,8 +671,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       _updateError = null;
     });
     try {
-      final result =
-          await ref.read(appUpdateServiceProvider).checkForUpdates();
+      final result = await ref.read(appUpdateServiceProvider).checkForUpdates();
       if (!mounted) return;
       setState(() {
         _currentVersionLabel = result.installedVersion.displayTag;
@@ -719,26 +720,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final passphrase = await _promptPassphrase(
       context,
       title: 'Encrypt Backup',
-      subtitle:
-          'Choose a passphrase to encrypt your backup file. Folio cannot recover lost passphrases.',
+      subtitle: 'Choose a passphrase to encrypt your backup file. Folio cannot recover lost passphrases.',
       confirmMode: true,
     );
     if (passphrase == null || !context.mounted) return;
 
     setState(() => _busy = true);
     try {
-      final snapshot =
-          await ref.read(folioRepositoryProvider).exportSnapshot();
-      final encrypted =
-          await ref.read(backupCryptoServiceProvider).encryptPayload(
-                payload: snapshot,
-                passphrase: passphrase,
-              );
+      final snapshot = await ref.read(folioRepositoryProvider).exportSnapshot();
+      final encrypted = await ref
+          .read(backupCryptoServiceProvider)
+          .encryptPayload(payload: snapshot, passphrase: passphrase);
       final stamp = DateTime.now()
           .toIso8601String()
           .substring(0, 10)
           .replaceAll('-', '');
-      final saved = await ref.read(platformChannelProvider).saveBackupFile(
+      final saved = await ref
+          .read(platformChannelProvider)
+          .saveBackupFile(
             suggestedName: 'folio_backup_$stamp.folio',
             content: encrypted,
           );
@@ -788,8 +787,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final passphrase = await _promptPassphrase(
       context,
       title: 'Decrypt & Restore',
-      subtitle:
-          'Enter your backup passphrase. Existing data will be replaced.',
+      subtitle: 'Enter your backup passphrase. Existing data will be replaced.',
       confirmMode: false,
     );
     if (passphrase == null || !context.mounted) {
@@ -798,15 +796,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
 
     try {
-      final payload =
-          await ref.read(backupCryptoServiceProvider).decryptPayload(
-                encryptedEnvelope: rawFile,
-                passphrase: passphrase,
-              );
-      await ref.read(folioRepositoryProvider).importSnapshot(
+      final payload = await ref
+          .read(backupCryptoServiceProvider)
+          .decryptPayload(encryptedEnvelope: rawFile, passphrase: passphrase);
+      await ref
+          .read(folioRepositoryProvider)
+          .importSnapshot(
             payload,
             remindersEnabled: ref.read(appSettingsProvider).remindersEnabled,
           );
+      if (!mounted) return;
+      ref.invalidate(pendingSmsUpdatesProvider);
       if (context.mounted) {
         FolioToast.success(context, 'Vault restored & reminders re-synced.');
       }
@@ -819,19 +819,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _loadSampleData(BuildContext context) async {
-    setState(() => _busy = true);
-    try {
-      await ref.read(folioRepositoryProvider).loadSampleData(
-            remindersEnabled: ref.read(appSettingsProvider).remindersEnabled,
-          );
-      if (context.mounted) {
-        FolioToast.success(context, 'Demo cards, loans & accounts loaded.');
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  Future<void> _loadSampleData(BuildContext context) => DemoVault.show(context);
 
   Future<void> _clearAllData(BuildContext context) async {
     final confirmed = await showDialog<bool>(
@@ -862,6 +850,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     setState(() => _busy = true);
     try {
       await ref.read(folioRepositoryProvider).clearAllData();
+      if (!mounted) return;
+      ref.invalidate(pendingSmsUpdatesProvider);
+      await ref.read(appSettingsProvider.notifier).deleteImapCredentials();
+      if (!mounted) return;
+      await ref.read(appSettingsProvider.notifier).setSmsSyncEnabled(false);
+      if (!mounted) return;
       ref.read(selectedCardIdProvider.notifier).select(null);
       if (context.mounted) {
         FolioToast.warning(context, 'All saved data erased.');
@@ -939,10 +933,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 }
 
 class _SettingsIconBadge extends StatelessWidget {
-  const _SettingsIconBadge({
-    required this.icon,
-    this.color,
-  });
+  const _SettingsIconBadge({required this.icon, this.color});
 
   final IconData icon;
   final Color? color;
@@ -965,9 +956,7 @@ class _SettingsIconBadge extends StatelessWidget {
           width: FolioBorders.hairline,
         ),
       ),
-      child: Center(
-        child: Icon(icon, size: 17, color: resolved),
-      ),
+      child: Center(child: Icon(icon, size: 17, color: resolved)),
     );
   }
 }
@@ -1030,10 +1019,7 @@ class _SettingsSwitchRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: FolioSpacing.sm),
-            FolioBubbleSwitch(
-              value: value,
-              onChanged: onChanged,
-            ),
+            FolioBubbleSwitch(value: value, onChanged: onChanged),
           ],
         ),
       ),
@@ -1143,10 +1129,7 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(
-        left: 6,
-        bottom: FolioSpacing.xs,
-      ),
+      padding: const EdgeInsets.only(left: 6, bottom: FolioSpacing.xs),
       child: Text(
         title,
         style: TextStyle(

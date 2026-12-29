@@ -2,7 +2,7 @@
   <img src="assets/icon/folio_icon.png" width="96" alt="Folio icon" />
 </p>
 
-<h1 align="center">Folio</h1>
+<h1 align="center">Folio v2.0.0</h1>
 
 <p align="center">
   Local-first Android wallet for credit cards, live unbilled cycle tracking, loan EMIs, and bank balances &mdash; with zero ads and zero cloud sync.
@@ -17,21 +17,31 @@
 
 ---
 
-## Why Folio?
+## Four views of your money
 
-Managing multiple credit cards, live unbilled spends, loan EMIs, and bank balances across spreadsheets or ad-heavy fintech apps means either losing track before month-end or handing your financial data to third-party servers. Folio keeps your entire cycle ledger inside an encrypted vault directly on your phone.
+**Overview** compares unpaid card bills and this month's EMIs with liquid cash. Without a saved bank balance, it asks for an account. A recorded zero is a real balance. The next 14 days include outstanding overdue payments and a review inbox appears when alerts need confirmation.
 
-## Features
+**Wallet** opens a swipeable card deck. Pull down at the top or tap All Cards. Select a card to review its statement dates, source, payments, unbilled transactions and statement archive. Use Start new cycle when entering a replacement bill manually, including any carry-forward.
 
-- **Obsidian & Liquid Titanium UI (v1.0.0)** &mdash; Pure `#000000` AMOLED dark mode and Porcelain & Ink light mode featuring a floating frosted-glass capsule dock, custom bubbly spring switches, ambient card-synced glow, and smooth spring physics across every interaction (respecting reduced-motion accessibility settings).
-- **Focused Home Command Center** &mdash; Frameless editorial balance header, spring-sliding segmented pill (`Due` | `Unbilled` | `All`), horizontal swipe card switching with expanding dot indicators, pull-down Samsung Wallet-style cascade stack, and a unified action module that fits effortlessly above the fold.
-- **Architectural Banks & Loans Ledger** &mdash; Sleek obsidian/porcelain bank account cards with bank-accent edge glow bars and loan EMI cards with glowing payoff progress bars and linked auto-debit balance checks.
-- **Smart Statement PDF Engine (`C`-Rupee Glyph Fix)** &mdash; Share password-protected Indian credit card PDFs straight from Gmail or pick them via SAF. Reconstructs coordinate-sorted rows in a background isolate, normalizes legacy `C`-encoded Rupee glyphs (e.g., modern HDFC statements), reconciles debits against `PURCHASES/DEBIT`, flags hidden GST / EMI interest charges, tags `Insurance` and `EMI Installment` rows, and merges matching unbilled transactions without duplicates.
-- **Procedural Card Themes & Vector Emblems** &mdash; 10 built-in procedural card themes with issuer auto-matching and geometric emblems for `Visa`, `Mastercard`, `RuPay`, `Diners Club`, `Amex`, and `Other` &mdash; zero copyrighted bank logos.
-- **Offline NFC Tap-to-Add** &mdash; Optional contactless `IsoDep` read extracts only the last 4 digits, network, and an issuer skin suggestion while wiping raw APDU bytes in memory immediately (support varies by issuer).
-- **UPI Quick-Pay** &mdash; Uses Android `upi://pay` intents directly with installed UPI apps (no `QUERY_ALL_PACKAGES`), supports verified bill-pay VPAs and last-4 templates (Axis/ICICI), plus a Copy `₹` BBPS fallback and advisory confirmation on return.
-- **Optional On-Device SMS & Direct IMAP Sync** &mdash; Opt-in local parsers for Indian bank bill, spend, EMI, payment, and balance alerts with review-before-apply. IMAP connects directly over TLS port 993 to your mail server (e.g., `imap.gmail.com` with a 16-character Google App Password) with PDF attachments read in RAM only.
-- **Native In-App Updater (ABI-Aware, Manual Only)** &mdash; Tap **Settings &rarr; Check for Updates** to check GitHub Releases for newer builds. Folio automatically detects your phone's CPU architecture (`arm64-v8a` or `armeabi-v7a`), downloads only the matching APK into private cache with progress & cancellation, verifies its exact paired `.sha256` digest, and hands off directly to Android's package installer.
+**Money** groups bank accounts and loans. Record income or expenses, transfer between accounts, reconcile a balance and search the ledger. Marking a monthly EMI paid can deduct from a linked account. Choose Record only if the debit already appears there.
+
+**Insights** has a 30-day runway, six months of gross spending by category, monthly spending versus billed totals, utilization and flagged charges. Tap or slide across a chart for exact values. The forecast subtracts known bills and scheduled EMIs without assuming income or future purchases. Available credit is estimated when an issuer limit snapshot is missing.
+
+Open Settings from the Overview or Insights gear. **Load Demo Data** opens a separate in-memory vault with synthetic purchases, bills and accounts. Closing it discards changes. External payments and reminders are disabled there.
+
+## Paying a bill
+
+Select Full Due, Min Due or Custom. For a verified issuer UPI ID, use Open UPI App and check the recipient. Quick Pay via App copies the amount and opens a payment app for manual bill payment. App availability and issuer acceptance vary.
+
+Returning to Folio opens Log Payment. Confirm success in the payment app before recording. Choose a bank only if its balance still needs the debit. Payment and debit are committed together. Reverting a linked payment posts a compensating credit.
+
+## Local architecture
+
+- Flutter and Riverpod render a Drift ledger. Schema 9 keeps dated bill cycles and bank-linked payment rows. Totals use integer paise. Old vaults preserve original rows and flag ambiguous imported payment balances for review.
+- Due dates stay anchored across month boundaries. Only active payments in that cycle reduce the bill. Unbilled spending begins after the statement date. A PDF review shows opening balance, purchases, EMIs, charges, credits and unexplained differences. Enter a missing statement total explicitly.
+- Scans use structured review items and deterministic identifiers. Card payments require exact card context and confirmation. Historical PDFs default to archive. Mailbox identifiers are scoped by host, port, account, folder and UIDVALIDITY.
+- Figures are INR only. Use the posted INR value for foreign transactions. Folio does not fetch exchange rates. Check parsed totals and dates against the original statement before accepting them.
+- Both themes use local Inter fonts, Lucide icons and reduced-motion support. Optional NFC enrollment retains only the card tail and network.
 
 ## Privacy & Security
 
@@ -52,14 +62,11 @@ Download the latest signed split APK from **[GitHub Releases](https://github.com
 
 Already using Folio? Tap **Settings &rarr; Check for Updates** and Folio will automatically select, verify, and install the right package for your device.
 
-## Building from Source
+## Development and release
 
-```bash
-flutter pub get
-dart run build_runner build --delete-conflicting-outputs
-flutter test
-flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
-```
+Run `flutter pub get`, then `dart run build_runner build --delete-conflicting-outputs` after Drift changes. Validate with `flutter analyze` and `flutter test`. Tests use synthetic data.
+
+The [release workflow](.github/workflows/build.yml) caches Gradle dependencies, builds both split APKs, checks the merged manifest, and verifies package metadata, alignment and signatures with `aapt2`, `zipalign` and `apksigner`. Each APK has a matching `.sha256` file.
 
 ## License & Credits
 

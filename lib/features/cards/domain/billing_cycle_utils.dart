@@ -118,7 +118,9 @@ abstract final class BillingCycleUtils {
     final incomingRank = billSourceRank(incomingSource);
 
     if (currentActiveStatementDate == null) {
-      if (currentIsPaid && incomingSource == 'sms' && currentRank >= incomingRank) {
+      if (currentIsPaid &&
+          incomingSource == 'sms' &&
+          currentRank >= incomingRank) {
         return BillUpdateDecision.blockedAlreadyPaid;
       }
       return BillUpdateDecision.openNewCycle;
@@ -134,8 +136,9 @@ abstract final class BillingCycleUtils {
       return BillUpdateDecision.updateCurrentCycle;
     }
 
-    final diffDays =
-        dayOnly(newStatementDate).difference(dayOnly(currentActiveStatementDate)).inDays;
+    final diffDays = dayOnly(newStatementDate)
+        .difference(dayOnly(currentActiveStatementDate))
+        .inDays;
 
     if (diffDays > 10) {
       return BillUpdateDecision.openNewCycle;
@@ -193,9 +196,13 @@ abstract final class BillingCycleUtils {
 
     final hasStoredCycle =
         card.activeStatementDate != null && card.activeDueDate != null;
-    final hasValidStmt = latestStatement != null &&
+    final hasValidStmt =
+        latestStatement != null &&
         !latestStatement.dueDate.isBefore(latestStatement.statementDate) &&
-        latestStatement.dueDate.difference(latestStatement.statementDate).inDays <= 60;
+        latestStatement.dueDate
+                .difference(latestStatement.statementDate)
+                .inDays <=
+            60;
 
     final DateTime stmtDate;
     final DateTime dueDate;
@@ -220,7 +227,9 @@ abstract final class BillingCycleUtils {
 
     if (noBill) {
       urgency = DueUrgency.normal;
-      statusLabel = card.activeStatementDate == null ? 'No active bill' : 'Awaiting statement';
+      statusLabel = card.activeStatementDate == null
+          ? 'No active bill'
+          : 'Awaiting statement';
       badgeLabel = null;
     } else if (isPaid) {
       urgency = DueUrgency.paid;
@@ -228,8 +237,7 @@ abstract final class BillingCycleUtils {
       badgeLabel = 'PAID';
     } else if (isOverdue) {
       urgency = DueUrgency.critical;
-      statusLabel =
-          'Overdue by $daysOverdue day${daysOverdue == 1 ? '' : 's'}';
+      statusLabel = 'Overdue by $daysOverdue day${daysOverdue == 1 ? '' : 's'}';
       badgeLabel = 'OVERDUE';
     } else if (diffDays == 0) {
       urgency = DueUrgency.critical;
@@ -265,7 +273,8 @@ abstract final class BillingCycleUtils {
       daysUntilDue: diffDays,
       urgency: urgency,
       statusLabel: !isPaid && remaining > 0 && card.paidAmount > 0
-          ? 'Partially paid \u00B7 $statusLabel' : statusLabel,
+          ? 'Partially paid \u00B7 $statusLabel'
+          : statusLabel,
       badgeLabel: badgeLabel,
       billSource: card.billSource,
     );
@@ -294,9 +303,11 @@ abstract final class BillingCycleUtils {
     // Past due date while the card tracks a newer cycle or was manually updated
     // more recently than this statement date.
     if (parsedDueDate != null && dayOnly(parsedDueDate).isBefore(today)) {
-      final tracksNewerCycle = card.activeStatementDate != null &&
+      final tracksNewerCycle =
+          card.activeStatementDate != null &&
           dayOnly(card.activeStatementDate!).isAfter(stmtDay);
-      final manuallyUpdatedMoreRecently = card.manualBillAnchorAt != null &&
+      final manuallyUpdatedMoreRecently =
+          card.manualBillAnchorAt != null &&
           card.manualBillAnchorAt!.isAfter(stmtDay);
       if (tracksNewerCycle ||
           manuallyUpdatedMoreRecently ||
@@ -324,7 +335,9 @@ abstract final class BillingCycleUtils {
               !p.isReverted &&
               p.entityType == 'card' &&
               p.entityId == card.id &&
-              (p.cycleAt == null ? !dayOnly(p.paidAt).isBefore(cycleStart) : dayOnly(p.cycleAt!) == cycleStart),
+              (p.cycleAt == null
+                  ? !dayOnly(p.paidAt).isBefore(cycleStart)
+                  : dayOnly(p.cycleAt!) == cycleStart),
         )
         .toList();
   }
@@ -337,7 +350,8 @@ abstract final class BillingCycleUtils {
     StatementEntry? latestStatement,
     DateTime? now,
   }) {
-    final cutoff = card.activeStatementDate ??
+    final cutoff =
+        card.activeStatementDate ??
         latestStatement?.statementDate ??
         lastStatementDate(card.statementDay, now);
     return dayOnly(txDate).isAfter(dayOnly(cutoff));
@@ -347,8 +361,11 @@ abstract final class BillingCycleUtils {
   /// ([year], [month]) (e.g., day 31 in Feb 2027 -> Feb 28; Feb 2028 -> Feb 29).
   static DateTime clampDay(int year, int month, int day) {
     final normalizedMonth = DateTime(year, month, 1);
-    final lastDay =
-        DateTime(normalizedMonth.year, normalizedMonth.month + 1, 0).day;
+    final lastDay = DateTime(
+      normalizedMonth.year,
+      normalizedMonth.month + 1,
+      0,
+    ).day;
     final clamped = day.clamp(1, lastDay);
     return DateTime(normalizedMonth.year, normalizedMonth.month, clamped);
   }
@@ -375,14 +392,20 @@ abstract final class BillingCycleUtils {
 
   /// Convenience returning the current/most recent closed statement date.
   static DateTime lastStatementDate(int statementDay, [DateTime? now]) {
-    return compute(statementDay: statementDay, dueDay: 1, now: now)
-        .lastStatementDate;
+    return compute(
+      statementDay: statementDay,
+      dueDay: 1,
+      now: now,
+    ).lastStatementDate;
   }
 
   /// Convenience returning the next upcoming statement generation date.
   static DateTime nextStatementDate(int statementDay, [DateTime? now]) {
-    return compute(statementDay: statementDay, dueDay: 1, now: now)
-        .nextStatementDate;
+    return compute(
+      statementDay: statementDay,
+      dueDay: 1,
+      now: now,
+    ).nextStatementDate;
   }
 
   /// Computes the closed statement cycle and open unbilled cycle relative to [now].

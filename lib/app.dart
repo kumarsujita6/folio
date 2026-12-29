@@ -56,8 +56,9 @@ class _FolioAppState extends ConsumerState<FolioApp>
   }
 
   Future<void> _pullSharedPdf({bool openImmediately = true}) async {
-    final incoming =
-        await ref.read(platformChannelProvider).consumePendingPdf();
+    final incoming = await ref
+        .read(platformChannelProvider)
+        .consumePendingPdf();
     if (incoming == null || !mounted) return;
     _pendingPdf?.clear();
     _pendingPdf = incoming;
@@ -118,8 +119,9 @@ class _FolioAppState extends ConsumerState<FolioApp>
   Future<void> _checkInitialLock() async {
     final settingsService = ref.read(settingsServiceProvider);
     final bioEnabled = await settingsService.readBiometricEnabled();
-    final supported =
-        await ref.read(biometricLockServiceProvider).isDeviceSupported();
+    final supported = await ref
+        .read(biometricLockServiceProvider)
+        .isDeviceSupported();
 
     if (!mounted) return;
     if (bioEnabled && supported) {
@@ -161,9 +163,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
   }
 
   Future<void> _lockIfSupported() async {
-    final supported =
-        await ref.read(biometricLockServiceProvider).isDeviceSupported();
-    if (!supported || !mounted) return;
+    if (!mounted) return;
     setState(() {
       _isLocked = true;
       _authError = null;
@@ -211,20 +211,27 @@ class _FolioAppState extends ConsumerState<FolioApp>
       themeMode: settings.themeMode,
       theme: FolioTheme.light(),
       darkTheme: FolioTheme.dark(),
-      home: !_initialLockChecked
-          ? const Scaffold(
-              backgroundColor: Colors.black,
-              body: Center(
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            )
-          : (_isLocked
-              ? LockScreen(
-                  authenticating: _authenticating,
-                  errorMessage: _authError,
-                  onUnlockTap: _attemptUnlock,
-                )
-              : const HomeShell()),
+      builder: (context, child) => Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: _isLocked || !_initialLockChecked,
+            child: ExcludeFocus(
+              excluding: _isLocked,
+              child: TickerMode(enabled: !_isLocked, child: child!),
+            ),
+          ),
+          if (!_initialLockChecked)
+            const ColoredBox(color: Colors.black)
+          else if (_isLocked)
+            LockScreen(
+              authenticating: _authenticating,
+              errorMessage: _authError,
+              onUnlockTap: _attemptUnlock,
+            ),
+        ],
+      ),
+      home: const HomeShell(),
     );
   }
 }

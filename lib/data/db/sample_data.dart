@@ -1,3 +1,5 @@
+import '../../features/cards/domain/billing_cycle_utils.dart';
+
 import 'package:drift/drift.dart';
 
 import 'app_database.dart';
@@ -9,7 +11,9 @@ abstract final class SampleData {
     final now = DateTime.now();
 
     // Bank accounts first so loans can link via FK.
-    final hdfcBankId = await db.into(db.bankAccounts).insert(
+    final hdfcBankId = await db
+        .into(db.bankAccounts)
+        .insert(
           BankAccountsCompanion.insert(
             bankName: 'HDFC Bank',
             accountNickname: 'Primary Salary',
@@ -21,7 +25,9 @@ abstract final class SampleData {
           ),
         );
 
-    final sbiBankId = await db.into(db.bankAccounts).insert(
+    final sbiBankId = await db
+        .into(db.bankAccounts)
+        .insert(
           BankAccountsCompanion.insert(
             bankName: 'SBI',
             accountNickname: 'Emergency Savings',
@@ -33,7 +39,9 @@ abstract final class SampleData {
           ),
         );
 
-    await db.into(db.bankAccounts).insert(
+    await db
+        .into(db.bankAccounts)
+        .insert(
           BankAccountsCompanion.insert(
             bankName: 'Federal Bank',
             accountNickname: 'Everyday Spend',
@@ -52,7 +60,9 @@ abstract final class SampleData {
       return d.day.clamp(1, 28);
     }
 
-    final c1 = await db.into(db.creditCards).insert(
+    final c1 = await db
+        .into(db.creditCards)
+        .insert(
           CreditCardsCompanion.insert(
             bankName: 'HDFC',
             cardName: 'Infinia Reserve',
@@ -71,7 +81,9 @@ abstract final class SampleData {
           ),
         );
 
-    await db.into(db.creditCards).insert(
+    await db
+        .into(db.creditCards)
+        .insert(
           CreditCardsCompanion.insert(
             bankName: 'Axis',
             cardName: 'Burgundy Silk',
@@ -90,7 +102,9 @@ abstract final class SampleData {
           ),
         );
 
-    await db.into(db.creditCards).insert(
+    await db
+        .into(db.creditCards)
+        .insert(
           CreditCardsCompanion.insert(
             bankName: 'ICICI',
             cardName: 'Coral Rewards',
@@ -109,7 +123,9 @@ abstract final class SampleData {
           ),
         );
 
-    final c4 = await db.into(db.creditCards).insert(
+    await db
+        .into(db.creditCards)
+        .insert(
           CreditCardsCompanion.insert(
             bankName: 'SBI',
             cardName: 'Cashback Elite',
@@ -128,7 +144,9 @@ abstract final class SampleData {
           ),
         );
 
-    await db.into(db.creditCards).insert(
+    await db
+        .into(db.creditCards)
+        .insert(
           CreditCardsCompanion.insert(
             bankName: 'Amex',
             cardName: 'Gold Charge',
@@ -147,7 +165,9 @@ abstract final class SampleData {
           ),
         );
 
-    await db.into(db.creditCards).insert(
+    await db
+        .into(db.creditCards)
+        .insert(
           CreditCardsCompanion.insert(
             bankName: 'HDFC',
             cardName: 'Diners Club Black',
@@ -167,7 +187,9 @@ abstract final class SampleData {
         );
 
     // Loans & EMIs
-    final l1 = await db.into(db.loans).insert(
+    await db
+        .into(db.loans)
+        .insert(
           LoansCompanion.insert(
             lenderName: 'HDFC Home Loans',
             loanName: 'Residence Mortgage',
@@ -183,7 +205,9 @@ abstract final class SampleData {
           ),
         );
 
-    await db.into(db.loans).insert(
+    await db
+        .into(db.loans)
+        .insert(
           LoansCompanion.insert(
             lenderName: 'SBI Auto',
             loanName: 'SUV Car Loan',
@@ -199,33 +223,98 @@ abstract final class SampleData {
           ),
         );
 
-    // Payment history entries
-    await db.into(db.paymentHistory).insert(
-          PaymentHistoryCompanion.insert(
-            entityType: 'card',
-            entityId: c4,
-            amount: 19400,
-            paidAt: Value(now.subtract(const Duration(days: 2))),
-            note: const Value('Full statement cleared'),
-          ),
-        );
-    await db.into(db.paymentHistory).insert(
-          PaymentHistoryCompanion.insert(
-            entityType: 'card',
-            entityId: c1,
-            amount: 34120,
-            paidAt: Value(now.subtract(const Duration(days: 31))),
-            note: const Value('Previous cycle paid'),
-          ),
-        );
-    await db.into(db.paymentHistory).insert(
-          PaymentHistoryCompanion.insert(
-            entityType: 'loan',
-            entityId: l1,
-            amount: 42500,
-            paidAt: Value(now.subtract(const Duration(days: 28))),
-            note: const Value('Auto-debit EMI #38'),
-          ),
-        );
+    final cards = await db.select(db.creditCards).get();
+    for (final c in cards) {
+      final date = BillingCycleUtils.lastStatementDate(c.statementDay, now);
+      final due = BillingCycleUtils.dueDateForStatement(
+        statementDate: date,
+        statementDay: c.statementDay,
+        dueDay: c.dueDay,
+      );
+      await (db.update(db.creditCards)..where((r) => r.id.equals(c.id))).write(
+        CreditCardsCompanion(
+          activeStatementDate: Value(date),
+          activeDueDate: Value(due),
+          billSource: const Value('manual'),
+        ),
+      );
+      if (c.paidAmount > 0) {
+        await db
+            .into(db.paymentHistory)
+            .insert(
+              PaymentHistoryCompanion.insert(
+                entityType: 'card',
+                entityId: c.id,
+                amount: c.paidAmount,
+                cycleAt: Value(date),
+                paidAt: Value(now),
+                note: const Value('Demo payment'),
+              ),
+            );
+      }
+    }
+    await (db.update(db.loans)..where((l) => l.isPaidThisMonth)).write(
+      LoansCompanion(paidMonth: Value(now.year * 100 + now.month)),
+    );
+    const categories = [
+      'Groceries',
+      'Dining',
+      'Travel',
+      'Shopping',
+      'Utilities',
+      'Fees',
+    ];
+    const shops = [
+      'Market Square',
+      'Banyan Cafe',
+      'Coastal Rail',
+      'Studio North',
+      'City Energy',
+      'Forex fee',
+    ];
+    for (int i = 0; i < 6; i++) {
+      final date = DateTime(now.year, now.month - i, 1);
+      if (i > 0 &&
+          !cards.any(
+            (c) =>
+                c.id == c1 &&
+                BillingCycleUtils.lastStatementDate(
+                      c.statementDay,
+                      now,
+                    ).month ==
+                    date.month,
+          )) {
+        await db
+            .into(db.cardBillingCycles)
+            .insert(
+              CardBillingCyclesCompanion.insert(
+                cardId: c1,
+                statementDate: date,
+                dueDate: date.add(const Duration(days: 18)),
+                billedPaise: 2410000 + (i * 1399897) % 3100000,
+                minimumPaise: 140000,
+                source: 'manual',
+              ),
+            );
+      }
+      for (int j = 0; j < 6; j++) {
+        await db
+            .into(db.cardTransactions)
+            .insert(
+              CardTransactionsCompanion.insert(
+                cardId: cards[j].id,
+                merchant: shops[j],
+                category: Value(categories[j]),
+                isFlaggedFee: Value(j == 5),
+                txDate: i == 0
+                    ? now
+                    : DateTime(date.year, date.month, 3 + j * 4),
+                amount: j == 5
+                    ? 120.50 + i
+                    : 1250.0 + (i * 1837 + j * 2873) % 8500,
+              ),
+            );
+      }
+    }
   }
 }
