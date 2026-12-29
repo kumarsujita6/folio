@@ -1,3 +1,4 @@
+import 'money.dart';
 /// Coverage status comparing liquid bank balances to remaining monthly dues.
 enum CashFlowStatus {
   /// Bank balance comfortably covers remaining dues (with buffer).
@@ -77,7 +78,7 @@ class CashFlowSummary {
         cardPaid += due;
       } else {
         final paid = c.paidAmount.clamp(0.0, due);
-        final rem = due - paid;
+        final rem = Money.remaining(due, paid);
         cardPaid += paid;
         cardRemaining += rem;
         if (rem > 0) unpaidCards++;
@@ -110,11 +111,11 @@ class CashFlowSummary {
     return CashFlowSummary(
       totalCardDue: cardDue,
       totalCardPaid: cardPaid,
-      remainingCardDue: cardRemaining,
+      remainingCardDue: Money.exact(cardRemaining),
       totalLoanDue: loanDue,
       totalLoanPaid: loanPaid,
-      remainingLoanDue: loanRemaining,
-      totalBankBalance: totalBank,
+      remainingLoanDue: Money.exact(loanRemaining),
+      totalBankBalance: Money.exact(totalBank),
       unpaidCardCount: unpaidCards,
       unpaidLoanCount: unpaidLoans,
     );

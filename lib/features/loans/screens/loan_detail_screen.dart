@@ -1,3 +1,4 @@
+import '../emi_action.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -218,11 +219,7 @@ class LoanDetailScreen extends ConsumerWidget {
                   ? null
                   : () {
                       HapticFeedback.mediumImpact();
-                      ref.read(folioRepositoryProvider).toggleLoanPaid(
-                            loan,
-                            markPaid: !loan.isPaidThisMonth,
-                            remindersEnabled: remindersEnabled,
-                          );
+                      confirmEmi(context,ref,loan,remindersEnabled);
                     },
               style: FilledButton.styleFrom(
                 backgroundColor: loan.isPaidThisMonth

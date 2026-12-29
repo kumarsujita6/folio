@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
 
@@ -69,7 +70,7 @@ abstract final class BankBalanceEngine {
       if (!txDate.isBefore(account.balanceUpdatedAt)) {
         return (
           outcome: BankApplyOutcome.appliedSnapshot,
-          nextBalance: balanceAfter,
+          nextBalance: Money.exact(balanceAfter),
           nextBalanceUpdatedAt: txDate,
           nextSource: source == 'imap' ? 'imap' : 'sms_snapshot',
           shouldInsertLedger: true,
@@ -100,7 +101,7 @@ abstract final class BankBalanceEngine {
         direction.toLowerCase() == 'credit' ? amount.abs() : -amount.abs();
     return (
       outcome: BankApplyOutcome.appliedDelta,
-      nextBalance: account.currentBalance + signedDelta,
+      nextBalance: Money.exact(account.currentBalance + signedDelta),
       nextBalanceUpdatedAt: txDate,
       nextSource: source == 'manual'
           ? 'manual'

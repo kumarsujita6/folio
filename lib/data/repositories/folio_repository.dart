@@ -82,7 +82,17 @@ class FolioRepository {
             (t) => OrderingTerm(expression: t.emiDay),
             (t) => OrderingTerm(expression: t.id),
           ]))
-        .watch();
+        .watch().map((rows)=>rows.map((loan)=>loan.isPaidThisMonth && loan.paidMonth!=null && loan.paidMonth!=Money.month(DateTime.now())
+         ? loan.copyWith(isPaidThisMonth:false) : loan).toList());
+  }
+
+  Future<void> refreshLoanMonth(DateTime date,{required bool remindersEnabled})async{
+    final month=Money.month(date);
+    final rows=await (_db.select(_db.loans)..where((l)=>l.isPaidThisMonth & l.paidMonth.isSmallerThanValue(month))).get();
+    for(final loan in rows){
+      await (_db.update(_db.loans)..where((l)=>l.id.equals(loan.id)&l.paidMonth.isSmallerThanValue(month))).write(const LoansCompanion(isPaidThisMonth:Value(false)));
+      if(loan.paidEmis<loan.totalEmis)await _notifications.scheduleLoan(loan.copyWith(isPaidThisMonth:false),enabled:remindersEnabled);
+    }
   }
 
   Stream<List<BankAccountEntry>> watchBankAccounts() {
@@ -1468,7 +1478,7 @@ class FolioRepository {
               totalEmis: totalEmis,
               paidEmis: Value(paidEmis.clamp(0, totalEmis)),
               linkedBankAccountId: Value(linkedBankAccountId),
-              isPaidThisMonth: Value(isPaidThisMonth),
+              isPaidThisMonth: Value(isPaidThisMonth),paidMonth: Value(isPaidThisMonth?Money.month(DateTime.now()):null),
               skinId: Value(skinId),
               createdAt: Value(DateTime.now()),
             ),
@@ -1485,7 +1495,7 @@ class FolioRepository {
           totalEmis: Value(totalEmis),
           paidEmis: Value(paidEmis.clamp(0, totalEmis)),
           linkedBankAccountId: Value(linkedBankAccountId),
-          isPaidThisMonth: Value(isPaidThisMonth),
+          isPaidThisMonth: Value(isPaidThisMonth),paidMonth: Value(isPaidThisMonth?Money.month(DateTime.now()):null),
           skinId: Value(skinId),
         ),
       );
@@ -1499,30 +1509,32 @@ class FolioRepository {
 
   Future<void> toggleLoanPaid(
     LoanEntry loan, {
+    bool deduct=false,
     required bool markPaid,
     required bool remindersEnabled,
   }) async {
-    final nextPaidEmis = markPaid
-        ? (loan.paidEmis + 1).clamp(0, loan.totalEmis)
-        : (loan.paidEmis - 1).clamp(0, loan.totalEmis);
-    await _db.transaction(() async {
-      await (_db.update(_db.loans)..where((t) => t.id.equals(loan.id))).write(
-        LoansCompanion(
-          isPaidThisMonth: Value(markPaid),
-          paidEmis: Value(nextPaidEmis),
-        ),
-      );
-      if (markPaid && loan.emiAmount > 0) {
-        await _db.into(_db.paymentHistory).insert(
-              PaymentHistoryCompanion.insert(
-                entityType: 'loan',
-                entityId: loan.id,
-                amount: loan.emiAmount,
-                paidAt: Value(DateTime.now()),
-                note: Value('EMI #$nextPaidEmis paid'),
-              ),
-            );
+    final now=DateTime.now(),month=Money.month(DateTime.now());
+    final cycle=DateTime(now.year,now.month);
+    await _db.transaction(()async{
+      final current=await (_db.select(_db.loans)..where((l)=>l.id.equals(loan.id))).getSingle();
+      final paid=current.isPaidThisMonth && (current.paidMonth==null||current.paidMonth==month);
+      if(paid==markPaid || (markPaid && current.paidEmis>=current.totalEmis))return;
+      final count=(current.paidEmis+(markPaid?1:-1)).clamp(0,current.totalEmis);
+      if(markPaid){
+        final debit=deduct && current.linkedBankAccountId!=null ? await recordManualBankTransaction(
+          accountId:current.linkedBankAccountId!,direction:'debit',amount:current.emiAmount,counterparty:current.lenderName,paymentMode:'EMI'):null;
+        await _db.into(_db.paymentHistory).insert(PaymentHistoryCompanion.insert(entityType:'loan',entityId:loan.id,
+          amount:Money.exact(current.emiAmount),cycleAt:Value(cycle),paidAt:Value(now),bankTxId:Value(debit),note:Value('EMI #$count paid')));
+      }else{
+        final rows=await (_db.select(_db.paymentHistory)..where((p)=>p.entityType.equals('loan') & p.entityId.equals(loan.id) &
+          p.isReverted.not() & (p.cycleAt.equals(cycle) | (p.cycleAt.isNull() & p.paidAt.isBiggerOrEqualValue(cycle))))).get();
+        for(final row in rows){
+          await _reverseDebit(row);
+          await (_db.update(_db.paymentHistory)..where((p)=>p.id.equals(row.id))).write(const PaymentHistoryCompanion(isReverted:Value(true)));
+        }
       }
+      await (_db.update(_db.loans)..where((l)=>l.id.equals(loan.id))).write(LoansCompanion(
+        paidEmis:Value(count),isPaidThisMonth:Value(markPaid),paidMonth:Value(markPaid?month:null)));
     });
     if (markPaid) {
       await _notifications.cancelLoan(loan.id);
@@ -1595,12 +1607,33 @@ class FolioRepository {
   }
 
   /// Sets an exact manual balance snapshot, resetting the delta baseline timestamp.
+  Future<void> transfer(int from,int to,double amount)async{
+    if(from==to)throw ArgumentError('Choose another bank account');
+    await _db.transaction(()async{
+      final target=await (_db.select(_db.bankAccounts)..where((a)=>a.id.equals(to))).getSingle();
+      final source=await (_db.select(_db.bankAccounts)..where((a)=>a.id.equals(from))).getSingle();
+      final debit=await recordManualBankTransaction(accountId:from,amount:amount,direction:'debit',
+        counterparty:'To ${target.accountNickname}',paymentMode:'Transfer');
+      final credit=await recordManualBankTransaction(accountId:to,amount:amount,direction:'credit',
+        counterparty:'From ${source.accountNickname}',paymentMode:'Transfer');
+      for(final id in [debit,credit]){await tagBankTransactionTransfer(id,'Transfer #$debit');}
+    });
+  }
+
   Future<void> updateBankBalance(
     int accountId,
     double newBalance, {
     DateTime? at,
   }) async {
     final ts = at ?? DateTime.now();
+    await _db.transaction(()async{
+    newBalance=Money.exact(newBalance);
+    final current=await (_db.select(_db.bankAccounts)..where((b)=>b.id.equals(accountId))).getSingle();
+    final delta=Money.exact(newBalance-current.currentBalance);
+    if(delta!=0){
+      await recordManualBankTransaction(accountId:accountId,amount:delta.abs(),direction:delta>0?'credit':'debit',
+        counterparty:'Balance reconciliation',paymentMode:'Adjustment',txDate:ts);
+    }
     await (_db.update(_db.bankAccounts)..where((t) => t.id.equals(accountId)))
         .write(
       BankAccountsCompanion(
@@ -1610,6 +1643,7 @@ class FolioRepository {
         updatedAt: Value(ts),
       ),
     );
+    });
   }
 
   /// Applies a bank SMS or IMAP update via [BankBalanceEngine] inside a single

@@ -1,3 +1,4 @@
+import '../emi_action.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -166,11 +167,7 @@ class LoansScreen extends ConsumerWidget {
                                   orElse: () => null,
                                 ),
                         onTogglePaid: () {
-                          ref.read(folioRepositoryProvider).toggleLoanPaid(
-                                loans[i],
-                                markPaid: !loans[i].isPaidThisMonth,
-                                remindersEnabled: remindersEnabled,
-                              );
+                          confirmEmi(context,ref,loans[i],remindersEnabled);
                         },
                         onTap: () {
                           Navigator.of(context).push(

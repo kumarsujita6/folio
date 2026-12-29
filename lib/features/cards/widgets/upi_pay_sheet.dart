@@ -128,11 +128,11 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
       if (!ok) throw StateError('Unavailable');
       awaitingReturn = true;
     } catch (_) {
-      if (mounted)
+      if (mounted){
         FolioToast.error(
           context,
           'Could not open the app. Copy the amount and pay in your bank app.',
-        );
+        );}
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -164,11 +164,11 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
       FolioToast.success(context, 'Payment recorded');
       Navigator.pop(context);
     } catch (_) {
-      if (mounted)
+      if (mounted){
         FolioToast.error(
           context,
           'Could not confirm. Check Payments This Cycle before retrying.',
-        );
+        );}
     } finally {
       if (mounted) setState(() => busy = false);
     }
