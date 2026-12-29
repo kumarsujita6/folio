@@ -1,12 +1,12 @@
 # Changes
 
-## 3.0.0+2019 candidate
+## 3.0.0+2020
 
 - Schema 10 stores money in integer paise and links statement categories, payment history and independent debits. Legacy backups retain their rupee representation at the import boundary.
 - Manual updater checks require an exact checksum pair and Android signer and version verification. Direct IMAP was removed. Local PDF selection and Android sharing remain available.
 - Added resumable SMS discovery, separate live consent, review, per-bank gaps, dated spending ranges, local profiles, CSV, offline questions and planning tools.
-- Added a universal ARM download alongside both ABI packages. Candidate workflows do not publish a release.
-- Read [known gaps and test evidence](STANDARD.md) before testing.
+- Added a universal ARM download alongside both ABI packages. Each APK has a matching SHA-256 checksum.
+- Integrated flutter_motion_kit v0.3.0 for a split-decimal INR hero, quick actions, a radial bill coverage gauge and a popped glass dock. Payments and savings now have a ruler slider, tactile keypad and celebratory confirmation receipt. Choose a payment source with the pocket carousel.
 
 ## 2.0.0+17
 
