@@ -1,8 +1,8 @@
-/// The storage boundary for legacy REAL columns is rupees. Calculate in paise.
+/// Forms and legacy backups accept rupees. SQLite and calculations use paise.
 abstract final class Money {
   static int paise(num amount) {
     if (!amount.isFinite) throw ArgumentError('Invalid amount');
-    return (amount * 100).round();
+    return double.parse((amount * 100).toStringAsFixed(6)).round();
   }
 
   static double exact(num amount) => paise(amount) / 100;

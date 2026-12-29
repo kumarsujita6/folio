@@ -1,3 +1,5 @@
+import '../widgets/payment_undo.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -348,6 +350,15 @@ class CardDetailScreen extends ConsumerWidget {
                         ? null
                         : () {
                             HapticFeedback.mediumImpact();
+                            if (card.isPaidThisCycle) {
+                              chooseUndo(
+                                context,
+                                ref.read(folioRepositoryProvider),
+                                card,
+                                remindersEnabled,
+                              );
+                              return;
+                            }
                             ref
                                 .read(folioRepositoryProvider)
                                 .toggleCardPaid(

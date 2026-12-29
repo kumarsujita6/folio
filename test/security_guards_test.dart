@@ -54,8 +54,8 @@ void main() {
 
   group('Folio privacy & consolidated network guardrails', () {
     test('AndroidManifest keeps READ_MEDIA_IMAGES and QUERY_ALL_PACKAGES absent and allowBackup=false', () {
-      final manifest =
-          File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
       expect(
         RegExp(r'<uses-permission[^>]*READ_MEDIA_IMAGES').hasMatch(manifest),
         isFalse,
@@ -69,36 +69,45 @@ void main() {
       expect(manifest.contains('android.hardware.nfc'), isTrue);
       expect(manifest.contains('android:name=".FolioFileProvider"'), isTrue);
       expect(
-        manifest.contains('android:authorities="\${applicationId}.folio_updater_provider"'),
+        manifest.contains(
+          'android:authorities="\${applicationId}.folio_updater_provider"',
+        ),
         isTrue,
       );
-      final releaseManifest =
-          File('android/app/src/release/AndroidManifest.xml').readAsStringSync();
+      final releaseManifest = File(
+        'android/app/src/release/AndroidManifest.xml',
+      ).readAsStringSync();
       expect(releaseManifest.contains('READ_MEDIA_IMAGES'), isTrue);
       expect(releaseManifest.contains('QUERY_ALL_PACKAGES'), isTrue);
     });
 
-    test('Gemini AI client, endpoints, and lib/features/ai are completely absent', () {
-      expect(Directory('lib/features/ai').existsSync(), isFalse);
-      expect(File('lib/core/network/ai_http_guard.dart').existsSync(), isFalse);
+    test(
+      'Gemini AI client, endpoints, and lib/features/ai are completely absent',
+      () {
+        expect(Directory('lib/features/ai').existsSync(), isFalse);
+        expect(
+          File('lib/core/network/ai_http_guard.dart').existsSync(),
+          isFalse,
+        );
 
-      final forbidden = RegExp(
-        r'(generativelanguage\.googleapis\.com|AiHttpGuard|ai_http_guard|FinancialAnonymizer|AiBrainstormScreen|generateContent|x-goog-api-key)',
-      );
-      final violations = <String>[];
-      for (final entity in Directory('lib').listSync(recursive: true)) {
-        if (entity is! File || !entity.path.endsWith('.dart')) continue;
-        final text = entity.readAsStringSync();
-        if (forbidden.hasMatch(text)) {
-          violations.add(entity.path.replaceAll('\\', '/'));
+        final forbidden = RegExp(
+          r'(generativelanguage\.googleapis\.com|AiHttpGuard|ai_http_guard|FinancialAnonymizer|AiBrainstormScreen|generateContent|x-goog-api-key)',
+        );
+        final violations = <String>[];
+        for (final entity in Directory('lib').listSync(recursive: true)) {
+          if (entity is! File || !entity.path.endsWith('.dart')) continue;
+          final text = entity.readAsStringSync();
+          if (forbidden.hasMatch(text)) {
+            violations.add(entity.path.replaceAll('\\', '/'));
+          }
         }
-      }
-      expect(
-        violations,
-        isEmpty,
-        reason: 'Unexpected Gemini/AI references remain in lib/: $violations',
-      );
-    });
+        expect(
+          violations,
+          isEmpty,
+          reason: 'Unexpected Gemini/AI references remain in lib/: $violations',
+        );
+      },
+    );
 
     test('only network_policy_guard.dart may open HTTP or socket connections across lib/', () {
       final violations = <String>[];
@@ -126,43 +135,48 @@ void main() {
       );
     });
 
-    test('NetworkPolicyGuard strictly allowlists IMAP TLS 993', () {
-      // IMAP rules
+    test('Standard has no mail transport and rejects non-release URLs', () {
+      final guard = File('lib/core/network/network_policy_guard.dart')
+          .readAsStringSync();
+      expect(guard, isNot(contains('SecureSocket')));
+      for (final url in [
+        'https://github.com/kumarsujita6/folio/issues',
+        'https://github.com:993/kumarsujita6/folio/releases/download/v3.0.0/Folio-v3.0.0.apk',
+        'https://user@github.com/kumarsujita6/folio/releases/download/v3.0.0/Folio-v3.0.0.apk',
+        'https://github.com/kumarsujita6/folio/releases/download/v3.0.0/Folio-v3.0.0.apk?account=x',
+        'https://objects.githubusercontent.com/unrelated',
+      ]) {
+        expect(
+          () => NetworkPolicyGuard.validateGithubAssetEndpoint(Uri.parse(url)),
+          throwsA(isA<NetworkPolicyException>()),
+        );
+      }
       expect(
-        NetworkPolicyGuard.validateImapTarget(
-          imapEnabled: true,
-          configuredHost: 'imap.gmail.com',
-          targetHost: 'imap.gmail.com',
-          port: 993,
-        ),
-        'imap.gmail.com',
-      );
-      expect(
-        () => NetworkPolicyGuard.validateImapTarget(
-          imapEnabled: false,
-          configuredHost: 'imap.gmail.com',
-          targetHost: 'imap.gmail.com',
-          port: 993,
-        ),
-        throwsA(isA<NetworkPolicyException>()),
-      );
-      expect(
-        () => NetworkPolicyGuard.validateImapTarget(
-          imapEnabled: true,
-          configuredHost: 'imap.gmail.com',
-          targetHost: 'imap.gmail.com',
-          port: 143,
+        () => NetworkPolicyGuard.validateGithubReleaseApiEndpoint(
+          Uri.parse(
+            'https://api.github.com/repos/kumarsujita6/folio/releases/latest?device=test',
+          ),
         ),
         throwsA(isA<NetworkPolicyException>()),
       );
+      final native = Directory('android/app/src/main/kotlin')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .map((e) => e.readAsStringSync())
+          .join();
       expect(
-        () => NetworkPolicyGuard.validateImapTarget(
-          imapEnabled: true,
-          configuredHost: 'imap.gmail.com',
-          targetHost: 'evil.example.com',
-          port: 993,
+        native,
+        isNot(
+          matches(
+            RegExp(r'HttpURLConnection|OkHttp|java\.net\.|\.openConnection\('),
+          ),
         ),
-        throwsA(isA<NetworkPolicyException>()),
+      );
+      expect(native, contains('getPackageArchiveInfo'));
+      expect(native, contains('MessageDigest'));
+      expect(
+        File('android/app/build.gradle.kts').readAsStringSync(),
+        isNot(contains('getByName("debug")')),
       );
     });
 
@@ -209,7 +223,7 @@ void main() {
       expect(
         () => NetworkPolicyGuard.validateGithubAssetEndpoint(
           Uri.parse(
-            'https://release-assets.githubusercontent.com/some/signed/asset',
+            'https://release-assets.githubusercontent.com/github-production-release-asset/12345678/11111111-1111-1111-1111-111111111111?sig=signed',
           ),
         ),
         returnsNormally,
@@ -236,8 +250,8 @@ void main() {
       expect(mainDart.contains('checkForUpdates'), isFalse);
 
       // Ensure file_paths.xml exposes strictly cacheDir/updates/.
-      final filePaths =
-          File('android/app/src/main/res/xml/file_paths.xml').readAsStringSync();
+      final filePaths = File('android/app/src/main/res/xml/file_paths.xml')
+          .readAsStringSync();
       expect(filePaths.contains('path="updates/"'), isTrue);
       expect(filePaths.contains('external-path'), isFalse);
       expect(filePaths.contains('root-path'), isFalse);

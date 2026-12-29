@@ -97,13 +97,15 @@ void main() {
       // 4. Encrypted pdfPassword column works.
       await (db.update(db.creditCards)..where((t) => t.id.equals(card.id)))
           .write(const CreditCardsCompanion(pdfPassword: Value('AMIT1408')));
-      final updatedCard = await (db.select(db.creditCards)
-            ..where((t) => t.id.equals(card.id)))
-          .getSingle();
+      final updatedCard = await (db.select(
+        db.creditCards,
+      )..where((t) => t.id.equals(card.id))).getSingle();
       expect(updatedCard.pdfPassword, 'AMIT1408');
 
       // 5. New statements & statement_transactions tables work with FK cascade.
-      final stmtId = await db.into(db.statements).insert(
+      final stmtId = await db
+          .into(db.statements)
+          .insert(
             StatementsCompanion.insert(
               cardId: card.id,
               billingMonth: '2026-12',
@@ -116,7 +118,9 @@ void main() {
               totalFees: const Value(520),
             ),
           );
-      await db.into(db.statementTransactions).insert(
+      await db
+          .into(db.statementTransactions)
+          .insert(
             StatementTransactionsCompanion.insert(
               statementId: stmtId,
               cardId: card.id,
@@ -139,9 +143,11 @@ void main() {
   });
 
   group('AppDatabase migration v4 -> v5 & legacy backup compatibility', () {
-    test('drops ai_messages on upgrade with zero data loss across all tables', () async {
-      final rawDb = sql.sqlite3.openInMemory();
-      rawDb.execute('''
+    test(
+      'drops ai_messages on upgrade with zero data loss across all tables',
+      () async {
+        final rawDb = sql.sqlite3.openInMemory();
+        rawDb.execute('''
         CREATE TABLE credit_cards (
           id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
           bank_name TEXT NOT NULL,
@@ -166,7 +172,7 @@ void main() {
           created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER))
         );
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         CREATE TABLE bank_accounts (
           id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
           bank_name TEXT NOT NULL,
@@ -178,7 +184,7 @@ void main() {
           updated_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER))
         );
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         CREATE TABLE loans (
           id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
           lender_name TEXT NOT NULL,
@@ -194,7 +200,7 @@ void main() {
           created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER))
         );
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         CREATE TABLE payment_history (
           id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
           entity_type TEXT NOT NULL,
@@ -204,7 +210,7 @@ void main() {
           note TEXT NOT NULL DEFAULT ''
         );
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         CREATE TABLE statements (
           id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
           card_id INTEGER NOT NULL REFERENCES credit_cards (id) ON DELETE CASCADE,
@@ -228,7 +234,7 @@ void main() {
           parsed_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER))
         );
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         CREATE TABLE statement_transactions (
           id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
           statement_id INTEGER NOT NULL REFERENCES statements (id) ON DELETE CASCADE,
@@ -242,7 +248,7 @@ void main() {
           flag_reason TEXT NOT NULL DEFAULT ''
         );
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         CREATE TABLE card_transactions (
           id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
           card_id INTEGER NOT NULL REFERENCES credit_cards (id) ON DELETE CASCADE,
@@ -259,7 +265,7 @@ void main() {
           created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER))
         );
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         CREATE TABLE ai_messages (
           id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
           role TEXT NOT NULL,
@@ -267,7 +273,7 @@ void main() {
           created_at INTEGER NOT NULL DEFAULT (CAST(strftime('%s', CURRENT_TIMESTAMP) AS INTEGER))
         );
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         CREATE TABLE sms_sync_checkpoints (
           id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
           last_sms_date_ms INTEGER NOT NULL DEFAULT 0,
@@ -276,114 +282,136 @@ void main() {
         );
       ''');
 
-      rawDb.execute('''
+        rawDb.execute('''
         INSERT INTO bank_accounts (bank_name, account_nickname, last4, current_balance)
         VALUES ('ICICI', 'Salary', '9034', 125000);
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         INSERT INTO credit_cards (bank_name, card_name, network, last4, credit_limit, statement_day, due_day, total_due, pdf_password)
         VALUES ('HDFC', 'Millennia', 'Visa', '4682', 89000, 19, 8, 2896, 'TEST1234');
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         INSERT INTO loans (lender_name, loan_name, emi_amount, emi_day, total_emis, paid_emis, linked_bank_account_id)
         VALUES ('SBI', 'Car Loan', 15000, 5, 60, 12, 1);
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         INSERT INTO statements (card_id, billing_month, statement_date, due_date, total_due, total_spend)
         VALUES (1, '2026-12', 1766102400, 1767830400, 2896, 2896);
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         INSERT INTO statement_transactions (statement_id, card_id, tx_date, merchant, amount)
         VALUES (1, 1, 1766102400, 'AMAZON', 1346);
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         INSERT INTO card_transactions (card_id, statement_id, tx_date, merchant, amount, source)
         VALUES (1, NULL, 1766200000, 'SWIGGY', 450, 'sms');
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         INSERT INTO sms_sync_checkpoints (last_sms_date_ms, last_sms_id)
         VALUES (1766200000000, 77);
       ''');
-      rawDb.execute('''
+        rawDb.execute('''
         INSERT INTO ai_messages (role, content) VALUES ('user', 'old chat'), ('model', 'old reply');
       ''');
-      rawDb.execute('PRAGMA user_version = 4;');
+        rawDb.execute('PRAGMA user_version = 4;');
 
-      final db = AppDatabase.forTesting(NativeDatabase.opened(rawDb));
-      addTearDown(() async => db.close());
+        final db = AppDatabase.forTesting(NativeDatabase.opened(rawDb));
+        addTearDown(() async => db.close());
 
-      final tables = await db
-          .customSelect(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ai_messages';",
-          )
-          .get();
-      expect(tables, isEmpty);
+        final tables = await db
+            .customSelect(
+              "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ai_messages';",
+            )
+            .get();
+        expect(tables, isEmpty);
 
-      expect((await db.select(db.creditCards).get()).single.cardName, 'Millennia');
-      expect((await db.select(db.bankAccounts).get()).single.currentBalance, 125000);
-      expect((await db.select(db.loans).get()).single.loanName, 'Car Loan');
-      expect((await db.select(db.statements).get()).length, 1);
-      expect((await db.select(db.statementTransactions).get()).single.merchant, 'AMAZON');
-      expect((await db.select(db.cardTransactions).get()).single.merchant, 'SWIGGY');
-      expect((await db.select(db.smsSyncCheckpoints).get()).single.lastSmsId, 77);
-    });
+        expect(
+          (await db.select(db.creditCards).get()).single.cardName,
+          'Millennia',
+        );
+        expect(
+          (await db.select(db.bankAccounts).get()).single.currentBalance,
+          125000,
+        );
+        expect((await db.select(db.loans).get()).single.loanName, 'Car Loan');
+        expect((await db.select(db.statements).get()).length, 1);
+        expect(
+          (await db.select(db.statementTransactions).get()).single.merchant,
+          'AMAZON',
+        );
+        expect(
+          (await db.select(db.cardTransactions).get()).single.merchant,
+          'SWIGGY',
+        );
+        expect(
+          (await db.select(db.smsSyncCheckpoints).get()).single.lastSmsId,
+          77,
+        );
+      },
+    );
 
-    test('export omits AI fields and encrypted restore ignores legacy AI keys', () async {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      addTearDown(() async => db.close());
-      final repo = FolioRepository(db: db, notifications: NotificationService());
-      final crypto = BackupCryptoService(iterations: 2000);
+    test(
+      'export omits AI fields and encrypted restore ignores legacy AI keys',
+      () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(() async => db.close());
+        final repo = FolioRepository(
+          db: db,
+          notifications: NotificationService(),
+        );
+        final crypto = BackupCryptoService(iterations: 2000);
 
-      await repo.saveCard(
-        bankName: 'HDFC',
-        cardName: 'Regalia Gold',
-        network: 'Visa',
-        last4: '4321',
-        creditLimit: 300000,
-        statementDay: 15,
-        dueDay: 4,
-        totalDue: 12000,
-        minDue: 600,
-        paidAmount: 0,
-        isPaidThisCycle: false,
-        skinId: 'midnight_cyber',
-        remindersEnabled: false,
-      );
+        await repo.saveCard(
+          bankName: 'HDFC',
+          cardName: 'Regalia Gold',
+          network: 'Visa',
+          last4: '4321',
+          creditLimit: 300000,
+          statementDay: 15,
+          dueDay: 4,
+          totalDue: 12000,
+          minDue: 600,
+          paidAmount: 0,
+          isPaidThisCycle: false,
+          skinId: 'midnight_cyber',
+          remindersEnabled: false,
+        );
 
-      final exported = await repo.exportSnapshot();
-      expect(exported['schemaVersion'], 9);
-      expect(exported.containsKey('aiMessages'), isFalse);
-      expect(exported.containsKey('aiSettings'), isFalse);
-      expect(exported.containsKey('geminiApiKey'), isFalse);
+        final exported = await repo.exportSnapshot();
+        expect(exported['schemaVersion'], 10);
+        expect(exported.containsKey('aiMessages'), isFalse);
+        expect(exported.containsKey('aiSettings'), isFalse);
+        expect(exported.containsKey('geminiApiKey'), isFalse);
 
-      // Simulate an older .folio backup carrying retired AI keys.
-      final legacyPayload = Map<String, dynamic>.from(exported)
-        ..['schemaVersion'] = 4
-        ..['aiEnabled'] = true
-        ..['geminiApiKey'] = 'AIzaLegacyKey'
-        ..['geminiModel'] = 'gemini-2.5-flash'
-        ..['persistAiChat'] = true
-        ..['aiMessages'] = [
-          {'role': 'user', 'content': 'legacy question'},
-        ];
+        // Simulate an older .folio backup carrying retired AI keys.
+        final legacyPayload = Map<String, dynamic>.from(exported)
+          ..['schemaVersion'] = 4
+          ..['aiEnabled'] = true
+          ..['geminiApiKey'] = 'AIzaLegacyKey'
+          ..['geminiModel'] = 'gemini-2.5-flash'
+          ..['persistAiChat'] = true
+          ..['aiMessages'] = [
+            {'role': 'user', 'content': 'legacy question'},
+          ];
 
-      final envelope = await crypto.encryptPayload(
-        payload: legacyPayload,
-        passphrase: 'backup-passphrase-123',
-      );
-      final decrypted = await crypto.decryptPayload(
-        encryptedEnvelope: envelope,
-        passphrase: 'backup-passphrase-123',
-      );
+        final envelope = await crypto.encryptPayload(
+          payload: legacyPayload,
+          passphrase: 'backup-passphrase-123',
+        );
+        final decrypted = await crypto.decryptPayload(
+          encryptedEnvelope: envelope,
+          passphrase: 'backup-passphrase-123',
+        );
 
-      await repo.clearAllData();
-      await repo.importSnapshot(decrypted, remindersEnabled: false);
+        await repo.clearAllData();
+        await repo.importSnapshot(decrypted, remindersEnabled: false);
 
-      final restoredCards = await db.select(db.creditCards).get();
-      expect(restoredCards.length, 1);
-      expect(restoredCards.single.cardName, 'Regalia Gold');
-      expect(restoredCards.single.last4, '4321');
-    });
+        final restoredCards = await db.select(db.creditCards).get();
+        expect(restoredCards.length, 1);
+        expect(restoredCards.single.cardName, 'Regalia Gold');
+        expect(restoredCards.single.last4, '4321');
+      },
+    );
   });
 
   group('SettingsService.cleanupLegacyAiSecrets', () {
@@ -394,8 +422,9 @@ void main() {
       for (final key in SettingsService.legacyAiKeys) {
         when(() => storage.delete(key: key)).thenAnswer((_) async {});
       }
-      when(() => storage.write(key: 'folio_legacy_ai_cleaned_v1', value: 'true'))
-          .thenAnswer((_) async {});
+      when(
+        () => storage.write(key: 'folio_legacy_ai_cleaned_v1', value: 'true'),
+      ).thenAnswer((_) async {});
 
       final service = SettingsService(storage: storage);
       await service.cleanupLegacyAiSecrets();
@@ -403,8 +432,9 @@ void main() {
       for (final key in SettingsService.legacyAiKeys) {
         verify(() => storage.delete(key: key)).called(1);
       }
-      verify(() => storage.write(key: 'folio_legacy_ai_cleaned_v1', value: 'true'))
-          .called(1);
+      verify(
+        () => storage.write(key: 'folio_legacy_ai_cleaned_v1', value: 'true'),
+      ).called(1);
 
       // Second launch sees marker and does zero deletes.
       reset(storage);

@@ -5,7 +5,6 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../data/db/app_database.dart';
 import '../../features/cards/domain/billing_cycle_utils.dart';
-import '../utils/currency_formatter.dart';
 import '../utils/due_date_utils.dart';
 
 /// Offline local reminder scheduler for credit cards and loan EMIs.
@@ -15,7 +14,7 @@ import '../utils/due_date_utils.dart';
 /// automatically when marked paid or deleted.
 class NotificationService {
   NotificationService({FlutterLocalNotificationsPlugin? plugin})
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const String _channelId = 'folio_due_reminders';
   static const String _channelName = 'Due Date Reminders';
@@ -40,8 +39,10 @@ class NotificationService {
       );
       await _plugin.initialize(settings: settings);
 
-      final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final androidPlugin = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       await androidPlugin?.createNotificationChannel(
         const AndroidNotificationChannel(
           _channelId,
@@ -80,13 +81,39 @@ class NotificationService {
     }
   }
 
+  Future<bool> available() async {
+    try {
+      final host = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      if (await host?.areNotificationsEnabled() != true) return false;
+      final channels = await host?.getNotificationChannels();
+      return channels == null ||
+          channels.any(
+            (c) => c.id == _channelId && c.importance != Importance.none,
+          );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> testAlert() => _plugin.show(
+    id: 42,
+    title: 'Folio reminder',
+    body: 'Test alert',
+    notificationDetails: _notificationDetails(),
+  );
+
   Future<bool> requestPermission() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return false;
     }
     try {
-      final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final androidPlugin = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       return (await androidPlugin?.requestNotificationsPermission()) ?? false;
     } catch (_) {
       return false;
@@ -100,8 +127,7 @@ class NotificationService {
     required bool isLoan,
     required int entityId,
     required int slotIndex,
-  }) =>
-      (isLoan ? 200000 : 100000) + (entityId * 10) + slotIndex;
+  }) => (isLoan ? 200000 : 100000) + (entityId * 10) + slotIndex;
 
   Future<void> syncAll({
     required List<CreditCardEntry> cards,
@@ -144,12 +170,10 @@ class NotificationService {
       dueDate: cycle.dueDate,
       now: now,
     );
-    final amountStr = CurrencyFormatter.formatInr(remaining);
     final details = _notificationDetails();
 
     for (final slot in slots) {
       final scheduled = tz.TZDateTime.from(slot.scheduledAt, tz.local);
-      final dueLabel = DueDateUtils.formatShort(slot.dueDate);
       try {
         await _plugin.zonedSchedule(
           id: notificationId(
@@ -157,8 +181,8 @@ class NotificationService {
             entityId: card.id,
             slotIndex: slot.slotIndex,
           ),
-          title: '${card.bankName} ${card.cardName} \u00B7 ${slot.label}',
-          body: '$amountStr due on $dueLabel (card \u2022\u2022 ${card.last4}).',
+          title: 'Folio reminder',
+          body: 'Open Folio to review an upcoming payment.',
           scheduledDate: scheduled,
           notificationDetails: details,
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -168,29 +192,31 @@ class NotificationService {
     }
   }
 
-  Future<void> scheduleLoan(
-    LoanEntry loan, {
-    required bool enabled,
-  }) async {
+  Future<void> scheduleLoan(LoanEntry loan, {required bool enabled}) async {
     await initialize();
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     await cancelLoan(loan.id);
     if (!enabled) return;
 
     final completed = loan.paidEmis >= loan.totalEmis && loan.totalEmis > 0;
-    if (loan.isPaidThisMonth || completed || loan.emiAmount <= 0) return;
+    if (completed || loan.emiAmount <= 0) return;
 
     final now = DateTime.now();
-    final slots = DueDateUtils.buildReminderSlots(
-      dueDay: loan.emiDay,
+    final slots = DueDateUtils.buildReminderSlotsForDate(
+      dueDate: DueDateUtils.emiDate(
+        loan.emiDay,
+        paid:
+            loan.isPaidThisMonth &&
+            (loan.paidMonth == null ||
+                loan.paidMonth == now.year * 100 + now.month),
+        now: now,
+      ),
       now: now,
     );
-    final amountStr = CurrencyFormatter.formatInr(loan.emiAmount);
     final details = _notificationDetails();
 
     for (final slot in slots) {
       final scheduled = tz.TZDateTime.from(slot.scheduledAt, tz.local);
-      final dueLabel = DueDateUtils.formatShort(slot.dueDate);
       try {
         await _plugin.zonedSchedule(
           id: notificationId(
@@ -198,8 +224,8 @@ class NotificationService {
             entityId: loan.id,
             slotIndex: slot.slotIndex,
           ),
-          title: '${loan.loanName} EMI \u00B7 ${slot.label}',
-          body: '$amountStr debit from ${loan.lenderName} due on $dueLabel.',
+          title: 'Folio reminder',
+          body: 'Open Folio to review an upcoming payment.',
           scheduledDate: scheduled,
           notificationDetails: details,
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -246,7 +272,8 @@ class NotificationService {
         channelDescription: _channelDesc,
         importance: Importance.high,
         priority: Priority.high,
-        visibility: NotificationVisibility.private, // Hide balances on lock screen
+        visibility:
+            NotificationVisibility.private, // Hide balances on lock screen
       ),
     );
   }

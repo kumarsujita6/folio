@@ -143,13 +143,14 @@ class MainActivity : FlutterFragmentActivity() {
                         result.success(false)
                     }
                 }
+                "verifyApk" -> result.success(verifyPackage(call.argument<String>("filePath"), call.argument<String>("version")))
                 "installApk" -> {
                     val filePath = call.argument<String>("filePath")
                     if (filePath.isNullOrBlank()) {
                         result.success(false)
                         return@setMethodCallHandler
                     }
-                    result.success(launchApkInstaller(filePath))
+                    result.success(verifyPackage(filePath, null) && launchApkInstaller(filePath))
                 }
                 else -> result.notImplemented()
             }
@@ -299,12 +300,22 @@ class MainActivity : FlutterFragmentActivity() {
                     ) == PackageManager.PERMISSION_GRANTED
                     result.success(granted)
                 }
-                "requestSmsPermission" -> {
+                "isLive" -> result.success(Inbox.enabled(this))
+                "live" -> {
+                    Inbox.toggle(this,call.arguments == true)
+                    result.success(Inbox.enabled(this))
+                }
+                "notifications" -> {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                    result.success(null)
+                }
+                "requestSmsPermission", "requestLive" -> {
+                    val live = call.method == "requestLive"
                     val granted = ContextCompat.checkSelfPermission(
                         this,
                         Manifest.permission.READ_SMS
                     ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) {
+                    if (granted && (!live || checkSelfPermission(Manifest.permission.RECEIVE_SMS)==PackageManager.PERMISSION_GRANTED)) {
                         result.success(true)
                     } else if (pendingSmsPermResult != null) {
                         result.error("BUSY", "Permission dialog already open", null)
@@ -312,7 +323,7 @@ class MainActivity : FlutterFragmentActivity() {
                         pendingSmsPermResult = result
                         ActivityCompat.requestPermissions(
                             this,
-                            arrayOf(Manifest.permission.READ_SMS),
+                            if (live) arrayOf(Manifest.permission.READ_SMS,Manifest.permission.RECEIVE_SMS) else arrayOf(Manifest.permission.READ_SMS),
                             REQ_READ_SMS
                         )
                     }
@@ -320,7 +331,7 @@ class MainActivity : FlutterFragmentActivity() {
                 "readInboxSmsSince" -> {
                     val lastDate = call.argument<Number>("lastDateMs")?.toLong() ?: 0L
                     val lastId = call.argument<Number>("lastId")?.toLong() ?: 0L
-                    result.success(readInboxSmsSince(lastDate, lastId))
+                    Inbox.page(this,lastDate,lastId,result)
                 }
                 "readRecentInboxSms" -> {
                     val limit = (call.argument<Number>("limit")?.toInt() ?: 40).coerceIn(1, 100)
@@ -729,45 +740,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     // --- Optional On-Device SMS Sync (Zero Raw SMS Storage) ---
 
-    private fun readInboxSmsSince(lastDateMs: Long, lastId: Long): List<Map<String, Any>> {
-        val granted = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.READ_SMS
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!granted) return emptyList()
-
-        val uri = Uri.parse("content://sms/inbox")
-        val projection = arrayOf("_id", "address", "body", "date")
-        val selection = "(date > ?) OR (date = ? AND _id > ?)"
-        val args = arrayOf(lastDateMs.toString(), lastDateMs.toString(), lastId.toString())
-        val out = mutableListOf<Map<String, Any>>()
-
-        return try {
-            contentResolver.query(uri, projection, selection, args, "date ASC, _id ASC")
-                ?.use { cursor ->
-                    val idIdx = cursor.getColumnIndexOrThrow("_id")
-                    val addrIdx = cursor.getColumnIndexOrThrow("address")
-                    val bodyIdx = cursor.getColumnIndexOrThrow("body")
-                    val dateIdx = cursor.getColumnIndexOrThrow("date")
-                    var count = 0
-                    while (cursor.moveToNext() && count < MAX_SMS_BATCH) {
-                        out.add(
-                            mapOf(
-                                "id" to cursor.getLong(idIdx),
-                                "sender" to (cursor.getString(addrIdx) ?: ""),
-                                "body" to (cursor.getString(bodyIdx) ?: ""),
-                                "dateMs" to cursor.getLong(dateIdx)
-                            )
-                        )
-                        count++
-                    }
-                }
-            out
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
     private fun readRecentInboxSms(limit: Int): List<Map<String, Any>> {
         val granted = ContextCompat.checkSelfPermission(
             this,
@@ -815,7 +787,7 @@ class MainActivity : FlutterFragmentActivity() {
             val callback = pendingSmsPermResult ?: return
             pendingSmsPermResult = null
             val granted = grantResults.isNotEmpty() &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED
+                grantResults.all { it == PackageManager.PERMISSION_GRANTED }
             callback.success(granted)
         }
     }
@@ -950,6 +922,25 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifyPackage(path: String?, version: String?): Boolean {
+        if (path == null) return false
+        return try {
+            val file = File(path).canonicalFile
+            if (file.parentFile != File(cacheDir, "updates").canonicalFile || !file.isFile) return false
+            val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+            val incoming = packageManager.getPackageArchiveInfo(file.path, flags) ?: return false
+            val installed = packageManager.getPackageInfo(packageName, flags)
+            fun signer(info: android.content.pm.PackageInfo): String? {
+                val signatures = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures
+                val bytes = signatures?.singleOrNull()?.toByteArray() ?: return null
+                return java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            }
+            StandardIdentity.accept(incoming.packageName, incoming.versionName, version, incoming.versionCode, installed.versionCode,
+                signer(incoming), signer(installed))
+        } catch (_: Exception) { false }
     }
 
     private fun launchApkInstaller(filePath: String): Boolean {

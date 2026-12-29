@@ -12,12 +12,11 @@ import '../../core/services/settings_service.dart';
 import '../../core/utils/cash_flow_utils.dart';
 import '../../features/cards/nfc/nfc_card_reader_service.dart';
 import '../../features/cards/upi/upi_quick_pay_service.dart';
-import '../../features/imap/imap_sync_service.dart';
 import '../../features/banks/domain/bank_balance_engine.dart';
-import '../../features/sms/domain/sms_apply_service.dart';
+
 import '../../features/sms/domain/sms_payment_guard.dart';
 import '../../features/sms/parser/sms_models.dart';
-import '../../features/sms/parser/sms_parser.dart';
+import '../../features/sms/domain/discovery.dart';
 import '../../features/updates/app_update_service.dart';
 import '../db/app_database.dart';
 import '../repositories/folio_repository.dart';
@@ -59,10 +58,6 @@ final upiQuickPayServiceProvider = Provider<UpiQuickPayService>(
 
 final networkPolicyGuardProvider = Provider<NetworkPolicyGuard>(
   (ref) => NetworkPolicyGuard(),
-);
-
-final imapSyncServiceProvider = Provider<ImapSyncService>(
-  (ref) => ImapSyncService(policyGuard: ref.watch(networkPolicyGuardProvider)),
 );
 
 final appUpdateServiceProvider = Provider<AppUpdateService>(
@@ -265,15 +260,17 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
     final platform = ref.read(platformChannelProvider);
     final themeMode = await settings.readThemeMode();
     final biometricEnabled = await settings.readBiometricEnabled();
-    final remindersEnabled = await settings.readRemindersEnabled();
+    final remindersEnabled =
+        await settings.readRemindersEnabled() &&
+        await ref.read(notificationServiceProvider).available();
     final allowScreenshots = await platform.getAllowScreenshots();
     final smsSyncEnabled = await settings.readSmsSyncEnabled();
     final smsAutoScanOnOpen = await settings.readSmsAutoScanOnOpen();
     final smsAutoApplyUpdates = await settings.readSmsAutoApplyUpdates();
-    final imapEnabled = await settings.readImapEnabled();
+    const imapEnabled = false;
     final imapHost = await settings.readImapHost();
     final imapEmail = await settings.readImapEmail();
-    final imapPass = await settings.readImapAppPassword();
+
     final imapLastSyncAt = await settings.readImapLastSyncAt();
     state = AppSettingsState(
       themeMode: themeMode,
@@ -285,7 +282,7 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
       smsAutoApplyUpdates: smsAutoApplyUpdates,
       imapEnabled: imapEnabled,
       imapHost: imapHost,
-      hasImapCredentials: imapEmail != null && imapPass != null,
+      hasImapCredentials: imapEmail != null,
       imapEmailMasked: _maskEmail(imapEmail),
       imapLastSyncAt: imapLastSyncAt,
       loaded: true,
@@ -298,8 +295,17 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
   }
 
   Future<void> setBiometricEnabled(bool enabled) async {
-    state = state.copyWith(biometricEnabled: enabled);
+    final service = ref.read(biometricLockServiceProvider);
+    if (await service.authenticate(
+          reason: enabled
+              ? 'Enable vault protection'
+              : 'Disable vault protection',
+        ) !=
+        AuthAttemptStatus.authenticated) {
+      throw StateError('Device authentication required.');
+    }
     await ref.read(settingsServiceProvider).writeBiometricEnabled(enabled);
+    state = state.copyWith(biometricEnabled: enabled);
   }
 
   Future<void> setAllowScreenshots(bool allow) async {
@@ -311,7 +317,8 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
 
   Future<void> setRemindersEnabled(bool enabled) async {
     if (enabled) {
-      await ref.read(notificationServiceProvider).requestPermission();
+      final service = ref.read(notificationServiceProvider);
+      enabled = await service.requestPermission() && await service.available();
     }
     state = state.copyWith(remindersEnabled: enabled);
     await ref.read(settingsServiceProvider).writeRemindersEnabled(enabled);
@@ -319,6 +326,11 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
   }
 
   Future<void> setSmsSyncEnabled(bool enabled) async {
+    if (!enabled) {
+      try {
+        await PlatformChannelService.live(false);
+      } catch (_) {}
+    }
     state = state.copyWith(smsSyncEnabled: enabled);
     await ref.read(settingsServiceProvider).writeSmsSyncEnabled(enabled);
   }
@@ -475,7 +487,13 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
 
     final platform = ref.read(platformChannelProvider);
     final hasPerm = await platform.hasSmsPermission();
-    if (!hasPerm) return const PendingSmsScanResult(pendingCount: 0);
+    if (!hasPerm) {
+      return PendingSmsScanResult(
+        pendingCount: state.updates.length,
+        autoAppliedMessage:
+            'SMS permission unavailable. Manual entry still works.',
+      );
+    }
 
     if (state.scanning) {
       return PendingSmsScanResult(pendingCount: state.updates.length);
@@ -490,165 +508,39 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
     try {
       final repo = ref.read(folioRepositoryProvider);
       final scanStartedMs = DateTime.now().millisecondsSinceEpoch;
-      final checkpoint = await repo.getSmsCheckpoint();
-      final envelopes = <RawSmsEnvelope>[];
-      var date = checkpoint.lastDateMs, id = checkpoint.lastId;
-      for (var page = 0; page < 12; page++) {
-        final batch = await platform.readInboxSmsSince(
-          lastDateMs: date,
-          lastId: id,
-        );
-        if (batch.isEmpty) break;
-        final last = batch.last;
-        if (last.dateMs < date || (last.dateMs == date && last.id <= id)) break;
-        envelopes.addAll(batch);
-        date = last.dateMs;
-        id = last.id;
-        if (batch.length < 250) break;
-      }
-      // Persist scan timestamp monotonically after every scan (manual or auto).
-      await settingsService.writeLastSmsScanTimestamp(scanStartedMs);
-
-      if (envelopes.isEmpty) {
-        state = PendingSmsUpdatesState(
-          updates: state.updates,
-          latestDateMs: checkpoint.lastDateMs,
-          latestId: checkpoint.lastId,
-          scanning: false,
-        );
-        return PendingSmsScanResult(pendingCount: state.updates.length);
-      }
-
-      var maxDate = checkpoint.lastDateMs;
-      var maxId = checkpoint.lastId;
-      final parsed = <SmsParsedUpdate>[];
-
-      for (final env in envelopes) {
-        if (env.dateMs > maxDate || (env.dateMs == maxDate && env.id > maxId)) {
-          maxDate = env.dateMs;
-          maxId = env.id;
-        }
-        final u = BankSmsParser.parse(
-          id: env.id,
-          sender: env.sender,
-          body: env.body,
-          dateMs: env.dateMs,
-        );
-        if (u != null) parsed.add(u);
-      }
-
-      // Raw SMS bodies go out of scope immediately above and are never stored.
-      if (parsed.isEmpty) {
-        await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
-        state = PendingSmsUpdatesState(
-          updates: state.updates,
-          latestDateMs: maxDate,
-          latestId: maxId,
-          scanning: false,
-        );
-        return PendingSmsScanResult(pendingCount: state.updates.length);
-      }
-
       final db = ref.read(appDatabaseProvider);
-      final cards = await db.select(db.creditCards).get();
-      final banks = await db.select(db.bankAccounts).get();
-      final processedStatuses = await repo.getProcessedSmsKeyStatuses();
-
-      // Partition parsed alerts strictly:
-      // - CC Payment confirmations are NEVER silently auto-applied even when
-      //   Auto-Apply Updates is ON; only eligible payments queue for review.
-      // - Pre-statement, pre-manual-edit, reverted/dismissed, or missing-last4
-      //   payments are dropped immediately and never queued or applied.
-      final autoEligible = <SmsParsedUpdate>[];
-      final queuedPayments = <SmsParsedUpdate>[];
-      final queuedNonPayments = <SmsParsedUpdate>[];
-
-      for (final u in parsed) {
-        if (u.type == SmsUpdateType.paymentConfirmation) {
-          final key = await SmsPaymentGuard.dedupeKeyForUpdate(u);
-          final eval = SmsPaymentGuard.evaluatePayment(
-            update: u,
-            dedupeKey: key,
-            cards: cards,
-            processedStatuses: processedStatuses,
-          );
-          if (eval.allowed) {
-            queuedPayments.add(u);
-          }
-          continue;
-        }
-        if (u.type == SmsUpdateType.cardBillDue) {
-          final matchedCard = BankBalanceEngine.matchCreditCard(
-            cards,
-            bankName: u.bankName,
-            last4: u.last4,
-            requireExactLast4: true,
-          );
-          final smsDate = DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
-          if (matchedCard == null || u.last4 == null) continue;
-          if (matchedCard.manualBillAnchorAt != null &&
-              !smsDate.isAfter(matchedCard.manualBillAnchorAt!)) {
-            continue;
-          }
-        }
-        if (autoApply && u.type != SmsUpdateType.cardBillDue) {
-          autoEligible.add(u);
-        } else {
-          queuedNonPayments.add(u);
-        }
-      }
-
-      if (autoApply) {
-        final applyResult = await SmsApplyService.applyUpdates(
-          repo: repo,
-          updates: autoEligible,
-          cards: cards,
-          banks: banks,
-          remindersEnabled: reminders,
-        );
-        final mergedPending = await _dedupePending([
-          ...state.updates,
-          ...queuedNonPayments,
-          ...queuedPayments,
-        ]);
-        await _persist(mergedPending);
-        await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
-        state = PendingSmsUpdatesState(
-          updates: mergedPending,
-          latestDateMs: maxDate,
-          latestId: maxId,
-          scanning: false,
-        );
-        return PendingSmsScanResult(
-          pendingCount: mergedPending.length,
-          autoAppliedMessage: applyResult.totalApplied > 0
-              ? applyResult.toToastMessage()
-              : null,
-        );
-      }
-
-      final combined = await _dedupePending([
-        ...state.updates,
-        ...queuedNonPayments,
-        ...queuedPayments,
-      ]);
-      await _persist(combined);
-      await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
-      state = PendingSmsUpdatesState(
-        updates: combined,
-        latestDateMs: maxDate,
-        latestId: maxId,
-        scanning: false,
+      final stats = await Discovery(db, repo).scan(
+        read: platform.readInboxSmsSince,
+        allowed: settingsService.readSmsSyncEnabled,
+        auto: autoApply,
+        reminders: reminders,
+        since: DateTime.now()
+            .subtract(const Duration(days: 30))
+            .millisecondsSinceEpoch,
+        scope: 'catchup',
       );
-      return PendingSmsScanResult(pendingCount: combined.length);
+      if (stats.complete) {
+        await settingsService.writeLastSmsScanTimestamp(scanStartedMs);
+      }
+      final rows = await db.select(db.syncReviewItems).get();
+      final updates = rows
+          .map((r) => SmsParsedUpdate.fromReview(jsonDecode(r.payload)))
+          .toList();
+      state = PendingSmsUpdatesState(updates: updates);
+      return PendingSmsScanResult(
+        pendingCount: updates.length,
+        autoAppliedMessage: stats.complete
+            ? updates.isEmpty
+                  ? '${stats.scanned} messages scanned, ${stats.identified} recognised. See Discover for unmatched alerts.'
+                  : null
+            : 'Scan paused',
+      );
     } catch (_) {
-      state = PendingSmsUpdatesState(
-        updates: state.updates,
-        latestDateMs: state.latestDateMs,
-        latestId: state.latestId,
-        scanning: false,
+      state = PendingSmsUpdatesState(updates: state.updates);
+      return PendingSmsScanResult(
+        pendingCount: state.updates.length,
+        autoAppliedMessage: 'Scan interrupted. Check access and retry.',
       );
-      return const PendingSmsScanResult(pendingCount: 0);
     }
   }
 
@@ -728,7 +620,12 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
       );
     }
     final db = ref.read(appDatabaseProvider);
-    await db.delete(db.syncReviewItems).go();
+    final keys = await Future.wait(
+      state.updates.map(SmsPaymentGuard.dedupeKeyForUpdate),
+    );
+    await (db.delete(
+      db.syncReviewItems,
+    )..where((t) => t.digest.isIn(keys))).go();
     state = const PendingSmsUpdatesState();
   }
 }

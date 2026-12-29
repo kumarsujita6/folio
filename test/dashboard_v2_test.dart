@@ -139,7 +139,7 @@ void main() {
       }
 
       await show(const HomeShell());
-      expect(find.text('Next 14 days'), findsOneWidget);
+      expect(find.text('Next 30 days'), findsOneWidget);
       await tap('Insights');
       expect(find.text('30-day runway'), findsOneWidget);
       await tester.tapAt(tester.getCenter(find.byType(Plot).first));

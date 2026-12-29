@@ -11,22 +11,27 @@ import 'package:folio/features/statements/parser/statement_parser.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 
 void main() {
-  group('PdfTextNormalizer & Modern HDFC Statement Fixture (100% synthetic)', () {
-    test('normalizes legacy C-rupee glyphs without mutating alphanumeric codes', () {
-      final normalized = PdfTextNormalizer.normalize(
-        'C5,117.00  c 91.26  `1,346.00  + C 5,117.00  HDFC1234.00  REF100.00  19/11/2026| 00:00',
+  group(
+    'PdfTextNormalizer & Modern HDFC Statement Fixture (100% synthetic)',
+    () {
+      test(
+        'normalizes legacy C-rupee glyphs without mutating alphanumeric codes',
+        () {
+          final normalized = PdfTextNormalizer.normalize(
+            'C5,117.00  c 91.26  `1,346.00  + C 5,117.00  HDFC1234.00  REF100.00  19/11/2026| 00:00',
+          );
+          expect(normalized.contains('\u20B95,117.00'), isTrue);
+          expect(normalized.contains('\u20B9 91.26'), isTrue);
+          expect(normalized.contains('\u20B91,346.00'), isTrue);
+          expect(normalized.contains('+ \u20B9 5,117.00'), isTrue);
+          expect(normalized.contains('HDFC1234.00'), isTrue);
+          expect(normalized.contains('REF100.00'), isTrue);
+          expect(normalized.contains('19/11/2026 | 00:00'), isTrue);
+        },
       );
-      expect(normalized.contains('\u20B95,117.00'), isTrue);
-      expect(normalized.contains('\u20B9 91.26'), isTrue);
-      expect(normalized.contains('\u20B91,346.00'), isTrue);
-      expect(normalized.contains('+ \u20B9 5,117.00'), isTrue);
-      expect(normalized.contains('HDFC1234.00'), isTrue);
-      expect(normalized.contains('REF100.00'), isTrue);
-      expect(normalized.contains('19/11/2026 | 00:00'), isTrue);
-    });
 
-    test('parses synthetic modern HDFC statement accurately & ignores Past Dues/ads', () {
-      const fixture = '''
+      test('parses synthetic modern HDFC statement accurately & ignores Past Dues/ads', () {
+        const fixture = '''
 HDFC BANK CREDIT CARD STATEMENT
 Credit Card No.  00001111XXXX9999
 Statement Date  19 Dec, 2026
@@ -60,147 +65,195 @@ Offers on your card
 Page 1 of 2
 ''';
 
-      final result = StatementParser.parse(
-        extractedText: fixture,
-        candidates: const [
-          CardMatchCandidate(
-            id: 7,
-            bankName: 'HDFC',
-            cardName: 'Synthetic Card',
-            last4: '9999',
-          ),
-        ],
-        includeDiagnosticPreview: true,
-      );
+        final result = StatementParser.parse(
+          extractedText: fixture,
+          candidates: const [
+            CardMatchCandidate(
+              id: 7,
+              bankName: 'HDFC',
+              cardName: 'Synthetic Card',
+              last4: '9999',
+            ),
+          ],
+          includeDiagnosticPreview: true,
+        );
 
-      expect(result.matchedCard?.cardId, 7);
-      expect(result.header.last4, '9999');
-      expect(result.header.statementDate, DateTime(2026, 12, 19));
-      expect(result.header.billingPeriodStart, DateTime(2026, 11, 20));
-      expect(result.header.billingPeriodEnd, DateTime(2026, 12, 19));
-      expect(result.header.dueDate, DateTime(2027, 1, 8));
-      expect(result.header.previousDues, 5116.76);
-      expect(result.header.paymentsCredits, 5117.0);
-      expect(result.header.purchasesDebit, 2896.26);
-      expect(result.header.financeCharges, 0.0);
-      expect(result.header.totalDue, 2896.0);
-      expect(result.header.minDue, 2034.0);
-      expect(result.header.creditLimit, 89000.0);
-      expect(result.header.availableCreditLimit, 52997.0);
-      expect(result.header.rewardPoints, 1450);
+        expect(result.matchedCard?.cardId, 7);
+        expect(result.header.last4, '9999');
+        expect(result.header.statementDate, DateTime(2026, 12, 19));
+        expect(result.header.billingPeriodStart, DateTime(2026, 11, 20));
+        expect(result.header.billingPeriodEnd, DateTime(2026, 12, 19));
+        expect(result.header.dueDate, DateTime(2027, 1, 8));
+        expect(result.header.previousDues, 5116.76);
+        expect(result.header.paymentsCredits, 5117.0);
+        expect(result.header.purchasesDebit, 2896.26);
+        expect(result.header.financeCharges, 0.0);
+        expect(result.header.totalDue, 2896.0);
+        expect(result.header.minDue, 2034.0);
+        expect(result.header.creditLimit, 89000.0);
+        expect(result.header.availableCreditLimit, 52997.0);
+        expect(result.header.rewardPoints, 1450);
 
-      // Exactly 5 scoped transactions (promo C 10,000.00 ignored)
-      expect(result.transactions.length, 5);
-      expect(result.totalSpend, closeTo(2896.26, 0.01));
-      expect(result.totalCredits, closeTo(5117.0, 0.01));
-      expect(result.isReconciled, isTrue);
-      expect(result.hasHiddenEmiOrGstCharges, isTrue);
+        // Exactly 5 scoped transactions (promo C 10,000.00 ignored)
+        expect(result.transactions.length, 5);
+        expect(result.totalSpend, closeTo(2896.26, 0.01));
+        expect(result.totalCredits, closeTo(5117.0, 0.01));
+        expect(result.isReconciled, isTrue);
+        expect(result.hasHiddenEmiOrGstCharges, isTrue);
 
-      final igst = result.transactions[0];
-      expect(igst.amount, 91.26);
-      expect(igst.isFlaggedFee, isTrue);
-      expect(igst.category, StatementCategories.feesInterest);
+        final igst = result.transactions[0];
+        expect(igst.amount, 91.26);
+        expect(igst.isFlaggedFee, isTrue);
+        expect(igst.category, StatementCategories.feesInterest);
 
-      final payment = result.transactions[1];
-      expect(payment.amount, 5117.0);
-      expect(payment.isCredit, isTrue);
-      expect(payment.category, StatementCategories.paymentsCredits);
+        final payment = result.transactions[1];
+        expect(payment.amount, 5117.0);
+        expect(payment.isCredit, isTrue);
+        expect(payment.category, StatementCategories.paymentsCredits);
 
-      final insurance = result.transactions[2];
-      expect(insurance.amount, 971.0);
-      expect(insurance.category, StatementCategories.insurance);
+        final insurance = result.transactions[2];
+        expect(insurance.amount, 971.0);
+        expect(insurance.category, StatementCategories.insurance);
 
-      final emiPrincipal = result.transactions[3];
-      expect(emiPrincipal.amount, 1346.0);
-      expect(emiPrincipal.isEmiInstallment, isTrue);
+        final emiPrincipal = result.transactions[3];
+        expect(emiPrincipal.amount, 1346.0);
+        expect(emiPrincipal.isEmiInstallment, isTrue);
 
-      final emiInt = result.transactions[4];
-      expect(emiInt.amount, 488.0);
-      expect(emiInt.isFlaggedFee, isTrue);
-      expect(emiInt.category, StatementCategories.feesInterest);
+        final emiInt = result.transactions[4];
+        expect(emiInt.amount, 488.0);
+        expect(emiInt.isFlaggedFee, isTrue);
+        expect(emiInt.category, StatementCategories.feesInterest);
 
-      // Diagnostic preview preserves HDFC1234.00 untouched
-      expect(result.diagnosticPreview, contains('HDFC1234.00'));
-    });
+        // Diagnostic preview preserves HDFC1234.00 untouched
+        expect(result.diagnosticPreview, contains('HDFC1234.00'));
+      });
 
-    test('parses exact multi-line HDFC Millennia layout with escaped parens and trailing l PI bullets', () {
-      const millenniaFixture = r'''
+      test('parses exact multi-line HDFC Millennia layout with escaped parens and trailing l PI bullets', () {
+        const millenniaFixture =
+            r'''
 Millennia Credit Card Statement
 TEST USER NAME  Credit Card No.  00001111XXXX9999
 Statement Date  19 Dec, 2026
 Billing Period  20 Nov, 2026 - 19 Dec, 2026
 PREVIOUS STATEMENT DUES  PAYMENTS/CREDITS  PURCHASES/DEBIT  FINANCE CHARGES  TOTAL AMOUNT DUE
 RECEIVED  \(Current Billing Cycle\)
-_  + +  =  ''' '\u20B9' r'''2,896.00
-''' '\u20B9' r'''5,116.76 ''' '\u20B9' r'''5,117.00 ''' '\u20B9' r'''2,896.26 ''' '\u20B9' r'''0.00
+_  + +  =  '''
+            '\u20B9'
+            r'''2,896.00
+'''
+            '\u20B9'
+            r'''5,116.76 '''
+            '\u20B9'
+            r'''5,117.00 '''
+            '\u20B9'
+            r'''2,896.26 '''
+            '\u20B9'
+            r'''0.00
 TOTAL CREDIT LIMIT  AVAILABLE CREDIT LIMIT AVAILABLE CASH LIMIT
 \(Including Cash\)  MINIMUM DUE  DUE DATE
-''' '\u20B9' r'''89,000 ''' '\u20B9' r'''52,997 ''' '\u20B9' r'''35,600  ''' '\u20B9' r'''2,034.00  08 Jan, 2027
+'''
+            '\u20B9'
+            r'''89,000 '''
+            '\u20B9'
+            r'''52,997 '''
+            '\u20B9'
+            r'''35,600  '''
+            '\u20B9'
+            r'''2,034.00  08 Jan, 2027
 Past Dues  OVER LIMIT  1 MONTH  2 MONTHS  3 MONTHS +  CURRENT DUES  MINIMUM DUES
-\(if any\)  ''' '\u20B9' r'''0.00  ''' '\u20B9' r'''0.00  ''' '\u20B9' r'''0.00  ''' '\u20B9' r'''0.00  ''' '\u20B9' r'''2,034.00  ''' '\u20B9' r'''2,034.00
+\(if any\)  '''
+            '\u20B9'
+            r'''0.00  '''
+            '\u20B9'
+            r'''0.00  '''
+            '\u20B9'
+            r'''0.00  '''
+            '\u20B9'
+            r'''0.00  '''
+            '\u20B9'
+            r'''2,034.00  '''
+            '\u20B9'
+            r'''2,034.00
 Domestic Transactions
 DATE & TIME TRANSACTION DESCRIPTION AMOUNT PI
 TEST USER [CKYC ID : 00000000000000 ]
-19/11/2026 | 00:00 IGST-VPS0000000000000-RATE 18.0 -21 \(Ref# 00000000000000000000000\)  ''' '\u20B9' r''' 91.26 l
-02/12/2026 | 07:39 BPPY PYMT TEST00000000000000 \(Ref# 000000000000000\) + ''' '\u20B9' r''' 5,117.00 l
-17/12/2026 | 07:13 POLICY BAZAAR TESTCITY  ''' '\u20B9' r''' 971.00  l
-19/12/2026 | 00:00 M-AMAZON SELLER SERVIC,P:03,0000001  ''' '\u20B9' r''' 1,346.00  l
-19/12/2026 | 00:00 MER EMI ,INT NBR:03,00000000000000 \(Ref# 00000000000000000000000\)  ''' '\u20B9' r''' 488.00  l
+19/11/2026 | 00:00 IGST-VPS0000000000000-RATE 18.0 -21 \(Ref# 00000000000000000000000\)  '''
+            '\u20B9'
+            r''' 91.26 l
+02/12/2026 | 07:39 BPPY PYMT TEST00000000000000 \(Ref# 000000000000000\) + '''
+            '\u20B9'
+            r''' 5,117.00 l
+17/12/2026 | 07:13 POLICY BAZAAR TESTCITY  '''
+            '\u20B9'
+            r''' 971.00  l
+19/12/2026 | 00:00 M-AMAZON SELLER SERVIC,P:03,0000001  '''
+            '\u20B9'
+            r''' 1,346.00  l
+19/12/2026 | 00:00 MER EMI ,INT NBR:03,00000000000000 \(Ref# 00000000000000000000000\)  '''
+            '\u20B9'
+            r''' 488.00  l
 Page 1 of 3
 ''';
 
-      final result = StatementParser.parse(
-        extractedText: millenniaFixture,
-        candidates: const [
-          CardMatchCandidate(
-            id: 9,
-            bankName: 'HDFC',
-            cardName: 'Millennia',
-            last4: '9999',
-          ),
-        ],
-        preferredCardId: 9,
-      );
+        final result = StatementParser.parse(
+          extractedText: millenniaFixture,
+          candidates: const [
+            CardMatchCandidate(
+              id: 9,
+              bankName: 'HDFC',
+              cardName: 'Millennia',
+              last4: '9999',
+            ),
+          ],
+          preferredCardId: 9,
+        );
 
-      expect(result.header.last4, '9999');
-      expect(result.matchedCard?.cardId, 9);
-      expect(result.matchedCard?.reason, 'Card \u2022\u2022 9999');
-      expect(result.header.statementDate, DateTime(2026, 12, 19));
-      expect(result.header.dueDate, DateTime(2027, 1, 8));
-      expect(result.header.totalDue, 2896.0);
-      expect(result.header.minDue, 2034.0);
-      expect(result.header.creditLimit, 89000.0);
-      expect(result.header.availableCreditLimit, 52997.0);
-      expect(result.header.availableCashLimit, 35600.0);
-      expect(result.header.previousDues, 5116.76);
-      expect(result.header.paymentsCredits, 5117.0);
-      expect(result.header.purchasesDebit, 2896.26);
-      expect(result.header.financeCharges, 0.0);
+        expect(result.header.last4, '9999');
+        expect(result.matchedCard?.cardId, 9);
+        expect(result.matchedCard?.reason, 'Card \u2022\u2022 9999');
+        expect(result.header.statementDate, DateTime(2026, 12, 19));
+        expect(result.header.dueDate, DateTime(2027, 1, 8));
+        expect(result.header.totalDue, 2896.0);
+        expect(result.header.minDue, 2034.0);
+        expect(result.header.creditLimit, 89000.0);
+        expect(result.header.availableCreditLimit, 52997.0);
+        expect(result.header.availableCashLimit, 35600.0);
+        expect(result.header.previousDues, 5116.76);
+        expect(result.header.paymentsCredits, 5117.0);
+        expect(result.header.purchasesDebit, 2896.26);
+        expect(result.header.financeCharges, 0.0);
 
-      expect(result.transactions.length, 5);
-      expect(result.totalSpend, closeTo(2896.26, 0.01));
-      expect(result.totalCredits, closeTo(5117.0, 0.01));
-      expect(result.isReconciled, isTrue);
-      expect(result.hasHiddenEmiOrGstCharges, isTrue);
+        expect(result.transactions.length, 5);
+        expect(result.totalSpend, closeTo(2896.26, 0.01));
+        expect(result.totalCredits, closeTo(5117.0, 0.01));
+        expect(result.isReconciled, isTrue);
+        expect(result.hasHiddenEmiOrGstCharges, isTrue);
 
-      expect(result.transactions[0].isFlaggedFee, isTrue);
-      expect(result.transactions[0].category, StatementCategories.feesInterest);
-      expect(result.transactions[1].isCredit, isTrue);
-      expect(
-        result.transactions[1].category,
-        StatementCategories.paymentsCredits,
-      );
-      expect(result.transactions[2].category, StatementCategories.insurance);
-      expect(result.transactions[3].isEmiInstallment, isTrue);
-      expect(result.transactions[4].isFlaggedFee, isTrue);
-      expect(result.transactions[4].category, StatementCategories.feesInterest);
+        expect(result.transactions[0].isFlaggedFee, isTrue);
+        expect(
+          result.transactions[0].category,
+          StatementCategories.feesInterest,
+        );
+        expect(result.transactions[1].isCredit, isTrue);
+        expect(
+          result.transactions[1].category,
+          StatementCategories.paymentsCredits,
+        );
+        expect(result.transactions[2].category, StatementCategories.insurance);
+        expect(result.transactions[3].isEmiInstallment, isTrue);
+        expect(result.transactions[4].isFlaggedFee, isTrue);
+        expect(
+          result.transactions[4].category,
+          StatementCategories.feesInterest,
+        );
 
-      for (final tx in result.transactions) {
-        expect(tx.merchant.contains(r'\('), isFalse);
-        expect(tx.merchant.contains(r'\)'), isFalse);
-      }
-    });
-  });
+        for (final tx in result.transactions) {
+          expect(tx.merchant.contains(r'\('), isFalse);
+          expect(tx.merchant.contains(r'\)'), isFalse);
+        }
+      });
+    },
+  );
 
   group('BillingCycleUtils', () {
     test('handles Feb non-leap (28) and leap year (29) month-end clamping', () {
@@ -284,33 +337,51 @@ Page 1 of 3
         parsedPdfTransactions: pdfTxs,
       );
 
-      expect(recon.matched.length, 1);
-      expect(recon.matched.single.unbilledTxId, 101);
-      expect(recon.matched.single.preservedCategory, StatementCategories.insurance);
-      expect(recon.unmatchedPdfTransactions.length, 1);
-      expect(recon.unmatchedPdfTransactions.single.amount, 1346.0);
+      // A nearby amount and similar merchant cannot establish identity.
+      expect(recon.matched, isEmpty);
+      expect(recon.unmatchedPdfTransactions.length, 2);
+      final exact = StatementReconciler.reconcile(
+        unbilledTransactions: unbilled,
+        parsedPdfTransactions: [
+          ParsedTransaction(
+            date: DateTime(2026, 12, 16),
+            merchant: 'POLICYBAZAAR',
+            amount: 971,
+            isCredit: false,
+            rawLine: 'synthetic',
+            category: StatementCategories.other,
+          ),
+        ],
+      );
+      expect(exact.matched.single.unbilledTxId, 101);
+      expect(
+        exact.matched.single.preservedCategory,
+        StatementCategories.insurance,
+      );
     });
   });
 
   group('Real-time card spend SMS parsing', () {
-    test('extracts merchant, amount, txDate & availableLimit from spend alert', () {
-      final spend = BankSmsParser.parse(
-        id: 201,
-        sender: 'VM-HDFCBK',
-        body:
-            'Spent Rs.1,250.00 at SWIGGY BANGALORE on HDFC Bank Card xx9999 on 20-Dec-26. Avl Lmt Rs.51,747.00.',
-        dateMs: DateTime(2026, 12, 20).millisecondsSinceEpoch,
-      );
-      expect(spend, isNotNull);
-      expect(spend!.type, SmsUpdateType.cardSpend);
-      expect(spend.bankName, 'HDFC');
-      expect(spend.last4, '9999');
-      expect(spend.amount, 1250.0);
-      expect(spend.merchant, 'SWIGGY BANGALORE');
-      expect(spend.availableLimit, 51747.0);
-      expect(spend.txDate, DateTime(2026, 12, 20));
-      expect(spend.isCredit, isFalse);
-    });
+    test(
+      'extracts merchant, amount, txDate & availableLimit from spend alert',
+      () {
+        final spend = BankSmsParser.parse(
+          id: 201,
+          sender: 'VM-HDFCBK',
+          body: 'Spent Rs.1,250.00 at SWIGGY BANGALORE on HDFC Bank Card xx9999 on 20-Dec-26. Avl Lmt Rs.51,747.00.',
+          dateMs: DateTime(2026, 12, 20).millisecondsSinceEpoch,
+        );
+        expect(spend, isNotNull);
+        expect(spend!.type, SmsUpdateType.cardSpend);
+        expect(spend.bankName, 'HDFC');
+        expect(spend.last4, '9999');
+        expect(spend.amount, 1250.0);
+        expect(spend.merchant, 'SWIGGY BANGALORE');
+        expect(spend.availableLimit, 51747.0);
+        expect(spend.txDate, DateTime(2026, 12, 20));
+        expect(spend.isCredit, isFalse);
+      },
+    );
   });
 
   group('AppDatabase migration v3 -> v4', () {

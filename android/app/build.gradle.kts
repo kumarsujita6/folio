@@ -77,7 +77,7 @@ android {
             signingConfig = if (hasEnvSigning || hasFileSigning) {
                 signingConfigs.getByName("release")
             } else {
-                signingConfigs.getByName("debug")
+                null // No release signing fallback. Unsigned output cannot pass CI.
             }
             isMinifyEnabled = false
             isShrinkResources = false
@@ -86,6 +86,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 

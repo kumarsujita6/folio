@@ -1,3 +1,6 @@
+import 'package:drift/drift.dart'
+    show BooleanExpressionOperators, ComparableExpr;
+
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,10 +14,13 @@ import '../statements/parser/statement_text_utils.dart';
 /// One consistent read across cards, loans, cash and both bill sources.
 final portfolioProvider = StreamProvider<Portfolio>((ref) {
   final db = ref.watch(appDatabaseProvider);
+  final now = DateTime.now(),
+      start = DateTime(DateTime.now().year, DateTime.now().month - 5);
   return db
       .customSelect(
         'SELECT 1',
         readsFrom: {
+          db.standardRecords,
           db.creditCards,
           db.loans,
           db.bankAccounts,
@@ -27,13 +33,35 @@ final portfolioProvider = StreamProvider<Portfolio>((ref) {
       .asyncMap(
         (_) => db.transaction(
           () async => Portfolio(
-            today: DateTime.now(),
+            today: now,
+            plans:
+                await (db.select(db.standardRecords)..where(
+                      (r) =>
+                          r.kind.isIn([
+                            'window',
+                            'reserve',
+                            'income',
+                            'recurring',
+                          ]) &
+                          r.status.equals('active'),
+                    ))
+                    .get(),
             cards: await db.select(db.creditCards).get(),
             loans: await db.select(db.loans).get(),
             banks: await db.select(db.bankAccounts).get(),
-            rows: await db.select(db.cardTransactions).get(),
-            cycles: await db.select(db.cardBillingCycles).get(),
-            statements: await db.select(db.statements).get(),
+            rows: await (db.select(
+              db.cardTransactions,
+            )..where((t) => t.txDate.isBiggerOrEqualValue(start))).get(),
+            cycles:
+                await (db.select(db.cardBillingCycles)..where(
+                      (t) =>
+                          t.statementDate.isBiggerOrEqualValue(start) |
+                          t.needsReview,
+                    ))
+                    .get(),
+            statements: await (db.select(
+              db.statements,
+            )..where((t) => t.statementDate.isBiggerOrEqualValue(start))).get(),
           ),
         ),
       );
@@ -44,6 +72,7 @@ typedef Obligation = ({
   int amount,
   CreditCardEntry? card,
   LoanEntry? loan,
+  StandardRow? plan,
 });
 typedef Limit = ({CreditCardEntry card, int used, int limit, bool estimated});
 typedef Period = ({DateTime month, int spend, int billed});
@@ -52,6 +81,7 @@ typedef Period = ({DateTime month, int spend, int billed});
 class Portfolio {
   Portfolio({
     required DateTime today,
+    this.plans = const [],
     this.cards = const [],
     this.banks = const [],
     List<LoanEntry> loans = const [],
@@ -60,13 +90,36 @@ class Portfolio {
     List<StatementEntry> statements = const [],
   }) : today = BillingCycleUtils.dayOnly(today) {
     final day = this.today;
-    final end = DateTime(day.year, day.month, day.day + 30);
+    days = (plans.where((p) => p.kind == 'window').firstOrNull?.paise ?? 30)
+        .clamp(1, 366);
+    final end = DateTime(day.year, day.month, day.day + days);
+    reserve = plans
+        .where((p) => p.kind == 'reserve')
+        .fold(0, (n, p) => n + (p.paise ?? 0));
+    for (final plan in plans) {
+      final at = BillingCycleUtils.dayOnly(plan.at);
+      if (at.isAfter(end)) continue;
+      if (plan.kind == 'income' && !at.isBefore(day)) {
+        income.add(plan);
+      }
+      if (plan.kind == 'recurring') {
+        events.add((
+          date: at,
+          amount: plan.paise!,
+          card: null,
+          loan: null,
+          plan: plan,
+        ));
+      }
+    }
     final byCard = {for (final c in cards) c.id: c};
     final spending = <int, int>{},
         billing = <(int, int), int>{},
         open = <int, int>{};
     final start = DateTime(day.year, day.month - 5);
-    cash = banks.fold<int>(0, (v, b) => v + Money.paise(b.currentBalance));
+    cash = banks
+        .where((b) => b.balanceKnown != false)
+        .fold<int>(0, (v, b) => v + Money.paise(b.currentBalance));
     for (final row in rows) {
       final card = byCard[row.cardId];
       if (card == null || BillingCycleUtils.dayOnly(row.txDate).isAfter(day)) {
@@ -108,14 +161,14 @@ class Portfolio {
           card.totalDue,
         );
       }
-      if (amount > 0) {
+      if (amount > 0 && !state.dueDate.isAfter(end)) {
         events.add((
           date: state.dueDate,
           amount: amount,
           card: card,
           loan: null,
+          plan: null,
         ));
-        due += amount;
       }
       final limit = Money.paise(card.creditLimit);
       if (limit > 0) {
@@ -139,15 +192,20 @@ class Portfolio {
       var count = l.totalEmis - l.paidEmis;
       final amount = Money.paise(l.emiAmount);
       if (amount <= 0) continue;
-      for (int i = paid ? 1 : 0; i <= 2 && count > 0; i++, count--) {
+      for (int i = paid ? 1 : 0; i <= 13 && count > 0; i++, count--) {
         final date = BillingCycleUtils.clampDay(
           day.year,
           day.month + i,
           l.emiDay,
         );
-        if (date.isAfter(end) && i > 0) break;
-        events.add((date: date, amount: amount, loan: l, card: null));
-        if (i == 0) due += amount;
+        if (date.isAfter(end)) break;
+        events.add((
+          date: date,
+          amount: amount,
+          loan: l,
+          card: null,
+          plan: null,
+        ));
       }
     }
     events.sort((a, b) => a.date.compareTo(b.date));
@@ -162,20 +220,61 @@ class Portfolio {
             .fold<int>(0, (v, e) => v + e.value),
       ));
     }
-    var balance = cash, index = 0;
-    for (int i = 0; i <= 30; i++) {
+    due = events.fold(0, (v, e) => v + e.amount);
+    var balance = cash - reserve, index = 0, received = 0;
+    for (int i = 0; i <= days; i++) {
       final date = DateTime(day.year, day.month, day.day + i);
       while (index < events.length && !events[index].date.isAfter(date)) {
-        balance -= events[index++].amount;
+        final e = events[index++];
+        balance -= e.amount;
+        if (balance < 0) {
+          firstGap ??= e;
+        }
       }
       runway.add(balance);
+      received += income
+          .where((p) => BillingCycleUtils.dayOnly(p.at) == date)
+          .fold<int>(0, (a, p) => a + p.paise!);
+      scenario.add(balance + received);
     }
   }
+  final List<StandardRow> plans;
+  final scenario = <int>[];
+  late final int days, reserve;
+  final income = <StandardRow>[];
+  Obligation? firstGap;
+  int? funding(Obligation e) =>
+      e.card?.fundingBankId ??
+      e.loan?.linkedBankAccountId ??
+      int.tryParse(e.plan?.owner ?? '');
+  String label(Obligation e) =>
+      e.card?.cardName ?? e.loan?.loanName ?? e.plan!.payload;
+  Map<int, (Obligation, int)> gaps({Map<int, int> simulation = const {}}) {
+    final funds = {
+      for (final b in banks)
+        if (b.balanceKnown != false)
+          b.id: Money.paise(b.currentBalance) + (simulation[b.id] ?? 0),
+    };
+    final gaps = <int, (Obligation, int)>{};
+    for (final e in events) {
+      final id = funding(e);
+      if (id == null || !funds.containsKey(id)) continue;
+      final left = funds[id]! - e.amount;
+      funds[id] = left;
+      if (left < 0) {
+        gaps.putIfAbsent(id, () => (e, -left));
+      }
+    }
+    return gaps;
+  }
+
   final DateTime today;
   final List<CreditCardEntry> cards;
   final List<BankAccountEntry> banks;
   int due = 0, cash = 0, blocked = 0, capacity = 0, unbilled = 0;
-  int? get buffer => banks.isEmpty ? null : cash - due;
+  int? get buffer => banks.isEmpty || banks.any((b) => b.balanceKnown == false)
+      ? null
+      : runway.reduce(math.min);
   double? get utilization => capacity == 0 ? null : blocked / capacity;
   final review = <int>{};
   final events = <Obligation>[];

@@ -7,12 +7,15 @@ enum AuthAttemptStatus {
   authenticated,
   failed,
   deviceUnsupported,
+  missingCredentials,
+  lockedOut,
+  cancelled,
 }
 
 /// Handles biometric / device-credential authentication via `local_auth`.
 class BiometricLockService {
   BiometricLockService({LocalAuthentication? auth})
-      : _auth = auth ?? LocalAuthentication();
+    : _auth = auth ?? LocalAuthentication();
 
   final LocalAuthentication _auth;
 
@@ -55,17 +58,23 @@ class BiometricLockService {
       );
       return didAuth
           ? AuthAttemptStatus.authenticated
-          : AuthAttemptStatus.failed;
+          : AuthAttemptStatus.cancelled;
     } on PlatformException catch (e) {
       if (e.code == 'NotAvailable' || e.code == 'NotEnrolled') {
         return AuthAttemptStatus.deviceUnsupported;
       }
       return AuthAttemptStatus.failed;
     } on LocalAuthException catch (e) {
-      if (e.code == LocalAuthExceptionCode.noCredentialsSet ||
-          e.code == LocalAuthExceptionCode.noBiometricsEnrolled ||
-          e.code == LocalAuthExceptionCode.noBiometricHardware) {
-        return AuthAttemptStatus.deviceUnsupported;
+      if (e.code == LocalAuthExceptionCode.noCredentialsSet) {
+        return AuthAttemptStatus.missingCredentials;
+      }
+      if (e.code == LocalAuthExceptionCode.temporaryLockout ||
+          e.code == LocalAuthExceptionCode.biometricLockout) {
+        return AuthAttemptStatus.lockedOut;
+      }
+      if (e.code == LocalAuthExceptionCode.userCanceled ||
+          e.code == LocalAuthExceptionCode.systemCanceled) {
+        return AuthAttemptStatus.cancelled;
       }
       return AuthAttemptStatus.failed;
     } catch (_) {

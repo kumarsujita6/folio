@@ -26,9 +26,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqlite3/sqlite3.dart' as sql;
 
 class _InMemorySettingsService extends SettingsService {
-  _InMemorySettingsService({
-    this.autoApply = true,
-  });
+  _InMemorySettingsService({this.autoApply = true});
 
   final bool autoApply;
   int _lastScanMs = 0;
@@ -80,7 +78,8 @@ class _FakePlatformChannelService extends PlatformChannelService {
     return envelopes
         .where(
           (e) =>
-              e.dateMs > lastDateMs || (e.dateMs == lastDateMs && e.id > lastId),
+              e.dateMs > lastDateMs ||
+              (e.dateMs == lastDateMs && e.id > lastId),
         )
         .toList();
   }
@@ -88,62 +87,72 @@ class _FakePlatformChannelService extends PlatformChannelService {
 
 void main() {
   group('Part A: SMS Payment Guards & Manual Edit Protection (synthetic)', () {
-    test('pre-statement payment SMS is ignored and card remains Unpaid', () async {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      addTearDown(() async => db.close());
-      final repo = FolioRepository(db: db, notifications: NotificationService());
+    test(
+      'pre-statement payment SMS is ignored and card remains Unpaid',
+      () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(() async => db.close());
+        final repo = FolioRepository(
+          db: db,
+          notifications: NotificationService(),
+        );
 
-      final cardId = await db.into(db.creditCards).insert(
-            CreditCardsCompanion.insert(
-              bankName: 'HDFC',
-              cardName: 'Synthetic One',
-              last4: '1111',
-              statementDay: 20,
-              dueDay: 7,
-              totalDue: const Value(2896),
-              activeStatementDate: Value(DateTime(2026, 12, 20)),
-              activeDueDate: Value(DateTime(2027, 1, 7)),
-              billSource: const Value('pdf'),
-            ),
-          );
+        final cardId = await db
+            .into(db.creditCards)
+            .insert(
+              CreditCardsCompanion.insert(
+                bankName: 'HDFC',
+                cardName: 'Synthetic One',
+                last4: '1111',
+                statementDay: 20,
+                dueDay: 7,
+                totalDue: const Value(2896),
+                activeStatementDate: Value(DateTime(2026, 12, 20)),
+                activeDueDate: Value(DateTime(2027, 1, 7)),
+                billSource: const Value('pdf'),
+              ),
+            );
 
-      final preStmtSms = BankSmsParser.parse(
-        id: 1,
-        sender: 'VM-HDFCBK',
-        body:
-            'Payment of Rs 2,896 received towards HDFC Credit Card xx1111 Ref 100000000001',
-        dateMs: DateTime(2026, 12, 5, 10, 0).millisecondsSinceEpoch,
-      )!;
-      expect(preStmtSms.type, SmsUpdateType.paymentConfirmation);
+        final preStmtSms = BankSmsParser.parse(
+          id: 1,
+          sender: 'VM-HDFCBK',
+          body: 'Payment of Rs 2,896 received towards HDFC Credit Card xx1111 Ref 100000000001',
+          dateMs: DateTime(2026, 12, 5, 10, 0).millisecondsSinceEpoch,
+        )!;
+        expect(preStmtSms.type, SmsUpdateType.paymentConfirmation);
 
-      final card = (await repo.getCardById(cardId))!;
-      final key = await SmsPaymentGuard.dedupeKeyForUpdate(preStmtSms);
-      final guard = SmsPaymentGuard.evaluatePayment(
-        update: preStmtSms,
-        dedupeKey: key,
-        cards: [card],
-        processedStatuses: const {},
-      );
-      expect(guard.allowed, isFalse);
-      expect(guard.skipReason, SmsSkipReasons.beforeStatementDate);
+        final card = (await repo.getCardById(cardId))!;
+        final key = await SmsPaymentGuard.dedupeKeyForUpdate(preStmtSms);
+        final guard = SmsPaymentGuard.evaluatePayment(
+          update: preStmtSms,
+          dedupeKey: key,
+          cards: [card],
+          processedStatuses: const {},
+        );
+        expect(guard.allowed, isFalse);
+        expect(guard.skipReason, SmsSkipReasons.beforeStatementDate);
 
-      await SmsApplyService.applyUpdates(
-        repo: repo,
-        updates: [preStmtSms],
-        cards: [card],
-        banks: const [],
-        remindersEnabled: false,
-      );
+        await SmsApplyService.applyUpdates(
+          repo: repo,
+          updates: [preStmtSms],
+          cards: [card],
+          banks: const [],
+          remindersEnabled: false,
+        );
 
-      final after = (await repo.getCardById(cardId))!;
-      expect(after.isPaidThisCycle, isFalse);
-      expect(after.totalDue - after.paidAmount, 2896.0);
-    });
+        final after = (await repo.getCardById(cardId))!;
+        expect(after.isPaidThisCycle, isFalse);
+        expect(after.totalDue - after.paidAmount, 2896.0);
+      },
+    );
 
     test('manual edit and Paid Undo survive repeated auto-scans with older SMS', () async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(() async => db.close());
-      final repo = FolioRepository(db: db, notifications: NotificationService());
+      final repo = FolioRepository(
+        db: db,
+        notifications: NotificationService(),
+      );
       final settings = _InMemorySettingsService(autoApply: true);
 
       final now = DateTime.now();
@@ -166,7 +175,9 @@ void main() {
         remindersEnabled: false,
       );
       // Pin manualBillAnchorAt explicitly to editAnchor and simulate active cycle.
-      await (db.update(db.creditCards)..where((t) => t.id.equals(cardId))).write(
+      await (db.update(
+        db.creditCards,
+      )..where((t) => t.id.equals(cardId))).write(
         CreditCardsCompanion(
           activeStatementDate: Value(DateTime(now.year, now.month, 1)),
           activeDueDate: Value(DateTime(now.year, now.month, 20)),
@@ -179,8 +190,7 @@ void main() {
           RawSmsEnvelope(
             id: 50,
             sender: 'VM-HDFCBK',
-            body:
-                'Payment of Rs 2,896 received towards HDFC Credit Card xx1111 Ref 200000000002',
+            body: 'Payment of Rs 2,896 received towards HDFC Credit Card xx1111 Ref 200000000002',
             dateMs: smsBeforeEdit.millisecondsSinceEpoch,
           ),
         ],
@@ -217,8 +227,7 @@ void main() {
       final postAnchorSms = BankSmsParser.parse(
         id: 51,
         sender: 'VM-HDFCBK',
-        body:
-            'Payment of Rs 2,896 received towards HDFC Credit Card xx1111 Ref 300000000003',
+        body: 'Payment of Rs 2,896 received towards HDFC Credit Card xx1111 Ref 300000000003',
         dateMs: editAnchor.add(const Duration(hours: 2)).millisecondsSinceEpoch,
       )!;
       final key = await SmsPaymentGuard.dedupeKeyForUpdate(postAnchorSms);
@@ -226,7 +235,9 @@ void main() {
         card: after,
         amount: postAnchorSms.amount,
         paidAt: postAnchorSms.txDate!,
-        smsTimestamp: DateTime.fromMillisecondsSinceEpoch(postAnchorSms.smsDateMs),
+        smsTimestamp: DateTime.fromMillisecondsSinceEpoch(
+          postAnchorSms.smsDateMs,
+        ),
         referenceId: postAnchorSms.referenceId,
         sourceSmsKey: key,
         remindersEnabled: false,
@@ -263,7 +274,9 @@ void main() {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(() async => db.close());
 
-      final id1 = await db.into(db.creditCards).insert(
+      final id1 = await db
+          .into(db.creditCards)
+          .insert(
             CreditCardsCompanion.insert(
               bankName: 'HDFC',
               cardName: 'Synthetic Alpha',
@@ -274,7 +287,9 @@ void main() {
               activeStatementDate: Value(DateTime(2026, 12, 20)),
             ),
           );
-      await db.into(db.creditCards).insert(
+      await db
+          .into(db.creditCards)
+          .insert(
             CreditCardsCompanion.insert(
               bankName: 'HDFC',
               cardName: 'Synthetic Beta',
@@ -363,7 +378,9 @@ void main() {
       addTearDown(() async => db.close());
       final settings = _InMemorySettingsService(autoApply: true);
 
-      final cardId = await db.into(db.creditCards).insert(
+      final cardId = await db
+          .into(db.creditCards)
+          .insert(
             CreditCardsCompanion.insert(
               bankName: 'HDFC',
               cardName: 'Synthetic One',
@@ -383,8 +400,7 @@ void main() {
           RawSmsEnvelope(
             id: 80,
             sender: 'VM-HDFCBK',
-            body:
-                'Payment of Rs 2,896 received towards HDFC Credit Card xx1111 Ref 400000000004',
+            body: 'Payment of Rs 2,896 received towards HDFC Credit Card xx1111 Ref 400000000004',
             dateMs: DateTime(2026, 12, 25, 11, 0).millisecondsSinceEpoch,
           ),
         ],
@@ -410,485 +426,545 @@ void main() {
       expect(pending.single.type, SmsUpdateType.paymentConfirmation);
 
       // Card must NOT be silently flipped to Paid!
-      final card = await (db.select(db.creditCards)
-            ..where((t) => t.id.equals(cardId)))
-          .getSingle();
+      final card = await (db.select(
+        db.creditCards,
+      )..where((t) => t.id.equals(cardId))).getSingle();
       expect(card.isPaidThisCycle, isFalse);
       expect(card.totalDue - card.paidAmount, 2896.0);
     });
   });
 
-  group('Part B & C: Historical PDF, Multi-Card Isolation, Statement Delete & UI', () {
-    test('importing Nov 2026 PDF onto active Dec 2026 card archives without mutating active bill', () async {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      addTearDown(() async => db.close());
-      final repo = FolioRepository(db: db, notifications: NotificationService());
+  group(
+    'Part B & C: Historical PDF, Multi-Card Isolation, Statement Delete & UI',
+    () {
+      test('importing Nov 2026 PDF onto active Dec 2026 card archives without mutating active bill', () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(() async => db.close());
+        final repo = FolioRepository(
+          db: db,
+          notifications: NotificationService(),
+        );
 
-      final cardId = await db.into(db.creditCards).insert(
-            CreditCardsCompanion.insert(
-              bankName: 'ICICI',
-              cardName: 'Synthetic Coral',
-              last4: '1234',
-              statementDay: 20,
-              dueDay: 7,
-              totalDue: const Value(4361),
-              minDue: const Value(220),
-              activeStatementDate: Value(DateTime(2026, 12, 20)),
-              activeDueDate: Value(DateTime(2027, 1, 7)),
-              billSource: const Value('pdf'),
-            ),
-          );
+        final cardId = await db
+            .into(db.creditCards)
+            .insert(
+              CreditCardsCompanion.insert(
+                bankName: 'ICICI',
+                cardName: 'Synthetic Coral',
+                last4: '1234',
+                statementDay: 20,
+                dueDay: 7,
+                totalDue: const Value(4361),
+                minDue: const Value(220),
+                activeStatementDate: Value(DateTime(2026, 12, 20)),
+                activeDueDate: Value(DateTime(2027, 1, 7)),
+                billSource: const Value('pdf'),
+              ),
+            );
 
-      final card = (await repo.getCardById(cardId))!;
-      expect(
-        BillingCycleUtils.isHistoricalStatement(
-          parsedStatementDate: DateTime(2026, 11, 24),
-          parsedDueDate: DateTime(2026, 12, 22),
-          card: card,
-          now: DateTime(2026, 12, 24),
-        ),
-        isTrue,
-      );
-
-      // Even without explicit archiveOnly: true, repository auto-protects newer cycle.
-      await repo.saveParsedStatementAndUpdateCard(
-        cardId: cardId,
-        billingMonth: '2026-11',
-        statementDate: DateTime(2026, 11, 24),
-        dueDate: DateTime(2026, 12, 22),
-        totalDue: 8813.65,
-        minDue: 440,
-        totalSpend: 8813.65,
-        totalCredits: 0,
-        totalFees: 0,
-        transactions: [
-          ParsedTransaction(
-            date: DateTime(2026, 11, 15),
-            merchant: 'OLD STORE',
-            amount: 8813.65,
-            isCredit: false,
-            rawLine: 'line',
+        final card = (await repo.getCardById(cardId))!;
+        expect(
+          BillingCycleUtils.isHistoricalStatement(
+            parsedStatementDate: DateTime(2026, 11, 24),
+            parsedDueDate: DateTime(2026, 12, 22),
+            card: card,
+            now: DateTime(2026, 12, 24),
           ),
-        ],
-        remindersEnabled: false,
-      );
+          isTrue,
+        );
 
-      final stmts = await repo.getAllStatements();
-      expect(stmts.length, 1);
-      expect(stmts.single.billingMonth, '2026-11');
-
-      final after = (await repo.getCardById(cardId))!;
-      expect(after.totalDue, 4361.0);
-      expect(after.minDue, 220.0);
-      expect(after.activeStatementDate, DateTime(2026, 12, 20));
-      expect(after.activeDueDate, DateTime(2027, 1, 7));
-
-      final status = BillingCycleUtils.resolveCardCycle(
-        after,
-        now: DateTime(2026, 12, 24),
-      );
-      expect(status.isOverdue, isFalse);
-    });
-
-    test('multi-card bank PDF missing exact last4 stays unlinked in matcher and review sheet', () async {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      await db.into(db.creditCards).insert(
-            CreditCardsCompanion.insert(
-              bankName: 'HDFC',
-              cardName: 'Synthetic Alpha',
-              last4: '1111',
-              statementDay: 15,
-              dueDay: 4,
+        // Even without explicit archiveOnly: true, repository auto-protects newer cycle.
+        await repo.saveParsedStatementAndUpdateCard(
+          cardId: cardId,
+          billingMonth: '2026-11',
+          statementDate: DateTime(2026, 11, 24),
+          dueDate: DateTime(2026, 12, 22),
+          totalDue: 8813.65,
+          minDue: 440,
+          totalSpend: 8813.65,
+          totalCredits: 0,
+          totalFees: 0,
+          transactions: [
+            ParsedTransaction(
+              date: DateTime(2026, 11, 15),
+              merchant: 'OLD STORE',
+              amount: 8813.65,
+              isCredit: false,
+              rawLine: 'line',
             ),
-          );
-      await db.into(db.creditCards).insert(
-            CreditCardsCompanion.insert(
-              bankName: 'HDFC',
-              cardName: 'Synthetic Beta',
-              last4: '2222',
-              statementDay: 15,
-              dueDay: 4,
-            ),
-          );
+          ],
+          remindersEnabled: false,
+        );
 
-      const noLast4Pdf = '''
+        final stmts = await repo.getAllStatements();
+        expect(stmts.length, 1);
+        expect(stmts.single.billingMonth, '2026-11');
+
+        final after = (await repo.getCardById(cardId))!;
+        expect(after.totalDue, 4361.0);
+        expect(after.minDue, 220.0);
+        expect(after.activeStatementDate, DateTime(2026, 12, 20));
+        expect(after.activeDueDate, DateTime(2027, 1, 7));
+
+        final status = BillingCycleUtils.resolveCardCycle(
+          after,
+          now: DateTime(2026, 12, 24),
+        );
+        expect(status.isOverdue, isFalse);
+      });
+
+      test('multi-card bank PDF missing exact last4 stays unlinked in matcher and review sheet', () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        await db
+            .into(db.creditCards)
+            .insert(
+              CreditCardsCompanion.insert(
+                bankName: 'HDFC',
+                cardName: 'Synthetic Alpha',
+                last4: '1111',
+                statementDay: 15,
+                dueDay: 4,
+              ),
+            );
+        await db
+            .into(db.creditCards)
+            .insert(
+              CreditCardsCompanion.insert(
+                bankName: 'HDFC',
+                cardName: 'Synthetic Beta',
+                last4: '2222',
+                statementDay: 15,
+                dueDay: 4,
+              ),
+            );
+
+        const noLast4Pdf = '''
 HDFC Bank Credit Card Statement
 Statement Date: 20 Dec 2026
 Payment Due Date: 07 Jan 2027
 Total Amount Due: Rs. 5,400.00
 Minimum Amount Due: Rs. 270.00
 ''';
-      final match = CardAutoMatcher.match(
-        text: noLast4Pdf,
-        header: const ParsedStatementHeader(detectedBank: 'HDFC'),
-        candidates: const [
-          CardMatchCandidate(
-            id: 1,
-            bankName: 'HDFC',
-            cardName: 'Synthetic Alpha',
-            last4: '1111',
-          ),
-          CardMatchCandidate(
-            id: 2,
-            bankName: 'HDFC',
-            cardName: 'Synthetic Beta',
-            last4: '2222',
-          ),
-        ],
-        fileName: 'statement_dec2026.pdf',
-      );
-      expect(match, isNull);
-
-      final parsed = StatementParser.parse(
-        extractedText: noLast4Pdf,
-        fileName: 'statement_dec2026.pdf',
-        candidates: const [
-          CardMatchCandidate(
-            id: 1,
-            bankName: 'HDFC',
-            cardName: 'Synthetic Alpha',
-            last4: '1111',
-          ),
-          CardMatchCandidate(
-            id: 2,
-            bankName: 'HDFC',
-            cardName: 'Synthetic Beta',
-            last4: '2222',
-          ),
-        ],
-      );
-      expect(parsed.matchedCard, isNull);
-      await db.close();
-    });
-
-    testWidgets('StatementReviewSheet leaves card unlinked when last4 is missing and shows historical banner', (tester) async {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      await db.into(db.creditCards).insert(
-            CreditCardsCompanion.insert(
+        final match = CardAutoMatcher.match(
+          text: noLast4Pdf,
+          header: const ParsedStatementHeader(detectedBank: 'HDFC'),
+          candidates: const [
+            CardMatchCandidate(
+              id: 1,
               bankName: 'HDFC',
               cardName: 'Synthetic Alpha',
               last4: '1111',
-              statementDay: 20,
-              dueDay: 7,
-              totalDue: const Value(4361),
-              activeStatementDate: Value(DateTime(2026, 12, 20)),
-              activeDueDate: Value(DateTime(2027, 1, 7)),
-              billSource: const Value('pdf'),
             ),
-          );
-      await db.into(db.creditCards).insert(
-            CreditCardsCompanion.insert(
+            CardMatchCandidate(
+              id: 2,
               bankName: 'HDFC',
               cardName: 'Synthetic Beta',
               last4: '2222',
-              statementDay: 20,
-              dueDay: 7,
             ),
-          );
-      final cards = await db.select(db.creditCards).get();
-      final parsed = StatementParser.parse(
-        extractedText: '''
+          ],
+          fileName: 'statement_dec2026.pdf',
+        );
+        expect(match, isNull);
+
+        final parsed = StatementParser.parse(
+          extractedText: noLast4Pdf,
+          fileName: 'statement_dec2026.pdf',
+          candidates: const [
+            CardMatchCandidate(
+              id: 1,
+              bankName: 'HDFC',
+              cardName: 'Synthetic Alpha',
+              last4: '1111',
+            ),
+            CardMatchCandidate(
+              id: 2,
+              bankName: 'HDFC',
+              cardName: 'Synthetic Beta',
+              last4: '2222',
+            ),
+          ],
+        );
+        expect(parsed.matchedCard, isNull);
+        await db.close();
+      });
+
+      testWidgets(
+        'StatementReviewSheet leaves card unlinked when last4 is missing and shows historical banner',
+        (tester) async {
+          final db = AppDatabase.forTesting(NativeDatabase.memory());
+          await db
+              .into(db.creditCards)
+              .insert(
+                CreditCardsCompanion.insert(
+                  bankName: 'HDFC',
+                  cardName: 'Synthetic Alpha',
+                  last4: '1111',
+                  statementDay: 20,
+                  dueDay: 7,
+                  totalDue: const Value(4361),
+                  activeStatementDate: Value(DateTime(2026, 12, 20)),
+                  activeDueDate: Value(DateTime(2027, 1, 7)),
+                  billSource: const Value('pdf'),
+                ),
+              );
+          await db
+              .into(db.creditCards)
+              .insert(
+                CreditCardsCompanion.insert(
+                  bankName: 'HDFC',
+                  cardName: 'Synthetic Beta',
+                  last4: '2222',
+                  statementDay: 20,
+                  dueDay: 7,
+                ),
+              );
+          final cards = await db.select(db.creditCards).get();
+          final parsed = StatementParser.parse(
+            extractedText: '''
 HDFC Bank Credit Card Statement
 Statement Date: 24 Nov 2026
 Payment Due Date: 22 Dec 2026
 Total Amount Due: Rs. 8,813.65
 Minimum Amount Due: Rs. 440.00
 ''',
-        fileName: 'nov_statement.pdf',
-      );
+            fileName: 'nov_statement.pdf',
+          );
 
-      final container = ProviderContainer(
-        overrides: [
-          appDatabaseProvider.overrideWithValue(db),
-          settingsServiceProvider.overrideWithValue(_InMemorySettingsService()),
-          notificationServiceProvider.overrideWithValue(NotificationService()),
-        ],
-      );
+          final container = ProviderContainer(
+            overrides: [
+              appDatabaseProvider.overrideWithValue(db),
+              settingsServiceProvider.overrideWithValue(
+                _InMemorySettingsService(),
+              ),
+              notificationServiceProvider.overrideWithValue(
+                NotificationService(),
+              ),
+            ],
+          );
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: FolioTheme.dark(),
-            home: Scaffold(
-              body: StatementReviewSheet(
-                fileName: 'nov_statement.pdf',
-                result: parsed,
-                cards: cards,
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: FolioTheme.dark(),
+                home: Scaffold(
+                  body: StatementReviewSheet(
+                    fileName: 'nov_statement.pdf',
+                    result: parsed,
+                    cards: cards,
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-      // Unlinked selector & disabled Save button.
-      expect(find.text('Select a credit card'), findsOneWidget);
-      final saveBtn = find.widgetWithText(FilledButton, 'Save & Update Card');
-      expect(tester.widget<FilledButton>(saveBtn).onPressed, isNull);
+          // Unlinked selector & disabled Save button.
+          expect(find.text('Select a credit card'), findsOneWidget);
+          final saveBtn = find.widgetWithText(
+            FilledButton,
+            'Save & Update Card',
+          );
+          expect(tester.widget<FilledButton>(saveBtn).onPressed, isNull);
 
-      // Selecting card 1111 (active 20 Dec 2026) surfaces historical Archive Only banner.
-      await tester.tap(find.byType(DropdownButtonFormField<int>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('HDFC Synthetic Alpha (\u2022\u2022 1111)').last);
-      await tester.pumpAndSettle();
+          // Selecting card 1111 (active 20 Dec 2026) surfaces historical Archive Only banner.
+          await tester.tap(find.byType(DropdownButtonFormField<int>));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.text('HDFC Synthetic Alpha (\u2022\u2022 1111)').last,
+          );
+          await tester.pumpAndSettle();
 
-      expect(
-        find.text(
-          'Older statement detected \u2014 archive only (won\u2019t change current bill)',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Also update current card due'), findsOneWidget);
-      expect(find.text('Archive Statement'), findsOneWidget);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      container.dispose();
-      await tester.pumpAndSettle();
-      await db.close();
-    });
-
-    test('deleting an active PDF statement removes rows and clears stale OVERDUE / reverts card', () async {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      addTearDown(() async => db.close());
-      final repo = FolioRepository(db: db, notifications: NotificationService());
-
-      final cardId = await db.into(db.creditCards).insert(
-            CreditCardsCompanion.insert(
-              bankName: 'ICICI',
-              cardName: 'Synthetic Coral',
-              last4: '1234',
-              statementDay: 20,
-              dueDay: 7,
+          expect(
+            find.text(
+              'Older statement detected \u2014 archive only (won\u2019t change current bill)',
             ),
+            findsOneWidget,
+          );
+          expect(find.text('Also update current card due'), findsOneWidget);
+          expect(find.text('Archive Statement'), findsOneWidget);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          container.dispose();
+          await tester.pumpAndSettle();
+          await db.close();
+        },
+      );
+
+      test('deleting an active PDF statement removes rows and clears stale OVERDUE / reverts card', () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(() async => db.close());
+        final repo = FolioRepository(
+          db: db,
+          notifications: NotificationService(),
+        );
+
+        final cardId = await db
+            .into(db.creditCards)
+            .insert(
+              CreditCardsCompanion.insert(
+                bankName: 'ICICI',
+                cardName: 'Synthetic Coral',
+                last4: '1234',
+                statementDay: 20,
+                dueDay: 7,
+              ),
+            );
+
+        final stmtId = await repo.saveParsedStatementAndUpdateCard(
+          cardId: cardId,
+          billingMonth: '2026-11',
+          statementDate: DateTime(2026, 11, 20),
+          dueDate: DateTime(2026, 12, 7),
+          totalDue: 8813.65,
+          minDue: 440,
+          totalSpend: 8813.65,
+          totalCredits: 0,
+          totalFees: 0,
+          transactions: [
+            ParsedTransaction(
+              date: DateTime(2026, 11, 10),
+              merchant: 'STORE X',
+              amount: 8813.65,
+              isCredit: false,
+              rawLine: 'line',
+            ),
+          ],
+          forceUpdateActiveCycle: true,
+          remindersEnabled: false,
+        );
+
+        final delResult = await repo.deleteStatement(
+          stmtId,
+          remindersEnabled: false,
+        );
+        expect(delResult.outcome, DeleteStatementOutcome.activeResetToSchedule);
+        expect(await repo.getAllStatements(), isEmpty);
+        expect(await repo.getAllStatementTransactions(), isEmpty);
+        expect(await repo.getUnbilledForCard(cardId), isEmpty);
+
+        final reverted = (await repo.getCardById(cardId))!;
+        expect(reverted.totalDue, 0.0);
+        expect(reverted.minDue, 0.0);
+        expect(reverted.billSource, 'none');
+        final status = BillingCycleUtils.resolveCardCycle(reverted);
+        expect(status.isOverdue, isFalse);
+      });
+
+      test('IMAP newest-first selection skips persisted UIDs and caps lookback batch', () async {
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(() async => db.close());
+        final repo = FolioRepository(
+          db: db,
+          notifications: NotificationService(),
+        );
+
+        final scope = await ImapSyncService.mailboxScope(
+          host: 'imap.gmail.com',
+          email: 'inbox@example.invalid',
+          uidValidity: 1,
+        );
+        await repo.markImapUidProcessed(
+          scopeHash: scope,
+          uid: 105,
+          status: 'imported',
+        );
+        await repo.markImapUidProcessed(
+          scopeHash: scope,
+          uid: 103,
+          status: 'dismissed',
+        );
+        final processed = await repo.getProcessedImapUids(scopeHash: scope);
+        expect(processed, containsAll([105, 103]));
+
+        final selected = ImapSyncService.selectNewestTargetUids(
+          [101, 102, 103, 104, 105, 106],
+          processedUids: processed,
+          lastUid: 101,
+          maxMessages: 2,
+        );
+        // Descending newest-first, skipping processed 105 & 103 and <= lastUid 101.
+        expect(selected, [106, 104]);
+      });
+
+      testWidgets(
+        'StatementOverviewScreen shows card last4 & year in header without overflow at 360dp',
+        (tester) async {
+          tester.view.physicalSize = const Size(360, 740);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final db = AppDatabase.forTesting(NativeDatabase.memory());
+          final cardId = await db
+              .into(db.creditCards)
+              .insert(
+                CreditCardsCompanion.insert(
+                  bankName: 'HDFC',
+                  cardName: 'Synthetic Card',
+                  last4: '1234',
+                  statementDay: 20,
+                  dueDay: 7,
+                  totalDue: const Value(8813.65),
+                ),
+              );
+          final stmtId = await db
+              .into(db.statements)
+              .insert(
+                StatementsCompanion.insert(
+                  cardId: cardId,
+                  billingMonth: '2026-11',
+                  statementDate: DateTime(2026, 11, 24),
+                  dueDate: DateTime(2026, 12, 22),
+                  totalDue: const Value(8813.65),
+                  minDue: const Value(440),
+                  totalSpend: const Value(8813.65),
+                ),
+              );
+
+          final container = ProviderContainer(
+            overrides: [
+              appDatabaseProvider.overrideWithValue(db),
+              settingsServiceProvider.overrideWithValue(
+                _InMemorySettingsService(),
+              ),
+              notificationServiceProvider.overrideWithValue(
+                NotificationService(),
+              ),
+            ],
           );
 
-      final stmtId = await repo.saveParsedStatementAndUpdateCard(
-        cardId: cardId,
-        billingMonth: '2026-11',
-        statementDate: DateTime(2026, 11, 20),
-        dueDate: DateTime(2026, 12, 7),
-        totalDue: 8813.65,
-        minDue: 440,
-        totalSpend: 8813.65,
-        totalCredits: 0,
-        totalFees: 0,
-        transactions: [
-          ParsedTransaction(
-            date: DateTime(2026, 11, 10),
-            merchant: 'STORE X',
-            amount: 8813.65,
-            isCredit: false,
-            rawLine: 'line',
-          ),
-        ],
-        forceUpdateActiveCycle: true,
-        remindersEnabled: false,
-      );
-
-      final delResult = await repo.deleteStatement(
-        stmtId,
-        remindersEnabled: false,
-      );
-      expect(delResult.outcome, DeleteStatementOutcome.activeResetToSchedule);
-      expect(await repo.getAllStatements(), isEmpty);
-      expect(await repo.getAllStatementTransactions(), isEmpty);
-      expect(await repo.getUnbilledForCard(cardId), isEmpty);
-
-      final reverted = (await repo.getCardById(cardId))!;
-      expect(reverted.totalDue, 0.0);
-      expect(reverted.minDue, 0.0);
-      expect(reverted.billSource, 'none');
-      final status = BillingCycleUtils.resolveCardCycle(reverted);
-      expect(status.isOverdue, isFalse);
-    });
-
-    test('IMAP newest-first selection skips persisted UIDs and caps lookback batch', () async {
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      addTearDown(() async => db.close());
-      final repo = FolioRepository(db: db, notifications: NotificationService());
-
-      final scope = await ImapSyncService.mailboxScope(
-        host: 'imap.gmail.com',
-        email: 'inbox@example.invalid',
-        uidValidity: 1,
-      );
-      await repo.markImapUidProcessed(
-        scopeHash: scope,
-        uid: 105,
-        status: 'imported',
-      );
-      await repo.markImapUidProcessed(
-        scopeHash: scope,
-        uid: 103,
-        status: 'dismissed',
-      );
-      final processed = await repo.getProcessedImapUids(scopeHash: scope);
-      expect(processed, containsAll([105, 103]));
-
-      final selected = ImapSyncService.selectNewestTargetUids(
-        [101, 102, 103, 104, 105, 106],
-        processedUids: processed,
-        lastUid: 101,
-        maxMessages: 2,
-      );
-      // Descending newest-first, skipping processed 105 & 103 and <= lastUid 101.
-      expect(selected, [106, 104]);
-    });
-
-    testWidgets('StatementOverviewScreen shows card last4 & year in header without overflow at 360dp', (tester) async {
-      tester.view.physicalSize = const Size(360, 740);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      final cardId = await db.into(db.creditCards).insert(
-            CreditCardsCompanion.insert(
-              bankName: 'HDFC',
-              cardName: 'Synthetic Card',
-              last4: '1234',
-              statementDay: 20,
-              dueDay: 7,
-              totalDue: const Value(8813.65),
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: FolioTheme.dark(),
+                home: StatementOverviewScreen(
+                  statementId: stmtId,
+                  cardId: cardId,
+                ),
+              ),
             ),
           );
-      final stmtId = await db.into(db.statements).insert(
-            StatementsCompanion.insert(
-              cardId: cardId,
-              billingMonth: '2026-11',
-              statementDate: DateTime(2026, 11, 24),
-              dueDate: DateTime(2026, 12, 22),
-              totalDue: const Value(8813.65),
-              minDue: const Value(440),
-              totalSpend: const Value(8813.65),
-            ),
+          await tester.pumpAndSettle();
+
+          expect(
+            find.text('Nov 2026 \u00B7 HDFC \u2022\u2022 1234'),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          container.dispose();
+          await tester.pumpAndSettle();
+          await db.close();
+        },
+      );
+
+      testWidgets(
+        'CardDetailScreen renders non-clipping STATEMENT DATE pill and Payments This Cycle revert',
+        (tester) async {
+          tester.view.physicalSize = const Size(360, 800);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+
+          final db = AppDatabase.forTesting(NativeDatabase.memory());
+          final cardId = await db
+              .into(db.creditCards)
+              .insert(
+                CreditCardsCompanion.insert(
+                  bankName: 'HDFC',
+                  cardName: 'Synthetic Card',
+                  last4: '1234',
+                  statementDay: 20,
+                  dueDay: 7,
+                  totalDue: const Value(2896),
+                  paidAmount: const Value(2896),
+                  isPaidThisCycle: const Value(true),
+                  activeStatementDate: Value(DateTime(2026, 12, 20)),
+                  activeDueDate: Value(DateTime(2027, 1, 7)),
+                  billSource: const Value('pdf'),
+                ),
+              );
+          await db
+              .into(db.processedSmsKeys)
+              .insert(
+                ProcessedSmsKeysCompanion.insert(
+                  dedupeKey: 'deadbeef01',
+                  cardId: Value(cardId),
+                  cycleDate: Value(DateTime(2026, 12, 20)),
+                  status: 'applied',
+                ),
+              );
+          await db
+              .into(db.paymentHistory)
+              .insert(
+                PaymentHistoryCompanion.insert(
+                  entityType: 'card',
+                  entityId: cardId,
+                  amount: 2896,
+                  paidAt: Value(DateTime(2026, 12, 23)),
+                  note: const Value('Confirmed via on-device SMS sync'),
+                  sourceSmsKey: const Value('deadbeef01'),
+                ),
+              );
+
+          final container = ProviderContainer(
+            overrides: [
+              appDatabaseProvider.overrideWithValue(db),
+              settingsServiceProvider.overrideWithValue(
+                _InMemorySettingsService(),
+              ),
+              notificationServiceProvider.overrideWithValue(
+                NotificationService(),
+              ),
+            ],
           );
 
-      final container = ProviderContainer(
-        overrides: [
-          appDatabaseProvider.overrideWithValue(db),
-          settingsServiceProvider.overrideWithValue(_InMemorySettingsService()),
-          notificationServiceProvider.overrideWithValue(NotificationService()),
-        ],
-      );
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: FolioTheme.dark(),
-            home: StatementOverviewScreen(
-              statementId: stmtId,
-              cardId: cardId,
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Nov 2026 \u00B7 HDFC \u2022\u2022 1234'),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      container.dispose();
-      await tester.pumpAndSettle();
-      await db.close();
-    });
-
-    testWidgets('CardDetailScreen renders non-clipping STATEMENT DATE pill and Payments This Cycle revert', (tester) async {
-      tester.view.physicalSize = const Size(360, 800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      final db = AppDatabase.forTesting(NativeDatabase.memory());
-      final cardId = await db.into(db.creditCards).insert(
-            CreditCardsCompanion.insert(
-              bankName: 'HDFC',
-              cardName: 'Synthetic Card',
-              last4: '1234',
-              statementDay: 20,
-              dueDay: 7,
-              totalDue: const Value(2896),
-              paidAmount: const Value(2896),
-              isPaidThisCycle: const Value(true),
-              activeStatementDate: Value(DateTime(2026, 12, 20)),
-              activeDueDate: Value(DateTime(2027, 1, 7)),
-              billSource: const Value('pdf'),
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: MaterialApp(
+                theme: FolioTheme.dark(),
+                home: CardDetailScreen(cardId: cardId),
+              ),
             ),
           );
-      await db.into(db.processedSmsKeys).insert(
-            ProcessedSmsKeysCompanion.insert(
-              dedupeKey: 'deadbeef01',
-              cardId: Value(cardId),
-              cycleDate: Value(DateTime(2026, 12, 20)),
-              status: 'applied',
-            ),
-          );
-      await db.into(db.paymentHistory).insert(
-            PaymentHistoryCompanion.insert(
-              entityType: 'card',
-              entityId: cardId,
-              amount: 2896,
-              paidAt: Value(DateTime(2026, 12, 23)),
-              note: const Value('Confirmed via on-device SMS sync'),
-              sourceSmsKey: const Value('deadbeef01'),
-            ),
-          );
+          await tester.pumpAndSettle();
 
-      final container = ProviderContainer(
-        overrides: [
-          appDatabaseProvider.overrideWithValue(db),
-          settingsServiceProvider.overrideWithValue(_InMemorySettingsService()),
-          notificationServiceProvider.overrideWithValue(NotificationService()),
-        ],
+          expect(find.text('STATEMENT DATE'), findsOneWidget);
+          expect(find.text('PDF'), findsWidgets);
+          expect(find.text('PAYMENTS THIS CYCLE'), findsOneWidget);
+          expect(find.text('SMS'), findsOneWidget);
+
+          final revertBtn = find.byTooltip('Revert payment');
+          await tester.ensureVisible(revertBtn);
+          await tester.tap(revertBtn);
+          await tester.pumpAndSettle();
+
+          final after = await (db.select(
+            db.creditCards,
+          )..where((t) => t.id.equals(cardId))).getSingle();
+          expect(after.isPaidThisCycle, isFalse);
+          expect(after.paidAmount, 0.0);
+          expect(after.manualBillAnchorAt, isNotNull);
+
+          final keys = await db.select(db.processedSmsKeys).get();
+          expect(keys.single.status, 'reverted');
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          container.dispose();
+          await tester.pumpAndSettle();
+          await db.close();
+        },
       );
-
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            theme: FolioTheme.dark(),
-            home: CardDetailScreen(cardId: cardId),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('STATEMENT DATE'), findsOneWidget);
-      expect(find.text('PDF'), findsWidgets);
-      expect(find.text('PAYMENTS THIS CYCLE'), findsOneWidget);
-      expect(find.text('SMS'), findsOneWidget);
-
-      final revertBtn = find.byTooltip('Revert payment');
-      await tester.ensureVisible(revertBtn);
-      await tester.tap(revertBtn);
-      await tester.pumpAndSettle();
-
-      final after = await (db.select(db.creditCards)
-            ..where((t) => t.id.equals(cardId)))
-          .getSingle();
-      expect(after.isPaidThisCycle, isFalse);
-      expect(after.paidAmount, 0.0);
-      expect(after.manualBillAnchorAt, isNotNull);
-
-      final keys = await db.select(db.processedSmsKeys).get();
-      expect(keys.single.status, 'reverted');
-      expect(tester.takeException(), isNull);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      container.dispose();
-      await tester.pumpAndSettle();
-      await db.close();
-    });
-  });
+    },
+  );
 
   for (final version in [6, 7, 8]) {
-    test('Drift v$version -> v9 preserves all financial tables', () async {
+    test('Drift v$version -> v10 preserves all financial tables', () async {
       final rawDb = sql.sqlite3.openInMemory();
       rawDb.execute('''
         CREATE TABLE credit_cards (
@@ -1106,28 +1182,44 @@ Minimum Amount Due: Rs. 440.00
       expect(card.last4, '1111');
       expect(card.totalDue, 2896.0);
       expect(card.manualBillAnchorAt, isNull);
-      expect((await db.select(db.bankAccounts).get()).single.currentBalance, 90000);
+      expect(
+        (await db.select(db.bankAccounts).get()).single.currentBalance,
+        90000,
+      );
       expect((await db.select(db.loans).get()).single.loanName, 'Home Loan');
-      expect((await db.select(db.statements).get()).single.billingMonth, '2026-12');
-      expect((await db.select(db.statementTransactions).get()).single.merchant, 'TEST SHOP');
+      expect(
+        (await db.select(db.statements).get()).single.billingMonth,
+        '2026-12',
+      );
+      expect(
+        (await db.select(db.statementTransactions).get()).single.merchant,
+        'TEST SHOP',
+      );
 
       final history = await db.select(db.paymentHistory).get();
       final ph = history.singleWhere((p) => p.sourceSmsKey == null);
       expect(ph.isReverted, isFalse);
       if (version >= 7) {
-        final undone = history.singleWhere((p) => p.sourceSmsKey == 'synthetic-key');
+        final undone = history.singleWhere(
+          (p) => p.sourceSmsKey == 'synthetic-key',
+        );
         expect(undone.amount, 300);
         expect(undone.isReverted, isTrue);
       }
       final uids = await db.select(db.processedImapUids).get();
       expect(uids.map((e) => e.uid), version == 8 ? [77] : isEmpty);
-      expect((await db.select(db.cardBillingCycles).getSingle()).billedPaise, 289600);
+      expect(
+        (await db.select(db.cardBillingCycles).getSingle()).billedPaise,
+        289600,
+      );
       expect(await db.select(db.syncReviewItems).get(), isEmpty);
       expect(ph.amount, 500.0);
       expect(ph.sourceSmsKey, isNull);
 
       // New v7 tables accept inserts & enforce uniqueness.
-      await db.into(db.processedSmsKeys).insert(
+      await db
+          .into(db.processedSmsKeys)
+          .insert(
             ProcessedSmsKeysCompanion.insert(
               dedupeKey: 'abc123',
               cardId: Value(card.id),
@@ -1135,7 +1227,9 @@ Minimum Amount Due: Rs. 440.00
             ),
           );
       expect(
-        () => db.into(db.processedSmsKeys).insert(
+        () => db
+            .into(db.processedSmsKeys)
+            .insert(
               ProcessedSmsKeysCompanion.insert(
                 dedupeKey: 'abc123',
                 status: 'applied',
@@ -1144,7 +1238,9 @@ Minimum Amount Due: Rs. 440.00
         throwsA(anything),
       );
 
-      await db.into(db.processedImapUids).insert(
+      await db
+          .into(db.processedImapUids)
+          .insert(
             ProcessedImapUidsCompanion.insert(
               scopeHash: 'a' * 64,
               uid: 42,
@@ -1152,7 +1248,9 @@ Minimum Amount Due: Rs. 440.00
             ),
           );
       expect(
-        () => db.into(db.processedImapUids).insert(
+        () => db
+            .into(db.processedImapUids)
+            .insert(
               ProcessedImapUidsCompanion.insert(
                 scopeHash: 'a' * 64,
                 uid: 42,

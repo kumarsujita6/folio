@@ -51,11 +51,11 @@ class _FolioAppState extends ConsumerState<FolioApp>
   }
 
   Future<void> _initializeAppState() async {
-    await _pullSharedPdf(openImmediately: false);
     await _checkInitialLock();
   }
 
   Future<void> _pullSharedPdf({bool openImmediately = true}) async {
+    if (!_initialLockChecked || _isLocked) return;
     final incoming = await ref
         .read(platformChannelProvider)
         .consumePendingPdf();
@@ -95,7 +95,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
   }
 
   Future<void> _maybeAutoScanSms() async {
-    if (!mounted || _isLocked) return;
+    if (!mounted || !_initialLockChecked || _isLocked) return;
     final settingsService = ref.read(settingsServiceProvider);
     final enabled = await settingsService.readSmsSyncEnabled();
     final autoScan = await settingsService.readSmsAutoScanOnOpen();
@@ -118,13 +118,14 @@ class _FolioAppState extends ConsumerState<FolioApp>
 
   Future<void> _checkInitialLock() async {
     final settingsService = ref.read(settingsServiceProvider);
-    final bioEnabled = await settingsService.readBiometricEnabled();
-    final supported = await ref
-        .read(biometricLockServiceProvider)
-        .isDeviceSupported();
-
+    bool bioEnabled = true;
+    try {
+      bioEnabled = await settingsService.readBiometricEnabled();
+    } catch (_) {
+      bioEnabled = true;
+    }
     if (!mounted) return;
-    if (bioEnabled && supported) {
+    if (bioEnabled) {
       setState(() {
         _isLocked = true;
         _initialLockChecked = true;
@@ -135,6 +136,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
         _isLocked = false;
         _initialLockChecked = true;
       });
+      _pullSharedPdf();
       _maybeOpenPendingPdf();
       Future.microtask(_maybeAutoScanSms);
     }
@@ -153,6 +155,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
         lockEnabled: settings.biometricEnabled,
       );
       _backgroundedAt = null;
+      if (_isLocked || !_initialLockChecked) return;
       if (shouldLock) {
         _lockIfSupported();
       } else {
@@ -183,19 +186,31 @@ class _FolioAppState extends ConsumerState<FolioApp>
 
     switch (result) {
       case AuthAttemptStatus.authenticated:
-      case AuthAttemptStatus.deviceUnsupported:
         setState(() {
           _isLocked = false;
           _authenticating = false;
           _authError = null;
         });
+        _pullSharedPdf();
         _maybeOpenPendingPdf();
         Future.microtask(_maybeAutoScanSms);
+      case AuthAttemptStatus.deviceUnsupported:
+      case AuthAttemptStatus.missingCredentials:
+      case AuthAttemptStatus.lockedOut:
+      case AuthAttemptStatus.cancelled:
       case AuthAttemptStatus.failed:
         setState(() {
           _isLocked = true;
           _authenticating = false;
-          _authError = 'Authentication cancelled or failed. Try again.';
+          _authError = switch (result) {
+            AuthAttemptStatus.lockedOut =>
+              'Unlock your device with its screen lock, then retry.',
+            AuthAttemptStatus.deviceUnsupported ||
+            AuthAttemptStatus.missingCredentials => 'Set up or restore your Android screen lock in Settings, then retry. Your vault has not been reset.',
+            AuthAttemptStatus.cancelled => 'Cancelled. Tap to try again.',
+            _ =>
+              'Authentication unavailable. Check your device lock and retry.',
+          };
         });
     }
   }
@@ -231,7 +246,9 @@ class _FolioAppState extends ConsumerState<FolioApp>
             ),
         ],
       ),
-      home: const HomeShell(),
+      home: !_initialLockChecked || _isLocked
+          ? const SizedBox.shrink()
+          : const HomeShell(),
     );
   }
 }

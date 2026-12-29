@@ -25,57 +25,40 @@ class ReconciliationResult {
   final List<ParsedTransaction> unmatchedPdfTransactions;
 }
 
-/// Automatically merges unbilled (`statementId == null`) card transactions
-/// into an imported PDF statement when `amount` matches within INR 1.00 and
-/// `txDate` is within +/- 3 days, preventing duplicate ledger entries.
+/// Only unique, exact, same-day identities are eligible for reconciliation.
 abstract final class StatementReconciler {
-  static const double amountTolerance = 1.0;
-  static const int dateToleranceDays = 3;
-
   static ReconciliationResult reconcile({
     required List<CardTransactionEntry> unbilledTransactions,
     required List<ParsedTransaction> parsedPdfTransactions,
   }) {
-    final usedUnbilledIds = <int>{};
+    String identity(String name, DateTime at, double amount, bool credit) =>
+        '${name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ')}|${at.year}-${at.month}-${at.day}|${(amount * 100).round()}|$credit';
+    String pdfKey(ParsedTransaction t) =>
+        identity(t.merchant, t.date, t.amount, t.isCredit);
+    final byKey = <String, List<CardTransactionEntry>>{};
+    final counts = <String, int>{};
+    for (final t in unbilledTransactions) {
+      (byKey[identity(t.merchant, t.txDate, t.amount, t.isCredit)] ??= []).add(
+        t,
+      );
+    }
+    for (final t in parsedPdfTransactions) {
+      counts.update(pdfKey(t), (v) => v + 1, ifAbsent: () => 1);
+    }
     final matched = <ReconciledMatch>[];
     final unmatched = <ParsedTransaction>[];
-
     for (final pdfTx in parsedPdfTransactions) {
-      CardTransactionEntry? best;
-      int bestDayDiff = 999;
-      double bestAmtDiff = 999;
-
-      final pdfDay = DateTime(pdfTx.date.year, pdfTx.date.month, pdfTx.date.day);
-
-      for (final unbilled in unbilledTransactions) {
-        if (usedUnbilledIds.contains(unbilled.id)) continue;
-        if (unbilled.isCredit != pdfTx.isCredit) continue;
-
-        final amtDiff = (unbilled.amount - pdfTx.amount).abs();
-        if (amtDiff > amountTolerance) continue;
-
-        final uDay = DateTime(
-          unbilled.txDate.year,
-          unbilled.txDate.month,
-          unbilled.txDate.day,
-        );
-        final dayDiff = (uDay.difference(pdfDay).inDays).abs();
-        if (dayDiff > dateToleranceDays) continue;
-
-        final isBetter = dayDiff < bestDayDiff ||
-            (dayDiff == bestDayDiff && amtDiff < bestAmtDiff);
-        if (isBetter) {
-          best = unbilled;
-          bestDayDiff = dayDiff;
-          bestAmtDiff = amtDiff;
-        }
-      }
-
-      if (best != null) {
-        usedUnbilledIds.add(best.id);
+      final key = pdfKey(pdfTx);
+      final candidates = byKey[key];
+      if (pdfTx.merchant.trim().isNotEmpty &&
+          counts[key] == 1 &&
+          candidates != null &&
+          candidates.length == 1) {
+        final best = candidates.single;
         // Preserve manual/edited category when it isn't the generic "Other" fallback.
-        final keepCategory =
-            best.category != StatementCategories.other ? best.category : pdfTx.category;
+        final keepCategory = best.category != StatementCategories.other
+            ? best.category
+            : pdfTx.category;
         matched.add(
           ReconciledMatch(
             unbilledTxId: best.id,

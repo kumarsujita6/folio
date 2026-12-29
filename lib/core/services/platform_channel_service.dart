@@ -4,10 +4,7 @@ import 'package:flutter/services.dart';
 /// In-memory payload for an imported or shared bank statement PDF.
 /// Raw bytes are never written to unencrypted permanent storage.
 class IncomingPdfPayload {
-  const IncomingPdfPayload({
-    required this.bytes,
-    required this.fileName,
-  });
+  const IncomingPdfPayload({required this.bytes, required this.fileName});
 
   final Uint8List bytes;
   final String fileName;
@@ -23,11 +20,7 @@ class IncomingPdfPayload {
 /// Raw NFC read envelope strictly containing non-sensitive summary fields.
 /// Full PAN and expiry date are zeroed inside native code before crossing.
 class RawNfcCardRead {
-  const RawNfcCardRead({
-    required this.last4,
-    required this.network,
-    this.bin,
-  });
+  const RawNfcCardRead({required this.last4, required this.network, this.bin});
 
   final String last4;
   final String network;
@@ -35,10 +28,7 @@ class RawNfcCardRead {
 }
 
 class UpiAppInfo {
-  const UpiAppInfo({
-    required this.packageName,
-    required this.appName,
-  });
+  const UpiAppInfo({required this.packageName, required this.appName});
 
   final String packageName;
   final String appName;
@@ -62,8 +52,9 @@ class RawSmsEnvelope {
 /// NFC EMV IsoDep reader, scoped UPI Quick-Pay, optional SMS inbox reader,
 /// and Storage Access Framework APIs.
 class PlatformChannelService {
-  static const MethodChannel _channel =
-      MethodChannel('com.folio.finance/platform');
+  static const MethodChannel _channel = MethodChannel(
+    'com.folio.finance/platform',
+  );
 
   VoidCallback? _onPdfShared;
   void Function(RawNfcCardRead read)? _onNfcCardRead;
@@ -168,10 +159,9 @@ class PlatformChannelService {
   Future<bool> setAllowScreenshots(bool allow) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return allow;
     try {
-      return await _channel.invokeMethod<bool>(
-            'setAllowScreenshots',
-            {'allow': allow},
-          ) ??
+      return await _channel.invokeMethod<bool>('setAllowScreenshots', {
+            'allow': allow,
+          }) ??
           allow;
     } on PlatformException {
       return false;
@@ -191,10 +181,10 @@ class PlatformChannelService {
         'Backup file picker requires Android Storage Access Framework.',
       );
     }
-    return await _channel.invokeMethod<bool>(
-          'saveBackupFile',
-          {'suggestedName': suggestedName, 'content': content},
-        ) ??
+    return await _channel.invokeMethod<bool>('saveBackupFile', {
+          'suggestedName': suggestedName,
+          'content': content,
+        }) ??
         false;
   }
 
@@ -259,7 +249,9 @@ class PlatformChannelService {
       return const [];
     }
     try {
-      final raw = await _channel.invokeListMethod<dynamic>('getInstalledUpiApps');
+      final raw = await _channel.invokeListMethod<dynamic>(
+        'getInstalledUpiApps',
+      );
       if (raw == null) return const [];
       return raw
           .whereType<Map>()
@@ -284,10 +276,10 @@ class PlatformChannelService {
   }) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {
-      return await _channel.invokeMethod<bool>(
-            'launchUpiIntent',
-            {'uri': uri, 'packageName': packageName},
-          ) ??
+      return await _channel.invokeMethod<bool>('launchUpiIntent', {
+            'uri': uri,
+            'packageName': packageName,
+          }) ??
           false;
     } on PlatformException {
       return false;
@@ -299,10 +291,9 @@ class PlatformChannelService {
   Future<bool> launchUpiAppOnly({String? packageName}) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {
-      return await _channel.invokeMethod<bool>(
-            'launchUpiAppOnly',
-            {'packageName': packageName},
-          ) ??
+      return await _channel.invokeMethod<bool>('launchUpiAppOnly', {
+            'packageName': packageName,
+          }) ??
           false;
     } on PlatformException {
       return false;
@@ -335,6 +326,17 @@ class PlatformChannelService {
     }
   }
 
+  static Future<bool> live([bool? value]) async =>
+      await _channel.invokeMethod<bool>(
+        value == null ? 'isLive' : 'live',
+        value,
+      ) ??
+      false;
+  static Future<bool> requestLive() async =>
+      await _channel.invokeMethod<bool>('requestLive') ?? false;
+  static Future<void> complete(bool ok) =>
+      _channel.invokeMethod('complete', ok);
+  static Future<void> notifications() => _channel.invokeMethod('notifications');
   Future<List<RawSmsEnvelope>> readInboxSmsSince({
     required int lastDateMs,
     required int lastId,
@@ -342,28 +344,22 @@ class PlatformChannelService {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       return const [];
     }
-    try {
-      final raw = await _channel.invokeListMethod<dynamic>(
-        'readInboxSmsSince',
-        {'lastDateMs': lastDateMs, 'lastId': lastId},
-      );
-      if (raw == null) return const [];
-      return raw
-          .whereType<Map>()
-          .map(
-            (m) => RawSmsEnvelope(
-              id: (m['id'] as num?)?.toInt() ?? 0,
-              sender: (m['sender'] as String?) ?? '',
-              body: (m['body'] as String?) ?? '',
-              dateMs: (m['dateMs'] as num?)?.toInt() ?? 0,
-            ),
-          )
-          .toList();
-    } on PlatformException {
-      return const [];
-    } on MissingPluginException {
-      return const [];
-    }
+    final raw = await _channel.invokeListMethod<dynamic>('readInboxSmsSince', {
+      'lastDateMs': lastDateMs,
+      'lastId': lastId,
+    });
+    if (raw == null) throw StateError('Unavailable');
+    return raw
+        .whereType<Map>()
+        .map(
+          (m) => RawSmsEnvelope(
+            id: (m['id'] as num?)?.toInt() ?? 0,
+            sender: (m['sender'] as String?) ?? '',
+            body: (m['body'] as String?) ?? '',
+            dateMs: (m['dateMs'] as num?)?.toInt() ?? 0,
+          ),
+        )
+        .toList();
   }
 
   /// Reads the latest [limit] inbox SMS strictly in RAM for the Settings

@@ -1,21 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-/// The SINGLE authorized outbound network gateway in the entire Folio codebase.
-///
-/// Security contract (enforced here and checked by test/security_guards_test.dart):
-/// 1. Disabled / manual-only by default: zero background traffic or startup checks.
-/// 2. IMAP TLS sockets: port 993 SSL/TLS only, strictly matching the
-///    user-configured IMAP host (default `imap.gmail.com`, requires `imapEnabled`).
-/// 3. Manual GitHub Releases updater (strictly user-triggered):
-///    - `GET https://api.github.com/repos/kumarsujita6/folio/releases/latest`
-///    - HTTPS redirects & asset downloads limited strictly to `github.com`
-///      (`/kumarsujita6/folio/...`), `objects.githubusercontent.com`, and
-///      `release-assets.githubusercontent.com`.
+/// Only explicit updater requests are permitted.
 class NetworkPolicyGuard {
-  static const String defaultImapHost = 'imap.gmail.com';
-  static const int imapTlsPort = 993;
-
   static const String allowedGithubApiHost = 'api.github.com';
   static const String allowedGithubLatestReleasePath =
       '/repos/kumarsujita6/folio/releases/latest';
@@ -25,88 +12,54 @@ class NetworkPolicyGuard {
     'release-assets.githubusercontent.com',
   };
 
-  static final RegExp _validHost = RegExp(
-    r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$',
-  );
-
-  /// Validates that an IMAP connection uses SSL/TLS port 993 and matches the
-  /// user-configured hostname cleanly.
-  static String validateImapTarget({
-    required bool imapEnabled,
-    required String configuredHost,
-    required String targetHost,
-    required int port,
-  }) {
-    if (!imapEnabled) {
-      throw const NetworkPolicyException(
-        'IMAP Email Sync is disabled. Enable it in Settings first.',
-      );
+  static void _https(Uri uri) {
+    if (uri.scheme != 'https' ||
+        uri.port != 443 ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        uri.path.contains('%') ||
+        uri.path.contains('..')) {
+      throw const NetworkPolicyException('Blocked update address.');
     }
-    if (port != imapTlsPort) {
-      throw NetworkPolicyException(
-        'Blocked IMAP port $port. Only TLS port $imapTlsPort is permitted.',
-      );
-    }
-    final cleanConfigured = configuredHost.trim().toLowerCase();
-    final cleanTarget = targetHost.trim().toLowerCase();
-    if (!_validHost.hasMatch(cleanConfigured)) {
-      throw const NetworkPolicyException('Invalid IMAP server hostname.');
-    }
-    if (cleanTarget != cleanConfigured) {
-      throw NetworkPolicyException(
-        'Blocked IMAP host "$cleanTarget". Only configured host "$cleanConfigured" is permitted.',
-      );
-    }
-    return cleanTarget;
   }
 
-  /// Validates that [uri] points strictly to Folio's latest GitHub Release API.
   static void validateGithubReleaseApiEndpoint(Uri uri) {
-    if (uri.scheme != 'https') {
-      throw const NetworkPolicyException('Only HTTPS update checks are permitted.');
-    }
+    _https(uri);
     if (uri.host != allowedGithubApiHost ||
-        uri.path != allowedGithubLatestReleasePath) {
-      throw NetworkPolicyException(
-        'Blocked update endpoint "${uri.host}${uri.path}".',
-      );
+        uri.path != allowedGithubLatestReleasePath ||
+        uri.hasQuery) {
+      throw const NetworkPolicyException('Blocked update endpoint.');
     }
   }
 
-  /// Validates that [uri] points strictly to an HTTPS Folio GitHub Release asset
-  /// host (`github.com/kumarsujita6/folio/...` or GitHub's asset CDNs).
   static void validateGithubAssetEndpoint(Uri uri) {
-    if (uri.scheme != 'https') {
-      throw const NetworkPolicyException('Only HTTPS asset downloads are permitted.');
-    }
-    if (!allowedGithubAssetHosts.contains(uri.host)) {
-      throw NetworkPolicyException(
-        'Blocked update asset host "${uri.host}".',
-      );
-    }
-    if (uri.host == 'github.com' &&
-        !uri.path.startsWith('/kumarsujita6/folio/')) {
-      throw NetworkPolicyException(
-        'Blocked GitHub repository path "${uri.path}".',
-      );
+    _https(uri);
+    final first =
+        uri.host == 'github.com' &&
+        !uri.hasQuery &&
+        RegExp(
+          r'^/kumarsujita6/folio/releases/download/(v\d+\.\d+\.\d+)/Folio-\1(?:-arm64-v8a|-armeabi-v7a)?\.apk(?:\.sha256)?$',
+        ).hasMatch(uri.path);
+    final redirected =
+        allowedGithubAssetHosts.contains(uri.host) &&
+        uri.host != 'github.com' &&
+        RegExp(
+          r'^/github-production-release-asset(?:-2e65be)?/\d+/[a-fA-F0-9-]{32,36}$',
+        ).hasMatch(uri.path);
+    if (!first && !redirected) {
+      throw const NetworkPolicyException('Blocked release asset.');
     }
   }
 
-  /// Opens a TLS socket strictly to the user's configured IMAP host on port 993.
-  Future<SecureSocket> connectImapTls({
-    required bool imapEnabled,
-    required String configuredHost,
-    String? targetHost,
-    int port = imapTlsPort,
-    Duration timeout = const Duration(seconds: 15),
-  }) async {
-    final host = validateImapTarget(
-      imapEnabled: imapEnabled,
-      configuredHost: configuredHost,
-      targetHost: targetHost ?? configuredHost,
-      port: port,
-    );
-    return SecureSocket.connect(host, port, timeout: timeout);
+  static Future<String> _readSmall(HttpClientResponse res, int maxBytes) async {
+    final bytes = <int>[];
+    await for (final chunk in res.timeout(const Duration(seconds: 20))) {
+      if (bytes.length + chunk.length > maxBytes) {
+        throw const NetworkPolicyException('Response too large.');
+      }
+      bytes.addAll(chunk);
+    }
+    return utf8.decode(bytes);
   }
 
   /// User-triggered GET request for Folio's latest GitHub Release JSON.
@@ -118,7 +71,8 @@ class NetworkPolicyGuard {
     );
     validateGithubReleaseApiEndpoint(uri);
 
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
       final req = await client.getUrl(uri);
       req.followRedirects = false;
@@ -126,7 +80,7 @@ class NetworkPolicyGuard {
       req.headers.set(HttpHeaders.userAgentHeader, 'Folio-Android');
 
       final res = await req.close().timeout(const Duration(seconds: 20));
-      final raw = await res.transform(utf8.decoder).join();
+      final raw = await _readSmall(res, 1024 * 1024);
       if (res.statusCode != 200) {
         throw NetworkPolicyException(
           res.statusCode == 403 || res.statusCode == 429
@@ -158,9 +112,11 @@ class NetworkPolicyGuard {
     required Future<void> Function(
       Stream<List<int>> byteStream,
       int contentLength,
-    ) consume,
+    )
+    consume,
   }) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 20);
     try {
       final response = await openGithubAssetStream(
         client: client,
@@ -178,13 +134,14 @@ class NetworkPolicyGuard {
   /// Fetches a small text asset (such as `.apk.sha256`) strictly from an
   /// allowlisted GitHub Releases asset host over HTTPS.
   Future<String> getGithubAssetText(Uri initialUri) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
     try {
       final response = await openGithubAssetStream(
         client: client,
         initialUri: initialUri,
       );
-      return await response.transform(utf8.decoder).join();
+      return await _readSmall(response, 1024);
     } finally {
       client.close(force: true);
     }
@@ -198,6 +155,9 @@ class NetworkPolicyGuard {
     required Uri initialUri,
     int maxRedirects = 5,
   }) async {
+    if (initialUri.host != 'github.com') {
+      throw const NetworkPolicyException('Direct CDN requests denied.');
+    }
     var current = initialUri;
     for (var hop = 0; hop <= maxRedirects; hop++) {
       validateGithubAssetEndpoint(current);
@@ -206,7 +166,8 @@ class NetworkPolicyGuard {
       req.headers.set(HttpHeaders.userAgentHeader, 'Folio-Android');
 
       final res = await req.close().timeout(const Duration(seconds: 25));
-      final isRedirect = res.statusCode == 301 ||
+      final isRedirect =
+          res.statusCode == 301 ||
           res.statusCode == 302 ||
           res.statusCode == 303 ||
           res.statusCode == 307 ||
@@ -215,9 +176,14 @@ class NetworkPolicyGuard {
         final location = res.headers.value(HttpHeaders.locationHeader);
         await res.drain<void>();
         if (location == null || location.isEmpty) {
-          throw const NetworkPolicyException('Invalid redirect during download.');
+          throw const NetworkPolicyException(
+            'Invalid redirect during download.',
+          );
         }
         current = current.resolve(location);
+        if (current.host == 'github.com') {
+          throw const NetworkPolicyException('Unexpected repository redirect.');
+        }
         continue;
       }
       if (res.statusCode != 200) {

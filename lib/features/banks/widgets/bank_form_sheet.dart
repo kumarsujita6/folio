@@ -1,4 +1,5 @@
 import '../../../core/utils/money.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -19,10 +20,7 @@ class BankFormSheet extends ConsumerStatefulWidget {
 
   final BankAccountEntry? existing;
 
-  static Future<void> show(
-    BuildContext context, {
-    BankAccountEntry? existing,
-  }) {
+  static Future<void> show(BuildContext context, {BankAccountEntry? existing}) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -55,10 +53,13 @@ class _BankFormSheetState extends ConsumerState<BankFormSheet> {
     _nicknameCtrl = TextEditingController(text: e?.accountNickname ?? '');
     _last4Ctrl = TextEditingController(text: e?.last4 ?? '');
     _balanceCtrl = TextEditingController(
-      text: e != null ? Money.edit(e.currentBalance) : '',
+      text: e != null && e.balanceKnown != false
+          ? Money.edit(e.currentBalance)
+          : '',
     );
     _accountType = e?.accountType ?? 'Savings';
-    _skinId = e?.skinId ??
+    _skinId =
+        e?.skinId ??
         CardSkins.suggestSkinId(institutionName: e?.bankName ?? '');
     _skinManuallyPicked = e != null;
 
@@ -84,13 +85,19 @@ class _BankFormSheetState extends ConsumerState<BankFormSheet> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
-      await ref.read(folioRepositoryProvider).saveBankAccount(
+      await ref
+          .read(folioRepositoryProvider)
+          .saveBankAccount(
             id: widget.existing?.id,
             bankName: _bankCtrl.text,
             accountNickname: _nicknameCtrl.text,
             accountType: _accountType,
             last4: _last4Ctrl.text,
-            currentBalance: FolioValidators.parseAmount(_balanceCtrl.text),
+            originalBalance: widget.existing?.currentBalance,
+            balanceKnown: _balanceCtrl.text.trim().isNotEmpty,
+            currentBalance: _balanceCtrl.text.trim().isEmpty
+                ? 0
+                : FolioValidators.parseAmount(_balanceCtrl.text),
             skinId: _skinId,
           );
       HapticFeedback.mediumImpact();
@@ -103,7 +110,9 @@ class _BankFormSheetState extends ConsumerState<BankFormSheet> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+      ),
       child: DraggableScrollableSheet(
         initialChildSize: 0.78,
         maxChildSize: 0.92,
@@ -236,13 +245,12 @@ class _BankFormSheetState extends ConsumerState<BankFormSheet> {
                         decimal: true,
                       ),
                       decoration: const InputDecoration(
-                        labelText: 'Current Balance (\u20B9)',
+                        labelText: 'Balance if known (\u20B9)',
                         prefixText: '\u20B9 ',
                       ),
-                      validator: (v) => FolioValidators.amount(
-                        v,
-                        label: 'balance',
-                      ),
+                      validator: (v) => (v ?? '').trim().isEmpty
+                          ? null
+                          : FolioValidators.amount(v, label: 'balance'),
                     ),
                     const SizedBox(height: 22),
                     FilledButton(
@@ -257,8 +265,8 @@ class _BankFormSheetState extends ConsumerState<BankFormSheet> {
                         _saving
                             ? 'Encrypting & Saving\u2026'
                             : (widget.existing == null
-                                ? 'Save Account'
-                                : 'Update Account'),
+                                  ? 'Save Account'
+                                  : 'Update Account'),
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,

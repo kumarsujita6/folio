@@ -1,3 +1,4 @@
+import '../widgets/payment_undo.dart';
 import '../../shell/demo_vault.dart';
 
 import 'package:flutter/physics.dart';
@@ -498,6 +499,15 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                   _openDetail(context, card),
                               onPayTap: () => _openUpiPay(activeCard),
                               onTogglePaid: () {
+                                if (activeCard.isPaidThisCycle) {
+                                  chooseUndo(
+                                    context,
+                                    ref.read(folioRepositoryProvider),
+                                    activeCard,
+                                    remindersEnabled,
+                                  );
+                                  return;
+                                }
                                 ref
                                     .read(folioRepositoryProvider)
                                     .toggleCardPaid(

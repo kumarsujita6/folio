@@ -1,13 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Explicit permissions:
          - INTERNET: strictly gated by NetworkPolicyGuard for user-triggered
-           GitHub Releases update checks and opt-in IMAP TLS sync.
+           GitHub Releases update checks.
          - NFC: optional offline Tap-to-Add card reader (hardware not required).
          - READ_SMS: never requested on launch; only on explicit opt-in toggle.
          - REQUEST_INSTALL_PACKAGES: used strictly for user-triggered in-app updates.
          READ_MEDIA_IMAGES and QUERY_ALL_PACKAGES remain strictly absent. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.NFC" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
@@ -31,6 +32,7 @@
         android:label="Folio"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="false"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:supportsRtl="true">
@@ -80,6 +82,10 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <receiver android:name=".SmsSignalReceiver" android:permission="android.permission.BROADCAST_SMS" android:exported="true">
+            <intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter>
+        </receiver>
+        <service android:name=".CatchUpService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
         <!-- Local due-date notification receivers (100% offline) -->
         <receiver
             android:exported="false"

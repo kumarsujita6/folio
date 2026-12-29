@@ -17,10 +17,11 @@ import 'app_update_models.dart';
 /// - Verifies `.sha256` checksum digest when published on the release.
 class AppUpdateService {
   AppUpdateService({NetworkPolicyGuard? policyGuard})
-      : _guard = policyGuard ?? NetworkPolicyGuard();
+    : _guard = policyGuard ?? NetworkPolicyGuard();
 
-  static const MethodChannel _channel =
-      MethodChannel('com.folio.finance/app_updater');
+  static const MethodChannel _channel = MethodChannel(
+    'com.folio.finance/app_updater',
+  );
 
   final NetworkPolicyGuard _guard;
 
@@ -146,8 +147,7 @@ class AppUpdateService {
       );
     }
 
-    final hasAnyApk =
-        assets.any((a) => a.name.toLowerCase().endsWith('.apk'));
+    final hasAnyApk = assets.any((a) => a.name.toLowerCase().endsWith('.apk'));
     if (!hasAnyApk) return null;
 
     final apkAsset = selectBestApkAsset(assets, supportedAbis);
@@ -210,7 +210,9 @@ class AppUpdateService {
     if (!Platform.isAndroid) {
       return const InstalledAppVersion(versionName: '0.5.1', versionCode: 11);
     }
-    final res = await _channel.invokeMapMethod<String, dynamic>('getAppVersion');
+    final res = await _channel.invokeMapMethod<String, dynamic>(
+      'getAppVersion',
+    );
     final versionName = (res?['versionName'] as String?) ?? '0.0.0';
     final versionCode = (res?['versionCode'] as num?)?.toInt() ?? 0;
     return InstalledAppVersion(
@@ -246,10 +248,9 @@ class AppUpdateService {
 
   Future<bool> installApk(String filePath) async {
     if (!Platform.isAndroid) return false;
-    final res = await _channel.invokeMethod<bool>(
-      'installApk',
-      {'filePath': filePath},
-    );
+    final res = await _channel.invokeMethod<bool>('installApk', {
+      'filePath': filePath,
+    });
     return res ?? false;
   }
 
@@ -284,18 +285,14 @@ class AppUpdateService {
     final installed = await getInstalledVersion();
     final supportedAbis = await getSupportedAbis();
     final json = await _guard.getGithubLatestReleaseJson();
-    final info = parseLatestReleaseJson(
-      json,
-      supportedAbis: supportedAbis,
-    );
+    final info = parseLatestReleaseJson(json, supportedAbis: supportedAbis);
     if (info == null) {
       throw const AppUpdateException(
         'No Android APK asset found on the latest GitHub release.',
       );
     }
 
-    final hasNewer =
-        SemVer.isNewerVersion(installed.versionName, info.tagName);
+    final hasNewer = SemVer.isNewerVersion(installed.versionName, info.tagName);
     return CheckUpdateResult(
       status: hasNewer
           ? CheckUpdateStatus.updateAvailable
@@ -312,10 +309,17 @@ class AppUpdateService {
     required UpdateCancelToken cancelToken,
     required void Function(int received, int total) onProgress,
   }) async {
+    if (!info.hasChecksum ||
+        info.sha256DownloadUrl != '${info.apkDownloadUrl}.sha256' ||
+        !info.apkDownloadUrl.endsWith('/${info.tagName}/${info.apkFileName}')) {
+      throw const AppUpdateException('Missing or mismatched release checksum.');
+    }
     await cleanupStaleCache();
     final dirPath = await _getUpdatesCacheDir();
-    final sanitizedName =
-        info.apkFileName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final sanitizedName = info.apkFileName.replaceAll(
+      RegExp(r'[^a-zA-Z0-9._-]'),
+      '_',
+    );
     final safeTag = info.tagName.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final targetName = sanitizedName.toLowerCase().endsWith('.apk')
         ? sanitizedName
@@ -335,7 +339,12 @@ class AppUpdateService {
         consume: (byteStream, contentLength) async {
           if (contentLength > 0) expectedTotal = contentLength;
           sink = outFile.openWrite();
-          await for (final chunk in byteStream) {
+          await for (final chunk in byteStream.timeout(
+            const Duration(seconds: 45),
+          )) {
+            if (received + chunk.length > 256 * 1024 * 1024) {
+              throw const AppUpdateException('Package too large.');
+            }
             if (cancelToken.isCancelled) {
               throw const AppUpdateCancelledException();
             }
@@ -355,7 +364,10 @@ class AppUpdateService {
         final shaUri = Uri.parse(info.sha256DownloadUrl!);
         final shaText = await _guard.getGithubAssetText(shaUri);
         final expectedHex = extractSha256Hex(shaText);
-        if (expectedHex == null) {
+        if (expectedHex == null ||
+            (shaText.trim().split(RegExp(r'\s+')).length > 1 &&
+                shaText.trim().split(RegExp(r'\s+')).last !=
+                    info.apkFileName)) {
           _safeDelete(outFile);
           throw const AppUpdateException(
             'Could not parse release SHA-256 checksum file. Download aborted.',
@@ -371,6 +383,16 @@ class AppUpdateService {
             'SHA-256 checksum mismatch! The downloaded APK was deleted for safety.',
           );
         }
+        final valid = await _channel.invokeMethod<bool>('verifyApk', {
+          'filePath': outFile.path,
+          'version': info.tagName.replaceFirst(RegExp('^v'), ''),
+        });
+        if (valid != true) {
+          _safeDelete(outFile);
+          throw const AppUpdateException(
+            'Package, version or signing identity mismatch.',
+          );
+        }
         return DownloadedUpdateResult(
           filePath: outFile.path,
           checksumVerified: true,
@@ -378,12 +400,7 @@ class AppUpdateService {
         );
       }
 
-      return DownloadedUpdateResult(
-        filePath: outFile.path,
-        checksumVerified: false,
-        checksumNote:
-            'No .sha256 file on this release. Android will still verify the release signature matches your installed build.',
-      );
+      throw const AppUpdateException('Verified checksum required.');
     } on AppUpdateCancelledException {
       _safeDelete(outFile);
       rethrow;

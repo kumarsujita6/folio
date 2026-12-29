@@ -1,3 +1,5 @@
+import 'package:drift/drift.dart'
+    show BooleanExpressionOperators, ComparableExpr;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -118,7 +120,28 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
     setState(() => busy = true);
     try {
       final service = ref.read(upiQuickPayServiceProvider);
-      if (!direct) await copy(amount.toStringAsFixed(2));
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Review handoff'),
+          content: Text(
+            direct
+                ? 'Send \u20B9${Money.edit(amount)} and the payee $vpa to the app you choose. Verify the recipient there. The chosen app controls these details.'
+                : 'Open ${package ?? "a payment app"} without sharing payment details. Check the bill there.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
       if (!mounted) return;
       final ok = direct
           ? await service.launchPay(
@@ -147,6 +170,52 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
     if (!valid || busy) return;
     setState(() => busy = true);
     try {
+      int? existing;
+      if (bank != null) {
+        final db = ref.read(appDatabaseProvider);
+        final rows =
+            await (db.select(db.bankTransactions)..where(
+                  (t) =>
+                      t.accountId.equals(bank!) &
+                      t.direction.equals('debit') &
+                      t.amount.equals(Money.paise(amount)) &
+                      t.txDate.isBiggerOrEqualValue(
+                        card.activeStatementDate ?? DateTime(1970),
+                      ),
+                ))
+                .get();
+        final account = await (db.select(
+          db.bankAccounts,
+        )..where((b) => b.id.equals(bank!))).getSingle();
+        if (!mounted) return;
+        final choice = await showDialog<int>(
+          context: context,
+          builder: (ctx) => SimpleDialog(
+            title: Text('Bill left \u20B9${Money.edit(full - amount)}'),
+            children: [
+              for (final row in rows)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx, row.id),
+                  child: Text(
+                    'Link ${row.counterparty} on ${row.txDate.toString().split(" ").first}. Balance unchanged.',
+                  ),
+                ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, 0),
+                child: Text(
+                  'Record missing debit. ${account.balanceKnown == false ? "Balance unknown" : "New balance \u20B9${Money.edit(account.currentBalance - amount)}"}',
+                ),
+              ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || choice == null) return;
+        if (choice != 0) existing = choice;
+      }
       final ok = await ref
           .read(folioRepositoryProvider)
           .recordPayment(
@@ -154,6 +223,7 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
             amount: amount,
             paidAt: date,
             bankId: bank,
+            existingDebitId: existing,
             note: note.text,
             remindersEnabled: ref.read(appSettingsProvider).remindersEnabled,
           );
@@ -276,8 +346,21 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
             const SizedBox(height: 16),
             if (logging) ...[
               if (returned)
-                const Text(
-                  'Confirm success in your payment app before recording.',
+                Wrap(
+                  children: [
+                    TextButton(
+                      onPressed: () => setState(() => returned = false),
+                      child: const Text('Paid'),
+                    ),
+                    for (final label in ['Pending', 'Cancelled'])
+                      TextButton(
+                        onPressed: () {
+                          FolioToast.info(context, '$label. Bill left open.');
+                          Navigator.pop(context);
+                        },
+                        child: Text(label),
+                      ),
+                  ],
                 ),
               DropdownButtonFormField<int>(
                 isExpanded: true,
@@ -324,7 +407,7 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                 ),
               ),
               FilledButton(
-                onPressed: can ? save : null,
+                onPressed: can && !returned ? save : null,
                 child: const Text('Record payment'),
               ),
             ] else ...[
@@ -338,7 +421,7 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
               ],
               Text('Quick Pay via App', style: type.titleMedium),
               const Text(
-                'Copies the amount. Choose credit card bill payment in your app and verify the bill there.',
+                'Choose credit card bill payment in your app and verify the bill there.',
               ),
               Wrap(
                 children: [

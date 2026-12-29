@@ -1,4 +1,6 @@
 import '../../shell/demo_vault.dart';
+import '../../../core/services/platform_channel_service.dart';
+import '../../../data/repositories/snapshot_validation.dart';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,14 +8,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/services/backup_crypto_service.dart';
-import '../../../core/services/platform_channel_service.dart';
-import '../../../core/services/settings_service.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/ui/folio_bubble_switch.dart';
 import '../../../core/ui/folio_floating_dock.dart';
 import '../../../core/ui/folio_toast.dart';
-import '../../../core/utils/due_date_utils.dart';
 import '../../../core/utils/validators.dart';
 import '../../../data/providers/folio_providers.dart';
 import '../../sms/screens/sms_debugger_screen.dart';
@@ -104,10 +103,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   title: 'Biometric Lock',
                   subtitle: 'Unlock with fingerprint or face',
                   value: settings.biometricEnabled,
-                  onChanged: (v) {
-                    ref
-                        .read(appSettingsProvider.notifier)
-                        .setBiometricEnabled(v);
+                  onChanged: (v) async {
+                    try {
+                      await ref
+                          .read(appSettingsProvider.notifier)
+                          .setBiometricEnabled(v);
+                    } catch (_) {
+                      if (context.mounted) {
+                        FolioToast.error(
+                          context,
+                          'Authenticate with your device lock to change protection.',
+                        );
+                      }
+                    }
                   },
                 ),
                 const _InsetDivider(),
@@ -191,72 +199,41 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: FolioSpacing.lg),
 
-            const _SectionHeader('Email Sync'),
+            const _SectionHeader('Statement files'),
             _SettingsCard(
               children: [
-                _SettingsSwitchRow(
-                  icon: LucideIcons.mailCheck,
-                  title: 'IMAP Statement Sync',
-                  subtitle: 'Direct encrypted inbox fetch',
-                  value: settings.imapEnabled,
-                  onChanged: (v) {
-                    ref.read(appSettingsProvider.notifier).setImapEnabled(v);
+                _SettingsActionRow(
+                  icon: LucideIcons.fileUp,
+                  title: 'Import local PDF',
+                  subtitle: 'Choose a file or share a PDF from mail. Folio never signs into mail.',
+                  onTap: () =>
+                      StatementImportCoordinator.pickAndImport(context, ref),
+                ),
+                _SettingsActionRow(
+                  icon: LucideIcons.trash2,
+                  title: 'Forget old mail credentials',
+                  subtitle: 'Remove saved mail settings and password. Imported statements stay in your vault.',
+                  onTap: () async {
+                    await ref
+                        .read(appSettingsProvider.notifier)
+                        .deleteImapCredentials();
+                    if (context.mounted) {
+                      FolioToast.success(context, 'Mail credentials removed');
+                    }
                   },
                 ),
-                const _InsetDivider(),
-                _SettingsActionRow(
-                  icon: LucideIcons.mailOpen,
-                  title: 'Mail Account',
-                  subtitle: settings.hasImapCredentials
-                      ? (settings.imapEmailMasked ?? 'Account connected')
-                      : 'Configure email & app password',
-                  trailing: settings.hasImapCredentials
-                      ? IconButton(
-                          tooltip: 'Remove mail account',
-                          icon: Icon(
-                            LucideIcons.trash2,
-                            size: 18,
-                            color: context.folioError,
-                          ),
-                          onPressed: () async {
-                            HapticFeedback.heavyImpact();
-                            await ref
-                                .read(appSettingsProvider.notifier)
-                                .deleteImapCredentials();
-                            if (context.mounted) {
-                              FolioToast.info(
-                                context,
-                                'Mail account credentials removed.',
-                              );
-                            }
-                          },
-                        )
-                      : null,
-                  onTap: () => _editImapCredentials(context, settings.imapHost),
-                ),
-                if (settings.imapEnabled && settings.hasImapCredentials) ...[
-                  const _InsetDivider(),
-                  _SettingsActionRow(
-                    enabled: !_busy,
-                    icon: LucideIcons.refreshCw,
-                    title: 'Sync Statements Now',
-                    subtitle: settings.imapLastSyncAt != null
-                        ? 'Last synced ${DueDateUtils.formatFull(settings.imapLastSyncAt!)}'
-                        : 'Fetch recent emails & PDF statements',
-                    onTap: () => _syncImapNow(context),
-                  ),
-                ],
               ],
             ),
             const SizedBox(height: FolioSpacing.lg),
-
             const _SectionHeader('Reminders'),
             _SettingsCard(
               children: [
                 _SettingsSwitchRow(
                   icon: LucideIcons.bellRing,
                   title: 'Due-Date Alerts',
-                  subtitle: '5 days, 2 days & morning of due date',
+                  subtitle: settings.remindersEnabled
+                      ? '5 days, 2 days & morning of due date'
+                      : 'Off or blocked by Android',
                   value: settings.remindersEnabled,
                   onChanged: (v) {
                     ref
@@ -264,6 +241,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         .setRemindersEnabled(v);
                   },
                 ),
+                _SettingsActionRow(
+                  icon: LucideIcons.settings,
+                  title: 'Open notification settings',
+                  subtitle:
+                      'Check permission and the Due Date Reminders channel',
+                  onTap: PlatformChannelService.notifications,
+                ),
+                if (settings.remindersEnabled)
+                  _SettingsActionRow(
+                    icon: LucideIcons.bell,
+                    title: 'Test alert',
+                    subtitle: 'Show a private reminder',
+                    onTap: () =>
+                        ref.read(notificationServiceProvider).testAlert(),
+                  ),
               ],
             ),
             const SizedBox(height: FolioSpacing.lg),
@@ -468,201 +460,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (context.mounted) await _scanSmsNow(context);
   }
 
-  Future<void> _editImapCredentials(
-    BuildContext context,
-    String currentHost,
-  ) async {
-    final hostCtrl = TextEditingController(text: currentHost);
-    final emailCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Mail Account Setup'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'For Gmail: enable 2-Step Verification and create a 16-character App Password. Stored strictly on this device.',
-                style: Theme.of(ctx).textTheme.bodySmall,
-              ),
-              const SizedBox(height: FolioSpacing.sm),
-              TextField(
-                controller: hostCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'IMAP Host (TLS port 993)',
-                  hintText: SettingsService.defaultImapHost,
-                ),
-              ),
-              const SizedBox(height: FolioSpacing.sm),
-              TextField(
-                controller: emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email Address',
-                  hintText: 'you@gmail.com',
-                ),
-              ),
-              const SizedBox(height: FolioSpacing.sm),
-              TextField(
-                controller: passCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: '16-Char App Password',
-                  hintText: 'xxxx xxxx xxxx xxxx',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-
-    if (saved == true &&
-        emailCtrl.text.trim().isNotEmpty &&
-        passCtrl.text.trim().isNotEmpty) {
-      await ref.read(appSettingsProvider.notifier).setImapHost(hostCtrl.text);
-      await ref
-          .read(appSettingsProvider.notifier)
-          .setImapCredentials(
-            email: emailCtrl.text.trim(),
-            appPassword: passCtrl.text.trim(),
-          );
-      if (mounted) {
-        FolioToast.success(this.context, 'Mail account saved securely.');
-      }
-    }
-    hostCtrl.dispose();
-    emailCtrl.dispose();
-    passCtrl.dispose();
-  }
-
-  Future<void> _syncImapNow(BuildContext context) async {
-    final settingsService = ref.read(settingsServiceProvider);
-    final settings = ref.read(appSettingsProvider);
-    final email = await settingsService.readImapEmail();
-    final pass = await settingsService.readImapAppPassword();
-    if (email == null || pass == null) {
-      if (mounted) {
-        FolioToast.warning(
-          this.context,
-          'Configure email & app password first.',
-        );
-      }
-      return;
-    }
-
-    setState(() => _busy = true);
-    try {
-      final repo = ref.read(folioRepositoryProvider);
-      final batch = await ref
-          .read(imapSyncServiceProvider)
-          .syncInbox(
-            imapEnabled: settings.imapEnabled,
-            host: settings.imapHost,
-            email: email,
-            appPassword: pass,
-            readLastUid: settingsService.readImapLastUid,
-            readProcessedUids: (scope) =>
-                repo.getProcessedImapUids(scopeHash: scope),
-          );
-
-      await ref
-          .read(appSettingsProvider.notifier)
-          .recordImapSync(DateTime.now());
-
-      if (batch.alertUpdates.isNotEmpty) {
-        await ref
-            .read(pendingSmsUpdatesProvider.notifier)
-            .queueExternalUpdates(batch.alertUpdates);
-      }
-
-      if (!context.mounted) {
-        for (final pdf in batch.pdfAttachments) {
-          pdf.clear();
-        }
-        return;
-      }
-
-      var allPdfsHandled = true;
-      if (batch.pdfAttachments.isNotEmpty) {
-        final failures = <int>{};
-        final imported = <int>{};
-        for (final pdf in batch.pdfAttachments) {
-          if (!context.mounted) {
-            pdf.clear();
-            allPdfsHandled = false;
-            continue;
-          }
-          final outcome = await StatementImportCoordinator.processPayload(
-            context,
-            ref,
-            payload: IncomingPdfPayload(
-              fileName: pdf.fileName,
-              bytes: pdf.bytes,
-            ),
-            openOverviewAfterSave: batch.pdfAttachments.length == 1,
-          );
-          if (outcome == StatementImportOutcome.imported ||
-              outcome == StatementImportOutcome.archived) {
-            imported.add(pdf.uid);
-          } else if (outcome != StatementImportOutcome.dismissed) {
-            failures.add(pdf.uid);
-            allPdfsHandled = false;
-          }
-        }
-        if (context.mounted) {
-          for (final uid
-              in batch.pdfAttachments
-                  .map((p) => p.uid)
-                  .toSet()
-                  .difference(failures)) {
-            await repo.markImapUidProcessed(
-              scopeHash: batch.scopeHash,
-              uid: uid,
-              status: imported.contains(uid) ? 'imported' : 'dismissed',
-            );
-          }
-        }
-      }
-
-      if (allPdfsHandled && batch.scannedCount > 0) {
-        await settingsService.writeImapLastUid(batch.scopeHash, batch.maxUid);
-      }
-
-      final queuedUpdates = ref.read(pendingSmsUpdatesProvider).updates;
-      if (batch.alertUpdates.isNotEmpty &&
-          queuedUpdates.isNotEmpty &&
-          context.mounted) {
-        await SmsReviewSheet.show(context, updates: queuedUpdates);
-      } else if (batch.pdfAttachments.isEmpty && context.mounted) {
-        FolioToast.info(
-          context,
-          'Scanned ${batch.scannedCount} email${batch.scannedCount == 1 ? '' : 's'}. No new bank alerts or statements found.',
-        );
-      }
-    } catch (e) {
-      if (context.mounted) {
-        FolioToast.error(context, 'Email sync failed: $e');
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   Future<void> _checkForUpdates(BuildContext context) async {
     HapticFeedback.lightImpact();
     setState(() {
@@ -799,6 +596,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final payload = await ref
           .read(backupCryptoServiceProvider)
           .decryptPayload(encryptedEnvelope: rawFile, passphrase: passphrase);
+      SnapshotValidation.check(payload);
+      if (!context.mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Replace this vault?'),
+          content: Text(
+            'Backup from ${payload["exportedAt"]}\n${payload["creditCards"].length} cards, ${payload["bankAccounts"].length} banks, ${payload["loans"].length} loans. Existing records will be replaced. Export a backup first to keep them.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Replace'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
       await ref
           .read(folioRepositoryProvider)
           .importSnapshot(
