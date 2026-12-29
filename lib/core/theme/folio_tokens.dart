@@ -76,9 +76,9 @@ abstract final class FolioBorders {
 abstract final class FolioSurfaces {
   // Pure pitch-black AMOLED dark canvas with stepped elevated surfaces.
   static const Color darkScaffold = Color(0xFF000000);
-  static const Color darkSurface1 = Color(0xFF0C0C10);
-  static const Color darkSurface2 = Color(0xFF14141A);
-  static const Color darkSurface3 = Color(0xFF1D1D25);
+  static const Color darkSurface1 = Color(0xFF0B0B0F);
+  static const Color darkSurface2 = Color(0xFF13131A);
+  static const Color darkSurface3 = Color(0xFF1C1C26);
   static const Color darkGlass = Color(0x14FFFFFF);
   static const Color darkDock = Color(0xCC121218);
 
@@ -111,14 +111,14 @@ abstract final class FolioSurfaces {
   /// Diffused soft card shadows for Porcelain Light mode (`null` on pure AMOLED dark).
   static List<BoxShadow>? cardShadowOf(Brightness brightness) =>
       brightness == Brightness.dark
-          ? null
-          : const [
-              BoxShadow(
-                color: Color(0x0A000000),
-                blurRadius: 24,
-                offset: Offset(0, 8),
-              ),
-            ];
+      ? null
+      : const [
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 24,
+            offset: Offset(0, 8),
+          ),
+        ];
 }
 
 /// Bundled local typography constants (SIL OFL Inter — zero network fetches).

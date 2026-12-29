@@ -27,16 +27,16 @@ abstract final class FolioColors {
   static const Color lightSurfaceHighest = FolioSurfaces.lightSurface3;
   static const Color lightBorder = FolioBorders.lightDefault;
   static const Color lightBorderFocused = FolioBorders.lightFocused;
-  static const Color lightTextPrimary = Color(0xFF111115);
+  static const Color lightTextPrimary = Color(0xFF0E0E12);
   static const Color lightTextSecondary = Color(0xFF4F5360);
   static const Color lightTextMuted = Color(0xFF6B7080);
-  static const Color lightPrimaryCta = Color(0xFF111115);
+  static const Color lightPrimaryCta = Color(0xFF0E0E12);
   static const Color lightOnPrimaryCta = Color(0xFFFFFFFF);
 
   // Signature & semantic accents (refined, muted, disciplined)
   static const Color champagneGold = Color(0xFFE8C97A);
   static const Color champagneGoldDeep = Color(0xFF9C7A2C);
-  static const Color silverAccent = Color(0xFFD7DCE6);
+  static const Color silverAccent = Color(0xFFD4D4DD);
 
   static const Color emerald = Color(0xFF34D399);
   static const Color emeraldLight = Color(0xFF059669);

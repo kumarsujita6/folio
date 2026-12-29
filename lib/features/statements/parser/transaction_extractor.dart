@@ -34,25 +34,32 @@ abstract final class StatementTransactionExtractor {
   );
 
   static final List<RegExp> _skipPatterns = [
-    RegExp(r'\b(?:opening|closing|previous)\s+(?:balance|statement\s+dues?)\b',
-        caseSensitive: false),
-    RegExp(r'\b(?:total\s+(?:amount\s+)?due|minimum\s+(?:amount\s+)?due)\b',
-        caseSensitive: false),
-    RegExp(r'\b(?:statement\s+date|payment\s+due\s+date|credit\s+limit|available\s+(?:credit|cash)?\s*limit)\b',
-        caseSensitive: false),
+    RegExp(
+      r'\b(?:opening|closing|previous)\s+(?:balance|statement\s+dues?)\b',
+      caseSensitive: false,
+    ),
+    RegExp(
+      r'\b(?:total\s+(?:amount\s+)?due|minimum\s+(?:amount\s+)?due)\b',
+      caseSensitive: false,
+    ),
+    RegExp(
+      r'\b(?:statement\s+date|payment\s+due\s+date|credit\s+limit|available\s+(?:credit|cash)?\s*limit)\b',
+      caseSensitive: false,
+    ),
     RegExp(r'\breward\s+points?\b', caseSensitive: false),
     RegExp(r'\bckyc\s*id\b', caseSensitive: false),
-    RegExp(r'\bdate\s*&\s*time\b.*\btransaction\s+description\b',
-        caseSensitive: false),
-    RegExp(r'\b(?:instant\s+cashback|smartbuy|get\s+up\s+to|offers?\s+on\s+your\s+card)\b',
-        caseSensitive: false),
+    RegExp(
+      r'\bdate\s*&\s*time\b.*\btransaction\s+description\b',
+      caseSensitive: false,
+    ),
+    RegExp(
+      r'\b(?:instant\s+cashback|smartbuy|get\s+up\s+to|offers?\s+on\s+your\s+card)\b',
+      caseSensitive: false,
+    ),
     RegExp(r'^\s*page\s+\d+', caseSensitive: false),
   ];
 
-  static List<ParsedTransaction> extract(
-    String text, {
-    int? fallbackYear,
-  }) {
+  static List<ParsedTransaction> extract(String text, {int? fallbackYear}) {
     final normalized = PdfTextNormalizer.normalize(text);
     final rawLines = normalized.split('\n');
     final scopedLines = _scopeTransactionLines(rawLines);
@@ -63,8 +70,8 @@ abstract final class StatementTransactionExtractor {
       if (line.length < 10) continue;
       if (_shouldSkip(line)) continue;
 
-      final match = _lineStartDate.firstMatch(line) ??
-          _lineWholeAmount.firstMatch(line);
+      final match =
+          _lineStartDate.firstMatch(line) ?? _lineWholeAmount.firstMatch(line);
       if (match == null) continue;
 
       final date = StatementTextUtils.parseDate(
@@ -74,6 +81,13 @@ abstract final class StatementTransactionExtractor {
       if (date == null) continue;
 
       final rawMerchant = match.group(2)?.trim() ?? '';
+      // Never treat a foreign quote alone as an INR posting.
+      if (RegExp(
+        r'(?:\b(?:USD|EUR|GBP|JPY|AED|SGD|AUD|CAD|CHF|CNY|HKD)|[$\u20AC\u00A3])\s*$',
+        caseSensitive: false,
+      ).hasMatch(rawMerchant)) {
+        continue;
+      }
       final merchant = _cleanMerchant(rawMerchant);
       if (merchant.length < 2 || !RegExp(r'[A-Za-z]').hasMatch(merchant)) {
         continue;
@@ -86,7 +100,8 @@ abstract final class StatementTransactionExtractor {
 
       final suffix = (match.group(5) ?? '').toUpperCase();
       final merchantLower = merchant.toLowerCase();
-      final isCredit = leadingPlus.startsWith('+') ||
+      final isCredit =
+          leadingPlus.startsWith('+') ||
           suffix == 'CR' ||
           rawAmount.startsWith('-') ||
           StatementTextUtils.isBillPaymentMerchant(merchant) ||
@@ -101,7 +116,8 @@ abstract final class StatementTransactionExtractor {
           amount: parsedAmount,
           isCredit: isCredit,
           rawLine: line,
-          isEmiInstallment: !isCredit &&
+          isEmiInstallment:
+              !isCredit &&
               StatementTextUtils.isEmiInstallmentMerchant(merchant),
         ),
       );
@@ -147,7 +163,13 @@ abstract final class StatementTransactionExtractor {
     var s = input
         .replaceAll(r'\(', '(')
         .replaceAll(r'\)', ')')
-        .replaceAll(RegExp(r'\s{2,}(?:Ref#?|Txn|Serial)?\s*\d{6,}\s*$', caseSensitive: false), '')
+        .replaceAll(
+          RegExp(
+            r'\s{2,}(?:Ref#?|Txn|Serial)?\s*\d{6,}\s*$',
+            caseSensitive: false,
+          ),
+          '',
+        )
         .replaceAll(RegExp(r'\s{2,}\+?\d{1,5}\s*$'), '')
         .replaceAll(RegExp(r'\s+(?:INR|Rs\.?)\s*$', caseSensitive: false), '')
         .replaceAll(RegExp(r'\s{2,}'), ' ')

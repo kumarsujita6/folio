@@ -1,0 +1,541 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/folio_theme.dart';
+import '../../core/theme/folio_tokens.dart';
+import '../../core/ui/folio_floating_dock.dart';
+import '../../core/utils/currency_formatter.dart';
+import '../../data/db/app_database.dart';
+import '../../data/providers/folio_providers.dart';
+import '../cards/screens/card_detail_screen.dart';
+import '../cards/widgets/odometer_amount.dart';
+import '../cards/widgets/upi_pay_sheet.dart';
+import '../loans/emi_action.dart';
+import '../loans/screens/loan_detail_screen.dart';
+import '../settings/screens/settings_screen.dart';
+import '../sms/widgets/sms_review_sheet.dart';
+import 'plot.dart';
+import 'portfolio.dart';
+
+String _money(int paise) => CurrencyFormatter.formatInr(paise / 100);
+String _compact(int paise) => CurrencyFormatter.formatCompact(paise / 100);
+String _day(DateTime day) => DateFormat('d MMM').format(day);
+String _percent(double? u) =>
+    u == null ? '\u2014' : '${(u * 100).toStringAsFixed(1)}%';
+
+class Dashboard extends ConsumerStatefulWidget {
+  const Dashboard({super.key, this.insights = false, this.demo = false});
+  final bool insights, demo;
+  @override
+  ConsumerState<Dashboard> createState() => _DashboardState();
+}
+
+class _DashboardState extends ConsumerState<Dashboard> {
+  int runway = 0, category = 0, month = 5, coverage = 0, utilization = 0;
+  void open(Widget screen) =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+  void go(int index, {bool spends = false}) {
+    if (index == 1) {
+      ref
+          .read(cardsFilterProvider.notifier)
+          .setMode(
+            spends ? CardsFilterMode.unbilledSpends : CardsFilterMode.totalDue,
+          );
+    }
+    ref.read(selectedTabProvider.notifier).setTab(index);
+  }
+
+  TextTheme get type => Theme.of(context).textTheme;
+  Widget title(String text) => Padding(
+    padding: const EdgeInsets.only(top: 20, bottom: 12),
+    child: Text(text, style: type.titleLarge!.tabular),
+  );
+  Widget small(String text) => Text(
+    text,
+    style: type.bodySmall!.tabular.copyWith(color: context.folioTextSecondary),
+  );
+  Widget panel(List<Widget> children) => Container(
+    margin: const EdgeInsets.only(bottom: 8),
+    padding: const EdgeInsets.all(FolioSpacing.md),
+    decoration: BoxDecoration(
+      color: context.folioSurface,
+      border: Border.all(color: context.folioBorder),
+      borderRadius: BorderRadius.circular(FolioRadius.card),
+      boxShadow: Theme.of(context).brightness == Brightness.light
+          ? const [
+              BoxShadow(
+                color: Color(0x07000000),
+                blurRadius: 20,
+                offset: Offset(0, 6),
+              ),
+            ]
+          : null,
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(portfolioProvider);
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            16,
+            20,
+            FolioFloatingDock.scrollBottomPadding(context),
+          ),
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.insights ? 'Insights' : 'Overview',
+                    style: type.headlineMedium,
+                  ),
+                ),
+                if (!widget.demo)
+                  IconButton.filledTonal(
+                    tooltip: 'Settings',
+                    icon: const Icon(LucideIcons.settings, size: 20),
+                    onPressed: () => open(const SettingsScreen()),
+                  ),
+              ],
+            ),
+            ...state.when(
+              loading: () => [const LinearProgressIndicator()],
+              error: (_, _) => [
+                TextButton(
+                  onPressed: () => ref.invalidate(portfolioProvider),
+                  child: const Text('Unable to read the ledger. Retry'),
+                ),
+              ],
+              data: (p) => widget.insights ? charts(p) : overview(p),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> overview(Portfolio p) {
+    final pending = ref.watch(pendingSmsUpdatesProvider).updates;
+    final buffer = p.buffer;
+    final timeline = p.events
+        .where(
+          (e) => e.date.isBefore(
+            DateTime(p.today.year, p.today.month, p.today.day + 15),
+          ),
+        )
+        .toList();
+    final color = buffer == null
+        ? context.folioTextSecondary
+        : buffer < 0
+        ? context.folioError
+        : context.folioSuccess;
+    Widget metric(String name, String value, int tab) => Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => go(tab, spends: tab == 1),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+          decoration: BoxDecoration(
+            color: context.folioSurface2,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: [
+              FittedBox(child: Text(value, style: type.titleSmall!.tabular)),
+              const SizedBox(height: 5),
+              FittedBox(child: small(name)),
+            ],
+          ),
+        ),
+      ),
+    );
+    return [
+      const SizedBox(height: 28),
+      small('DUE THIS CYCLE   /   CARDS + EMIs'),
+      const SizedBox(height: 4),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: OdometerAmount(
+          amount: p.due / 100,
+          style: type.displayMedium!.copyWith(
+            letterSpacing: -2,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      if (buffer == null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(LucideIcons.landmark),
+            onPressed: () => go(2),
+            label: const Text('Add an account to check coverage'),
+          ),
+        )
+      else ...[
+        Text(
+          buffer < 0
+              ? 'Shortfall  ${_money(buffer)}'
+              : 'Safe buffer  +${_money(buffer)}',
+          style: type.titleMedium!.tabular.copyWith(color: color),
+        ),
+        const SizedBox(height: 16),
+        Plot(
+          kind: PlotKind.coverage,
+          values: [p.cash.clamp(0, 0x7fffffffffffffff), p.due],
+          labels: [
+            'Liquid cash   ${_money(p.cash)}',
+            'Total due   ${_money(p.due)}',
+          ],
+          selected: coverage,
+          onSelect: (v) => setState(() => coverage = v),
+        ),
+      ],
+      const SizedBox(height: 20),
+      Row(
+        children: [
+          metric('Utilization', _percent(p.utilization), 3),
+          const SizedBox(width: 8),
+          metric('Unbilled', _compact(p.unbilled), 1),
+          const SizedBox(width: 8),
+          metric(
+            'Liquid cash',
+            buffer == null ? '\u2014' : _compact(p.cash),
+            2,
+          ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      if (pending.isNotEmpty)
+        FilledButton.tonalIcon(
+          icon: const Icon(LucideIcons.inbox),
+          label: Text('Review ${pending.length} updates'),
+          onPressed: () => SmsReviewSheet.show(context, updates: pending),
+        ),
+      for (final c in p.cards.where((c) => p.review.contains(c.id)))
+        TextButton(
+          onPressed: () => open(CardDetailScreen(cardId: c.id)),
+          child: Text('Check imported payments \u00B7 ${c.last4}'),
+        ),
+      title('Next 14 days'),
+      if (timeline.isEmpty)
+        panel([
+          Text(
+            p.cards.isEmpty
+                ? 'Start with a card or loan'
+                : 'No payments due in the next two weeks.',
+            style: type.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: () => go(1),
+            child: const Text('Open Wallet'),
+          ),
+        ])
+      else
+        panel([
+          for (final e in timeline) ...[
+            if (e != timeline.first)
+              Divider(color: context.folioBorder, height: 28),
+            obligation(e, p.today),
+          ],
+        ]),
+    ];
+  }
+
+  Widget obligation(Obligation e, DateTime today) {
+    final c = e.card, l = e.loan;
+    final d = e.date.difference(today).inDays;
+    final status = d < 0
+        ? '${-d}d overdue'
+        : d == 0
+        ? 'Today'
+        : 'In ${d}d';
+    final label = c == null
+        ? l!.loanName
+        : '${c.bankName} \u2022\u2022 ${c.last4}';
+    final future =
+        l != null && (e.date.month != today.month || e.date.year != today.year);
+    void details() => open(
+      c != null
+          ? CardDetailScreen(cardId: c.id)
+          : LoanDetailScreen(loanId: l!.id),
+    );
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: details,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: type.titleSmall!.tabular),
+                const SizedBox(height: 4),
+                Text(
+                  '${_day(e.date)} \u00B7 $status',
+                  style: type.labelMedium!.tabular.copyWith(
+                    color: d <= 0
+                        ? context.folioError
+                        : context.folioTextSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Flexible(
+          child: FittedBox(
+            child: Text(_money(e.amount), style: type.titleSmall!.tabular),
+          ),
+        ),
+        const SizedBox(width: 8),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            minimumSize: const Size(48, 42),
+          ),
+          onPressed: future
+              ? details
+              : () => c != null
+                    ? UpiPaySheet.show(
+                        context,
+                        card: c,
+                        remainingAmount: e.amount / 100,
+                      )
+                    : confirmEmi(
+                        context,
+                        ref,
+                        l!,
+                        ref.read(appSettingsProvider).remindersEnabled,
+                      ),
+          child: Text(
+            future
+                ? 'View'
+                : c == null
+                ? 'Log'
+                : 'Pay',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget transaction(CardTransactionEntry tx) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tx.merchant),
+              small('${_day(tx.txDate)} \u00B7 ${tx.source.toUpperCase()}'),
+            ],
+          ),
+        ),
+        Text(
+          CurrencyFormatter.formatInr(tx.amount),
+          style: type.bodyMedium!.tabular,
+        ),
+      ],
+    ),
+  );
+  List<Widget> charts(Portfolio p) {
+    final groups = p.categories.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final sum = groups.fold<int>(0, (s, e) => s + e.value);
+    final active = groups.isEmpty
+        ? null
+        : groups[category.clamp(0, groups.length - 1)].key;
+    final u = p.utilization;
+    final totalFees = p.fees.fold<double>(0, (s, t) => s + t.amount);
+    final months = p.periods
+        .map((e) => DateFormat('MMM').format(e.month))
+        .toList();
+    return [
+      title('30-day runway'),
+      if (p.buffer == null)
+        panel([small('Add a bank balance to forecast your cash.')])
+      else
+        panel([
+          small('Starting cash   ${_money(p.cash)}'),
+          const SizedBox(height: 12),
+          Plot(
+            kind: PlotKind.runway,
+            values: p.runway,
+            selected: runway,
+            onSelect: (v) => setState(() => runway = v),
+            labels: [
+              for (int i = 0; i <= 30; i++)
+                '${_day(DateTime(p.today.year, p.today.month, p.today.day + i))}   \u00B7   ${_money(p.runway[i])}',
+            ],
+            caption: const ['Today', 'Day 15', 'Day 30'],
+          ),
+          const SizedBox(height: 12),
+          small(
+            'Dashed line marks zero. Includes overdue bills and scheduled EMIs. Assumes no income or new purchases.',
+          ),
+        ]),
+      title('Credit utilization'),
+      panel([
+        if (u == null)
+          small('Add a credit limit to see utilization.')
+        else ...[
+          Plot(
+            kind: PlotKind.utilization,
+            values: [p.blocked, p.capacity],
+            selected: utilization,
+            onSelect: (v) => setState(() => utilization = v),
+            labels: [
+              '${_percent(u)}   \u00B7   ${u < .30
+                  ? "Healthy"
+                  : u < .7
+                  ? "Elevated"
+                  : "High"}',
+              'Total limit  ${_money(p.capacity)}',
+            ],
+          ),
+          for (final r in p.limits)
+            InkWell(
+              onTap: () => open(CardDetailScreen(cardId: r.card.id)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '${r.card.bankName} \u2022\u2022 ${r.card.last4}   \u00B7   ${_percent(r.used / r.limit)}',
+                      style: type.titleSmall!.tabular,
+                    ),
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: (r.used / r.limit).clamp(0, 1),
+                      borderRadius: BorderRadius.circular(8),
+                      color: context.folioChampagne,
+                    ),
+                    const SizedBox(height: 6),
+                    small(
+                      '${_money(r.used)} blocked \u00B7 ${_money(r.limit - r.used)} available${r.estimated ? " (estimated)" : ""}',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ]),
+      title('Spend by category'),
+      panel([
+        small('Six calendar months \u00B7 gross card debits'),
+        if (active == null)
+          small('Log a purchase or import a statement.')
+        else ...[
+          Plot(
+            kind: PlotKind.categories,
+            values: groups.map((e) => e.value).toList(),
+            selected: category,
+            onSelect: (v) => setState(() => category = v),
+            labels: [
+              for (final g in groups)
+                '${g.key}\n${_money(g.value)}\n${_percent(g.value / sum)}',
+            ],
+          ),
+          for (final g in groups)
+            InkWell(
+              onTap: () => setState(() => category = groups.indexOf(g)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text(g.key)),
+                        Text(_money(g.value), style: type.labelLarge!.tabular),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(
+                      value: g.value / sum,
+                      color: g.key == active
+                          ? context.folioChampagne
+                          : context.folioTextSecondary,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const Divider(),
+          for (final tx
+              in p.transactions.where((t) => t.category == active).take(5))
+            transaction(tx),
+          if (p.transactions.where((t) => t.category == active).length > 5)
+            TextButton(
+              onPressed: () => open(
+                Scaffold(
+                  appBar: AppBar(title: Text(active)),
+                  body: Builder(
+                    builder: (ctx) {
+                      final filtered = p.transactions
+                          .where((t) => t.category == active)
+                          .toList();
+                      return ListView.builder(
+                        padding: const EdgeInsets.all(20),
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) => transaction(filtered[i]),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              child: const Text('View all transactions'),
+            ),
+        ],
+      ]),
+      title('Spend and bills'),
+      panel([
+        small('Gold shows spending. Green shows billed totals.'),
+        const SizedBox(height: 12),
+        if (p.periods.every((e) => e.billed == 0 && e.spend == 0))
+          small('No bills or spending in the last six months.')
+        else
+          Plot(
+            kind: PlotKind.trend,
+            values: p.periods.map((e) => e.spend).toList(),
+            secondary: p.periods.map((e) => e.billed).toList(),
+            selected: month,
+            onSelect: (v) => setState(() => month = v),
+            caption: months,
+            labels: [
+              for (final e in p.periods)
+                '${DateFormat('MMM').format(e.month)}   ${_money(e.spend)} spent \u00B7 ${_money(e.billed)} billed',
+            ],
+          ),
+      ]),
+      title('Fees and charges'),
+      panel([
+        small('Six months \u00B7 flagged charges including GST and interest'),
+        if (p.fees.isEmpty)
+          const Text('No charges detected.')
+        else ...[
+          Text(
+            CurrencyFormatter.formatInr(totalFees),
+            style: type.headlineSmall!.tabular,
+          ),
+          for (final tx in p.fees) transaction(tx),
+        ],
+      ]),
+    ];
+  }
+}
