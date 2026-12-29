@@ -3,315 +3,363 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/motion/folio_motion.dart';
 import '../../../core/services/platform_channel_service.dart';
-import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
+import '../../../core/theme/folio_tokens.dart';
 import '../../../core/ui/folio_toast.dart';
-import '../../../core/utils/currency_formatter.dart';
+import '../../../core/utils/money.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
 
-/// Offline UPI Quick-Pay picker sheet.
-/// Returns `true` if a UPI app was launched so the caller can show the advisory
-/// return confirmation prompt upon resume (never blindly auto-marking Paid).
 class UpiPaySheet extends ConsumerStatefulWidget {
   const UpiPaySheet({
     super.key,
     required this.card,
     required this.remainingAmount,
+    this.log = false,
   });
-
   final CreditCardEntry card;
   final double remainingAmount;
+  final bool log;
 
-  static Future<bool> show(
+  static Future<void> show(
     BuildContext context, {
     required CreditCardEntry card,
     required double remainingAmount,
-  }) async {
-    final launched = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => UpiPaySheet(
-        card: card,
-        remainingAmount: remainingAmount,
-      ),
-    );
-    return launched ?? false;
-  }
+    bool log = false,
+  }) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: context.folioSurface,
+    builder: (_) =>
+        UpiPaySheet(card: card, remainingAmount: remainingAmount, log: log),
+  );
 
   @override
-  ConsumerState<UpiPaySheet> createState() => _UpiPaySheetState();
+  ConsumerState<UpiPaySheet> createState() => _PayState();
 }
 
-class _UpiPaySheetState extends ConsumerState<UpiPaySheet> {
-  List<UpiAppInfo> _apps = const [];
-  bool _loading = true;
-
+class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
+  late bool logging = widget.log;
+  final custom = TextEditingController(), note = TextEditingController();
+  int selection = 0;
+  int? bank;
+  DateTime date = DateTime.now();
+  bool busy = false, awaitingReturn = false, returned = false;
+  List<UpiAppInfo> apps = [];
+  CreditCardEntry get card => widget.card;
+  double get full => Money.exact(widget.remainingAmount);
+  double get minimum =>
+      Money.remaining(card.minDue, card.paidAmount).clamp(0.0, full);
+  double get amount => switch (selection) {
+    0 => full,
+    1 => minimum,
+    _ => double.tryParse(custom.text) ?? 0,
+  };
+  bool get valid =>
+      amount > 0 &&
+      amount <= full &&
+      amount.isFinite &&
+      (selection != 2 || RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(custom.text));
+  String get vpa => card.billPayVpa?.trim() ?? '';
   @override
   void initState() {
     super.initState();
-    Future.microtask(_loadApps);
+    WidgetsBinding.instance.addObserver(this);
+    _loadApps();
   }
 
   Future<void> _loadApps() async {
-    final apps = await ref.read(upiQuickPayServiceProvider).getInstalledApps();
-    if (!mounted) return;
-    setState(() {
-      _apps = apps;
-      _loading = false;
-    });
+    try {
+      final installed = await ref
+          .read(upiQuickPayServiceProvider)
+          .getInstalledApps();
+      if (mounted) setState(() => apps = installed);
+    } on PlatformException {
+      /* System chooser remains available. */
+    } on MissingPluginException {
+      /* No Android host. */
+    }
   }
 
-  Future<void> _copyAmount() async {
-    final plain = CurrencyFormatter.formatForClipboard(widget.remainingAmount);
-    await Clipboard.setData(ClipboardData(text: plain));
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    custom.dispose();
+    note.dispose();
+    super.dispose();
   }
 
-  Future<void> _launchWithVpa(String? packageName) async {
-    HapticFeedback.lightImpact();
-    final vpa = widget.card.billPayVpa?.trim() ?? '';
-    final service = ref.read(upiQuickPayServiceProvider);
-    final ok = await service.launchPay(
-      vpa: vpa,
-      bankName: widget.card.bankName,
-      amount: widget.remainingAmount,
-      last4: widget.card.last4,
-      packageName: packageName,
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && awaitingReturn) {
+      setState(() {
+        awaitingReturn = false;
+        returned = true;
+        logging = true;
+        date = DateTime.now();
+      });
+    }
+  }
+
+  Future<void> copy(String value) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (mounted) FolioToast.info(context, 'Copied $value');
+  }
+
+  Future<void> launch({String? package, bool direct = false}) async {
+    if (!valid || busy) return;
+    setState(() => busy = true);
+    try {
+      final service = ref.read(upiQuickPayServiceProvider);
+      if (!direct) await copy(amount.toStringAsFixed(2));
+      if (!mounted) return;
+      final ok = direct
+          ? await service.launchPay(
+              vpa: vpa,
+              bankName: card.bankName,
+              amount: amount,
+              last4: card.last4,
+            )
+          : await service.launchAppOnly(packageName: package);
+      if (!mounted) return;
+      if (!ok) throw StateError('Unavailable');
+      awaitingReturn = true;
+    } catch (_) {
+      if (mounted)
+        FolioToast.error(
+          context,
+          'Could not open the app. Copy the amount and pay in your bank app.',
+        );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> save() async {
+    if (!valid || busy) return;
+    setState(() => busy = true);
+    try {
+      final ok = await ref
+          .read(folioRepositoryProvider)
+          .recordPayment(
+            card,
+            amount: amount,
+            paidAt: date,
+            bankId: bank,
+            note: note.text,
+            remindersEnabled: ref.read(appSettingsProvider).remindersEnabled,
+          );
+      if (!mounted) return;
+      if (!ok) {
+        FolioToast.warning(
+          context,
+          'Check the current bill, amount and payment date.',
+        );
+        return;
+      }
+      HapticFeedback.selectionClick();
+      FolioToast.success(context, 'Payment recorded');
+      Navigator.pop(context);
+    } catch (_) {
+      if (mounted)
+        FolioToast.error(
+          context,
+          'Could not confirm. Check Payments This Cycle before retrying.',
+        );
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> pickDate() async {
+    final now = DateTime.now();
+    final first = card.activeStatementDate ?? DateTime(2000);
+    if (first.isAfter(now)) return;
+    final chosen = await showDatePicker(
+      context: context,
+      firstDate: first,
+      lastDate: now,
+      initialDate: date,
     );
-    if (packageName != null) {
-      await ref
-          .read(folioRepositoryProvider)
-          .updateCardPreferredUpiApp(widget.card.id, packageName);
-    }
-    if (mounted) {
-      Navigator.pop(context, ok);
-    }
-  }
-
-  Future<void> _launchBbpsFallback(String? packageName) async {
-    await _copyAmount();
-    final ok = await ref
-        .read(upiQuickPayServiceProvider)
-        .launchAppOnly(packageName: packageName);
-    if (packageName != null) {
-      await ref
-          .read(folioRepositoryProvider)
-          .updateCardPreferredUpiApp(widget.card.id, packageName);
-    }
-    if (mounted) {
-      FolioToast.info(
-        context,
-        'Copied \u20B9${CurrencyFormatter.formatForClipboard(widget.remainingAmount)} \u2014 finish via BBPS inside your UPI app.',
-      );
-      Navigator.pop(context, ok);
-    }
+    if (chosen != null && mounted) setState(() => date = chosen);
   }
 
   @override
   Widget build(BuildContext context) {
-    final hasVpa = widget.card.billPayVpa != null &&
-        widget.card.billPayVpa!.trim().isNotEmpty;
-    final formatted = CurrencyFormatter.formatInr(widget.remainingAmount);
-
+    final banks = ref.watch(bankAccountsProvider).value ?? <BankAccountEntry>[];
+    final type = Theme.of(context).textTheme;
+    final can = valid && !busy;
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          FolioSpacing.lg,
-          FolioSpacing.sm,
-          FolioSpacing.lg,
-          FolioSpacing.xl,
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          0,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 24,
         ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.folioBorderFocused,
-                  borderRadius: BorderRadius.circular(FolioRadius.pill),
-                ),
+            Text(
+              '${card.bankName}  \u2022\u2022 ${card.last4}',
+              style: type.titleMedium!.tabular,
+            ),
+            const SizedBox(height: 12),
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: false, label: Text('Pay Bill')),
+                ButtonSegment(value: true, label: Text('Log Payment')),
+              ],
+              selected: {logging},
+              onSelectionChanged: busy
+                  ? null
+                  : (v) => setState(() => logging = v.single),
+            ),
+            const SizedBox(height: 16),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                valid ? '\u20B9${amount.toStringAsFixed(2)}' : 'Enter amount',
+                style: type.displaySmall!.tabular,
               ),
             ),
-            const SizedBox(height: FolioSpacing.md),
-            Text(
-              'Pay ${widget.card.bankName} \u2022\u2022 ${widget.card.last4}',
-              style: Theme.of(context).textTheme.titleLarge?.tabular,
-            ),
-            const SizedBox(height: FolioSpacing.xxs),
-            Text(
-              'Exact remaining due: $formatted',
-              style: TextStyle(
-                color: context.folioAccent,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-              ).tabular,
-            ),
-            const SizedBox(height: FolioSpacing.sm),
-
-            if (hasVpa) ...[
-              Container(
-                padding: const EdgeInsets.all(FolioSpacing.sm),
-                decoration: BoxDecoration(
-                  color: context.folioWarning.withValues(alpha: 0.11),
-                  borderRadius: BorderRadius.circular(FolioRadius.sm),
-                  border: Border.all(
-                    color: context.folioWarning.withValues(alpha: 0.30),
-                    width: FolioBorders.hairline,
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final i in [0, if (minimum > 0) 1, 2])
+                  ChoiceChip(
+                    showCheckmark: false,
+                    label: Text(
+                      [
+                        'Full Due \u20B9${Money.edit(full)}',
+                        'Min Due \u20B9${Money.edit(minimum)}',
+                        'Custom',
+                      ][i],
+                      style: type.labelMedium!.tabular,
+                    ),
+                    selected: selection == i,
+                    onSelected: busy
+                        ? null
+                        : (_) => setState(() => selection = i),
                   ),
+              ],
+            ),
+            if (selection == 2)
+              TextField(
+                controller: custom,
+                enabled: !busy,
+                style: type.titleLarge!.tabular,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          LucideIcons.shieldCheck,
-                          size: 16,
-                          color: context.folioWarning,
-                        ),
-                        const SizedBox(width: FolioSpacing.xs),
-                        Expanded(
-                          child: Text(
-                            'VPA: ${widget.card.billPayVpa}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.folioWarning,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: FolioSpacing.xxs),
-                    Text(
-                      'Always verify the recipient shows ${widget.card.bankName} inside your UPI app before entering your UPI PIN.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Amount',
+                  prefixText: '\u20B9 ',
+                  errorText: valid
+                      ? null
+                      : 'Enter up to \u20B9${Money.edit(full)} with at most 2 decimals',
                 ),
+              ),
+            const SizedBox(height: 16),
+            if (logging) ...[
+              if (returned)
+                const Text(
+                  'Confirm success in your payment app before recording.',
+                ),
+              DropdownButtonFormField<int>(
+                isExpanded: true,
+                initialValue: bank != null && banks.any((b) => b.id == bank)
+                    ? bank
+                    : 0,
+                decoration: const InputDecoration(labelText: 'Paid from'),
+                items: [
+                  const DropdownMenuItem(
+                    value: 0,
+                    child: Text('No bank deduction'),
+                  ),
+                  for (final b in banks)
+                    DropdownMenuItem(
+                      value: b.id,
+                      child: Text(
+                        '${b.bankName} \u2022\u2022 ${b.last4}',
+                        style: type.bodyMedium!.tabular,
+                      ),
+                    ),
+                ],
+                onChanged: (id) => setState(() => bank = id == 0 ? null : id),
+              ),
+              if (bank != null)
+                const Text(
+                  'Only deduct if this debit is missing from your balance.',
+                ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(LucideIcons.calendar),
+                title: const Text('Payment date'),
+                trailing: Text(
+                  MaterialLocalizations.of(context).formatMediumDate(date),
+                  style: type.bodyMedium!.tabular,
+                ),
+                onTap: pickDate,
+              ),
+              TextField(
+                controller: note,
+                maxLength: 100,
+                decoration: const InputDecoration(
+                  labelText: 'Reference or note (optional)',
+                  helperText: 'Omit sensitive account details.',
+                ),
+              ),
+              FilledButton(
+                onPressed: can ? save : null,
+                child: const Text('Record payment'),
               ),
             ] else ...[
-              Container(
-                padding: const EdgeInsets.all(FolioSpacing.sm),
-                decoration: BoxDecoration(
-                  color: context.folioSurface2,
-                  borderRadius: BorderRadius.circular(FolioRadius.sm),
-                  border: Border.all(
-                    color: context.folioBorder,
-                    width: FolioBorders.hairline,
-                  ),
+              if (vpa.isNotEmpty) ...[
+                Text('Verify $vpa and the recipient in your UPI app.'),
+                FilledButton(
+                  onPressed: can ? () => launch(direct: true) : null,
+                  child: const Text('Open UPI App'),
                 ),
-                child: Text(
-                  'No bill-pay VPA saved for this card. Folio will copy $formatted to clipboard and open your chosen UPI app for BBPS bill payment.',
-                  style: Theme.of(context).textTheme.bodySmall?.tabular,
-                ),
-              ),
-            ],
-            const SizedBox(height: FolioSpacing.md),
-
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(FolioSpacing.lg),
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-              )
-            else if (_apps.isEmpty)
-              FolioPressScale(
-                child: SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: () => hasVpa
-                        ? _launchWithVpa(null)
-                        : _launchBbpsFallback(null),
-                    icon: const Icon(LucideIcons.externalLink, size: 17),
-                    label: Text(
-                      hasVpa
-                          ? 'Open UPI App ($formatted)'
-                          : 'Copy \u20B9 & Open UPI App',
-                    ),
-                  ),
-                ),
-              )
-            else ...[
-              Text(
-                'CHOOSE UPI APP',
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-              const SizedBox(height: FolioSpacing.xs),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 240),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  itemCount: _apps.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: FolioSpacing.xs),
-                  itemBuilder: (context, idx) {
-                    final app = _apps[idx];
-                    final isPreferred =
-                        app.packageName == widget.card.preferredUpiPackage;
-                    return Container(
-                      decoration: BoxDecoration(
-                        color: context.folioSurface1,
-                        borderRadius: BorderRadius.circular(FolioRadius.md),
-                        border: Border.all(
-                          color: isPreferred
-                              ? context.folioAccent
-                              : context.folioBorder,
-                          width: FolioBorders.hairline,
-                        ),
-                      ),
-                      child: ListTile(
-                        dense: true,
-                        leading: Icon(
-                          LucideIcons.wallet,
-                          size: 19,
-                          color: isPreferred
-                              ? context.folioAccent
-                              : context.folioTextSecondary,
-                        ),
-                        title: Text(
-                          app.appName,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          hasVpa
-                              ? 'Pre-fill exact amount'
-                              : 'Copy \u20B9 & launch',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        trailing: Icon(
-                          LucideIcons.chevronRight,
-                          size: 18,
-                          color: context.folioTextMuted,
-                        ),
-                        onTap: () => hasVpa
-                            ? _launchWithVpa(app.packageName)
-                            : _launchBbpsFallback(app.packageName),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              if (hasVpa) ...[
-                const SizedBox(height: FolioSpacing.sm),
-                SizedBox(
-                  width: double.infinity,
-                  child: TextButton.icon(
-                    onPressed: () => _launchBbpsFallback(
-                      widget.card.preferredUpiPackage,
-                    ),
-                    icon: const Icon(LucideIcons.copy, size: 15),
-                    label: const Text('Copy \u20B9 & Pay via BBPS instead'),
-                  ),
-                ),
+                const Divider(height: 28),
               ],
+              Text('Quick Pay via App', style: type.titleMedium),
+              const Text(
+                'Copies the amount. Choose credit card bill payment in your app and verify the bill there.',
+              ),
+              Wrap(
+                children: [
+                  TextButton(
+                    onPressed: can
+                        ? () => copy(amount.toStringAsFixed(2))
+                        : null,
+                    child: const Text('Copy Amount'),
+                  ),
+                  TextButton(
+                    onPressed: () => copy(card.last4),
+                    child: const Text('Copy Last 4'),
+                  ),
+                ],
+              ),
+              if (apps.isEmpty)
+                OutlinedButton(
+                  onPressed: can ? () => launch() : null,
+                  child: const Text('Choose payment app'),
+                ),
+              for (final app in apps)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(app.appName),
+                  trailing: const Icon(LucideIcons.arrowUpRight),
+                  onTap: can ? () => launch(package: app.packageName) : null,
+                ),
             ],
           ],
         ),

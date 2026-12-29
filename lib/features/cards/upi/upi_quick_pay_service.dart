@@ -66,12 +66,13 @@ class UpiQuickPayService {
     required double amount,
     required String last4,
   }) {
-    final cleanAmount = amount <= 0 ? 0.0 : amount;
-    final formattedAm = (cleanAmount - cleanAmount.truncateToDouble()).abs() >= 0.005
-        ? cleanAmount.toStringAsFixed(2)
-        : cleanAmount.round().toString();
+    if(vpa.trim().isEmpty || validateVpa(vpa)!=null || !RegExp(r'^\d{4}$').hasMatch(last4) ||
+      !amount.isFinite || amount<0.01 || ((amount*100).round()-amount*100).abs()>0.00001){
+      throw ArgumentError('Invalid payment details');
+    }
+    final formattedAm=amount.toStringAsFixed(2);
     final safePayee = payeeName.trim().isEmpty ? 'Card Bill' : payeeName.trim();
-    return Uri(
+    final uri=Uri(
       scheme: 'upi',
       host: 'pay',
       queryParameters: {
@@ -82,6 +83,7 @@ class UpiQuickPayService {
         'tn': 'Card Bill $last4',
       },
     );
+    return Uri.parse(uri.toString().replaceAll('+','%20'));
   }
 
   Future<List<UpiAppInfo>> getInstalledApps() => _platform.getInstalledUpiApps();

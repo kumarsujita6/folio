@@ -9,7 +9,6 @@ import '../../../core/theme/folio_theme.dart';
 import '../../../core/ui/folio_toast.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/due_date_utils.dart';
-import '../../../core/utils/validators.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
 import '../../statements/parser/statement_text_utils.dart';
@@ -302,18 +301,11 @@ class CardDetailScreen extends ConsumerWidget {
                 child: FolioBubbleTap(
                   enabled: !card.isPaidThisCycle,
                   child: OutlinedButton.icon(
-                    onPressed: card.isPaidThisCycle
-                        ? null
-                        : () => _showPartialPaymentDialog(
-                              context,
-                              ref,
-                              card,
-                              remindersEnabled,
-                            ),
+                    onPressed:remaining<=0?null:()=>UpiPaySheet.show(context,card:card,remainingAmount:remaining,log:true),
                     icon: const Icon(LucideIcons.banknote, size: 17),
                     label: const FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text('Log Partial'),
+                      child: Text('Log Payment'),
                     ),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
@@ -426,7 +418,7 @@ class CardDetailScreen extends ConsumerWidget {
                       ),
                       label: const FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text('UPI Pay'),
+                        child: Text('Pay Bill'),
                       ),
                       style: FilledButton.styleFrom(
                         backgroundColor: context.folioSurface2,
@@ -794,77 +786,6 @@ class CardDetailScreen extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  Future<void> _showPartialPaymentDialog(
-    BuildContext context,
-    WidgetRef ref,
-    CreditCardEntry card,
-    bool remindersEnabled,
-  ) async {
-    final amountCtrl = TextEditingController();
-    final noteCtrl = TextEditingController(text: 'Partial payment');
-    final formKey = GlobalKey<FormState>();
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Log Partial Payment'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: amountCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Amount (\u20B9)',
-                  prefixText: '\u20B9 ',
-                ),
-                validator: (v) => FolioValidators.amount(
-                  v,
-                  label: 'amount',
-                  allowZero: false,
-                ),
-              ),
-              const SizedBox(height: FolioSpacing.sm),
-              TextFormField(
-                controller: noteCtrl,
-                decoration: const InputDecoration(labelText: 'Note'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(ctx, true);
-              }
-            },
-            child: const Text('Record'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true) {
-      HapticFeedback.mediumImpact();
-      await ref.read(folioRepositoryProvider).recordCardPartialPayment(
-            card,
-            amount: FolioValidators.parseAmount(amountCtrl.text),
-            remindersEnabled: remindersEnabled,
-            note: noteCtrl.text.trim(),
-          );
-    }
-    amountCtrl.dispose();
-    noteCtrl.dispose();
   }
 
   Future<void> _confirmDelete(

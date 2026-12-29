@@ -42,7 +42,7 @@ class CardsHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
-    with WidgetsBindingObserver, TickerProviderStateMixin {
+    with TickerProviderStateMixin {
   final ScrollController _scrollCtrl = ScrollController();
   late final WalletDeckController _deckCtrl;
   double _headerCollapse = 0.0;
@@ -51,15 +51,10 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
   bool _syncScheduled = false;
   int _lastCardCount = -1;
 
-  // Advisory UPI return confirmation (never blindly auto-marking Paid)
-  CreditCardEntry? _pendingUpiCard;
-  double _pendingUpiAmount = 0.0;
-  bool _awaitingUpiResume = false;
-
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
+
     _scrollCtrl.addListener(_onScroll);
     _deckCtrl = WalletDeckController(vsync: this)..addListener(_onDeckChanged);
   }
@@ -94,7 +89,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+
     _scrollCtrl.dispose();
     _deckCtrl.removeListener(_onDeckChanged);
     _deckCtrl.dispose();
@@ -153,83 +148,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
     }
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        _awaitingUpiResume &&
-        _pendingUpiCard != null) {
-      final card = _pendingUpiCard!;
-      final amount = _pendingUpiAmount;
-      _awaitingUpiResume = false;
-      _pendingUpiCard = null;
-      _pendingUpiAmount = 0.0;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _showUpiConfirmDialog(card, amount);
-      });
-    }
-  }
-
-  Future<void> _showUpiConfirmDialog(
-    CreditCardEntry card,
-    double amount,
-  ) async {
-    final formatted = CurrencyFormatter.formatInr(amount);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Confirm UPI Payment'),
-        content: Text(
-          'Did your payment of $formatted for ${card.bankName} \u2022\u2022 ${card.last4} succeed?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Not Yet'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: FolioColors.emeraldLight,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Mark as Paid'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
-      HapticFeedback.mediumImpact();
-      final reminders = ref.read(appSettingsProvider).remindersEnabled;
-      await ref.read(folioRepositoryProvider).toggleCardPaid(
-            card,
-            markPaid: true,
-            remindersEnabled: reminders,
-            note: 'Confirmed after UPI Quick-Pay',
-          );
-    }
-  }
-
-  Future<void> _openUpiPay(CreditCardEntry card) async {
-    final remaining = card.isPaidThisCycle
-        ? 0.0
-        : (card.totalDue - card.paidAmount).clamp(0.0, double.infinity);
-    if (remaining <= 0) return;
-    _pendingUpiCard = card;
-    _pendingUpiAmount = remaining;
-    _awaitingUpiResume = false;
-
-    final launched = await UpiPaySheet.show(
-      context,
-      card: card,
-      remainingAmount: remaining,
-    );
-    if (launched) {
-      _awaitingUpiResume = true;
-    } else {
-      _pendingUpiCard = null;
-      _pendingUpiAmount = 0.0;
-    }
-  }
+  void _openUpiPay(CreditCardEntry card) => UpiPaySheet.show(context,card:card,remainingAmount:card.totalDue-card.paidAmount);
 
   @override
   Widget build(BuildContext context) {

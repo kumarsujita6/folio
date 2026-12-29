@@ -51,7 +51,6 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
   late final TextEditingController _minDueCtrl;
   late final TextEditingController _paidCtrl;
   late final TextEditingController _vpaCtrl;
-  late final TextEditingController _mobileHelperCtrl;
 
   late String _network;
   late String _skinId;
@@ -84,7 +83,6 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
       text: e != null && e.paidAmount > 0 ? Money.edit(e.paidAmount) : '',
     );
     _vpaCtrl = TextEditingController(text: e?.billPayVpa ?? '');
-    _mobileHelperCtrl = TextEditingController();
 
     _network = CardNetwork.normalizeLabel(e?.network ?? 'Other');
     _suggestedSkinId = CardSkins.suggestSkinId(
@@ -98,7 +96,6 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
     _bankCtrl.addListener(_onIdentityChanged);
     _nameCtrl.addListener(_onIdentityChanged);
     _last4Ctrl.addListener(() => setState(() {}));
-    _mobileHelperCtrl.addListener(_maybeApplyVpaTemplate);
   }
 
   void _onIdentityChanged() {
@@ -112,17 +109,6 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
         _skinId = suggestion;
       }
     });
-  }
-
-  void _maybeApplyVpaTemplate() {
-    final template = UpiQuickPayService.suggestLast4Template(
-      bankName: _bankCtrl.text,
-      last4: _last4Ctrl.text.trim(),
-      mobile10Digits: _mobileHelperCtrl.text.trim(),
-    );
-    if (template != null && _vpaCtrl.text.trim().isEmpty) {
-      _vpaCtrl.text = template;
-    }
   }
 
   Future<void> _tapViaNfc() async {
@@ -157,7 +143,6 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
     _minDueCtrl.dispose();
     _paidCtrl.dispose();
     _vpaCtrl.dispose();
-    _mobileHelperCtrl.dispose();
     super.dispose();
   }
 
@@ -197,9 +182,6 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
   @override
   Widget build(BuildContext context) {
     final viewInsets = MediaQuery.of(context).viewInsets;
-    final canAutoTemplate = _bankCtrl.text.toLowerCase().contains('axis') ||
-        _bankCtrl.text.toLowerCase().contains('icici');
-
     return Padding(
       padding: EdgeInsets.only(bottom: viewInsets.bottom),
       child: DraggableScrollableSheet(
@@ -527,27 +509,10 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
 
                       // Optional Offline UPI Bill-Pay VPA
                       Text(
-                        'UPI QUICK-PAY VPA (OPTIONAL)',
+                        'BILL PAYMENT UPI ID (OPTIONAL)',
                         style: Theme.of(context).textTheme.labelSmall,
                       ),
                       const SizedBox(height: 6),
-                      if (canAutoTemplate) ...[
-                        TextFormField(
-                          controller: _mobileHelperCtrl,
-                          keyboardType: TextInputType.phone,
-                          maxLength: 10,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(10),
-                          ],
-                          decoration: const InputDecoration(
-                            labelText: 'Registered Mobile (optional helper)',
-                            hintText: '10 digits to pre-fill last-4 VPA',
-                            counterText: '',
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
                       TextFormField(
                         controller: _vpaCtrl,
                         decoration: InputDecoration(

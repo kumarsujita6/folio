@@ -711,11 +711,12 @@ class MainActivity : FlutterFragmentActivity() {
                     return true
                 }
             }
-            val chooser = Intent.createChooser(
-                Intent(Intent.ACTION_VIEW, Uri.parse("upi://pay")),
-                "Open UPI App"
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val launchers = queryInstalledUpiApps().mapNotNull {
+                it["packageName"]?.let { name -> packageManager.getLaunchIntentForPackage(name) }
+            }
+            if (launchers.isEmpty()) return false
+            val chooser = Intent.createChooser(launchers.first(), "Open UPI App").apply {
+                putExtra(Intent.EXTRA_INITIAL_INTENTS, launchers.drop(1).toTypedArray())
             }
             startActivity(chooser)
             true
