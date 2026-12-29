@@ -24,6 +24,8 @@ part 'app_database.g.dart';
     SmsSyncCheckpoints,
     ProcessedSmsKeys,
     ProcessedImapUids,
+    CardBillingCycles,
+    SyncReviewItems,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -59,7 +61,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -240,11 +242,60 @@ class AppDatabase extends _$AppDatabase {
             }
             await m.createTable(processedImapUids);
           }
+          if (from < 9) {
+            await _addColumnIfMissing(m, paymentHistory, paymentHistory.cycleAt);
+            await _addColumnIfMissing(m, paymentHistory, paymentHistory.bankTxId);
+            await _addColumnIfMissing(m, loans, loans.paidMonth);
+            await _addColumnIfMissing(m, statements, statements.fingerprint);
+            await _addColumnIfMissing(m, statements, statements.archived);
+            await _addColumnIfMissing(m, cardTransactions, cardTransactions.eventKey);
+            await m.createTable(cardBillingCycles);
+            await m.createTable(syncReviewItems);
+            await migrateActiveCycles();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
+
+  /// Retain original history, including ambiguous legacy rows. Only bind
+  /// current payments when they agree with the saved balance to the paise.
+  Future<void> migrateActiveCycles() async {
+    await customStatement('''
+      UPDATE loans SET paid_month = CAST(strftime('%Y%m','now','localtime') AS INTEGER)
+      WHERE is_paid_this_month = 1 AND paid_month IS NULL
+    ''');
+    await customStatement('''
+      INSERT OR IGNORE INTO card_billing_cycles
+        (card_id, statement_date, due_date, billed_paise, minimum_paise, source, needs_review)
+      SELECT id, active_statement_date, active_due_date, ROUND(total_due*100),
+             ROUND(min_due*100), bill_source,
+             ROUND((CASE WHEN is_paid_this_cycle THEN total_due ELSE paid_amount END)*100)
+               != COALESCE((SELECT SUM(ROUND(amount*100)) FROM payment_history p
+                   WHERE p.entity_type='card' AND p.entity_id=c.id AND p.is_reverted=0
+                     AND p.paid_at >= c.active_statement_date),0)
+      FROM credit_cards c WHERE active_statement_date IS NOT NULL AND active_due_date IS NOT NULL
+    ''');
+    await customStatement('''
+      UPDATE payment_history SET cycle_at = (
+        SELECT CASE WHEN needs_review THEN 0 ELSE statement_date END
+        FROM card_billing_cycles b WHERE b.card_id=payment_history.entity_id
+          AND payment_history.paid_at >= b.statement_date
+        ORDER BY statement_date DESC LIMIT 1
+      ) WHERE entity_type='card' AND cycle_at IS NULL
+    ''');
+    await customStatement('''
+      INSERT INTO payment_history (entity_type,entity_id,amount,paid_at,note,cycle_at)
+      SELECT 'card',c.id,CASE WHEN c.is_paid_this_cycle THEN c.total_due ELSE c.paid_amount END,
+        b.statement_date,'Imported payment balance - review',b.statement_date
+      FROM credit_cards c JOIN card_billing_cycles b ON b.card_id=c.id
+        AND b.statement_date=c.active_statement_date
+      WHERE b.needs_review AND (c.paid_amount>0 OR (c.is_paid_this_cycle AND c.total_due>0))
+        AND NOT EXISTS (SELECT 1 FROM payment_history p WHERE p.entity_type='card'
+          AND p.entity_id=c.id AND p.cycle_at=b.statement_date)
+    ''');
+  }
 
   /// Recover unambiguous Undo state from v7 vaults and their backups.
   /// An edit anchor alone does not invalidate partial payments.

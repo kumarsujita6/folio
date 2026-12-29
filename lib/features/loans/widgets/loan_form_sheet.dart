@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -55,7 +56,7 @@ class _LoanFormSheetState extends ConsumerState<LoanFormSheet> {
     _lenderCtrl = TextEditingController(text: e?.lenderName ?? '');
     _nameCtrl = TextEditingController(text: e?.loanName ?? '');
     _emiAmountCtrl = TextEditingController(
-      text: e != null && e.emiAmount > 0 ? e.emiAmount.toStringAsFixed(0) : '',
+      text: e != null && e.emiAmount > 0 ? Money.edit(e.emiAmount) : '',
     );
     _emiDayCtrl = TextEditingController(text: (e?.emiDay ?? 5).toString());
     _totalEmisCtrl = TextEditingController(text: (e?.totalEmis ?? 60).toString());

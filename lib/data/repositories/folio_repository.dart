@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../core/services/notification_service.dart';
+import '../../core/utils/money.dart';
 import '../../features/banks/domain/bank_balance_engine.dart';
 import '../../features/cards/domain/billing_cycle_utils.dart';
 import '../../features/cards/skins/card_network.dart';
@@ -27,6 +28,40 @@ class FolioRepository {
 
   final AppDatabase _db;
   final NotificationService _notifications;
+
+  /// Persist an immutable cycle identity and project its live ledger to
+  /// the compatibility fields consumed by reminders and legacy screens.
+  Future<void> _project(int id, {DateTime? previous, bool review = false}) async {
+    final card = (await getCardById(id))!;
+    final date = BillingCycleUtils.dayOnly(card.activeStatementDate ??
+        BillingCycleUtils.lastStatementDate(card.statementDay));
+    final due = card.activeDueDate ?? BillingCycleUtils.dueDateForStatement(
+      statementDate:date, statementDay:card.statementDay, dueDay:card.dueDay);
+    if (previous != null && previous != date &&
+        previous.difference(date).inDays.abs() <= 4) {
+      await (_db.update(_db.paymentHistory)..where((t) =>
+        t.entityType.equals('card') & t.entityId.equals(id) & t.cycleAt.equals(previous)))
+        .write(PaymentHistoryCompanion(cycleAt:Value(date)));
+      await (_db.delete(_db.cardBillingCycles)..where((b) =>
+        b.cardId.equals(id) & b.statementDate.equals(previous))).go();
+    }
+    final billed = Money.paise(card.totalDue);
+    final rows = await (_db.select(_db.paymentHistory)..where((p) =>
+      p.entityId.equals(id) & p.entityType.equals('card') & p.isReverted.not())).get();
+    final paid = BillingCycleUtils.paymentsForCurrentCycle(card, rows)
+        .fold<int>(0, (v,p) => v + Money.paise(p.amount));
+    final settled = billed > 0 && paid >= billed;
+    if (card.billSource != 'none' || billed > 0) {
+      await _db.into(_db.cardBillingCycles).insertOnConflictUpdate(
+        CardBillingCyclesCompanion.insert(cardId:id, statementDate:date,
+          dueDate:due, billedPaise:billed, minimumPaise:Money.paise(card.minDue),
+          source:card.billSource, needsReview:Value(review)));
+    }
+    await (_db.update(_db.creditCards)..where((c) => c.id.equals(id))).write(
+      CreditCardsCompanion(activeStatementDate:Value(date),activeDueDate:Value(due),
+        paidAmount: Value(paid / 100), isPaidThisCycle:Value(settled),
+        lastPaidCycleDate:Value(settled ? date : null)));
+  }
 
   // --- Reactive Streams ---
 
@@ -1091,10 +1126,7 @@ class FolioRepository {
         card,
         allCardPayments,
       );
-      final sumPaid = cycleRemainingPayments.fold<double>(
-        0.0,
-        (s, p) => s + p.amount,
-      );
+      final sumPaid = cycleRemainingPayments.fold<int>(0, (s,p) => s + Money.paise(p.amount)) / 100;
       final nextPaid = card.totalDue > 0
           ? sumPaid.clamp(0.0, card.totalDue)
           : sumPaid;
@@ -1219,6 +1251,7 @@ class FolioRepository {
       statementDay: statementDay,
       dueDay: dueDay,
     );
+    final cardId = await _db.transaction(() async {
     int cardId;
     if (id == null) {
       final count = await _db.select(_db.creditCards).get();
@@ -1276,12 +1309,9 @@ class FolioRepository {
       final nextDueDate = recomputeCycleDates
           ? nowCycle.activeCycleDueDate
           : existing.activeDueDate;
-      final nextSource = isPdfOwned
-          ? 'pdf'
-          : (amountsChanged || daysChanged
-              ? 'manual'
-              : existing.billSource);
-      final shouldAdvanceAnchor = totalDueChanged || markedUnpaidManually;
+      final nextSource = amountsChanged ? 'manual' : existing.billSource;
+      final shouldAdvanceAnchor = amountsChanged || daysChanged || markedUnpaidManually ||
+          Money.paise(paidAmount) != Money.paise(existing.paidAmount);
 
       await _db.transaction(() async {
         await (_db.update(_db.creditCards)..where((t) => t.id.equals(id))).write(
@@ -1319,7 +1349,8 @@ class FolioRepository {
                 : const Value.absent(),
           ),
         );
-        if (markedUnpaidManually) {
+        if (markedUnpaidManually || (!isPaidThisCycle &&
+            Money.paise(existing.paidAmount) != Money.paise(paidAmount))) {
           await _revertCyclePayments(
             cardId: id,
             cycleDate: existing.activeStatementDate ?? nowCycle.lastStatementDate,
@@ -1327,6 +1358,21 @@ class FolioRepository {
         }
       });
     }
+    final saved = (await getCardById(cardId))!;
+    final payments = await (_db.select(_db.paymentHistory)..where((p) =>
+      p.entityType.equals('card') & p.entityId.equals(cardId))).get();
+    final logged = BillingCycleUtils.paymentsForCurrentCycle(saved,payments)
+        .fold<int>(0,(s,p) => s + Money.paise(p.amount));
+    final adjustment = Money.paise(saved.paidAmount) - logged;
+    if (adjustment > 0) {
+      await _db.into(_db.paymentHistory).insert(PaymentHistoryCompanion.insert(
+        entityType:'card',entityId:cardId, amount: adjustment/100,
+        cycleAt:Value(saved.activeStatementDate ?? nowCycle.lastStatementDate),
+        note:const Value('Manual payment balance')));
+    }
+    if(saved.activeStatementDate != null || saved.totalDue > 0) await _project(cardId);
+    return cardId;
+    });
     final entry = await (_db.select(_db.creditCards)
           ..where((t) => t.id.equals(cardId)))
         .getSingle();
@@ -1789,6 +1835,8 @@ class FolioRepository {
 
   Future<void> clearAllData() async {
     await _db.transaction(() async {
+      await _db.delete(_db.syncReviewItems).go();
+      await _db.delete(_db.cardBillingCycles).go();
       await _db.delete(_db.processedImapUids).go();
       await _db.delete(_db.processedSmsKeys).go();
       await _db.delete(_db.smsSyncCheckpoints).go();
@@ -1832,6 +1880,8 @@ class FolioRepository {
       'app': 'Folio',
       'exportedAt': DateTime.now().toIso8601String(),
       'schemaVersion': _db.schemaVersion,
+      'billingCycles': (await _db.select(_db.cardBillingCycles).get())
+          .map((c) => c.toJson()).toList(),
       'bankAccounts': banks
           .map(
             (b) => {
@@ -1851,6 +1901,7 @@ class FolioRepository {
       'bankTransactions': bankTxs
           .map(
             (t) => {
+              'id': t.id,
               'accountId': t.accountId,
               'txDate': t.txDate.toIso8601String(),
               'amount': t.amount,
@@ -1910,6 +1961,7 @@ class FolioRepository {
               'totalEmis': l.totalEmis,
               'paidEmis': l.paidEmis,
               'linkedBankAccountId': l.linkedBankAccountId,
+              'paidMonth': l.paidMonth,
               'isPaidThisMonth': l.isPaidThisMonth,
               'skinId': l.skinId,
               'createdAt': l.createdAt.toIso8601String(),
@@ -1924,6 +1976,8 @@ class FolioRepository {
               'amount': h.amount,
               'paidAt': h.paidAt.toIso8601String(),
               'note': h.note,
+              'cycleAt': h.cycleAt?.toIso8601String(),
+              'bankTxId': h.bankTxId,
               'sourceSmsKey': h.sourceSmsKey,
               'isReverted': h.isReverted,
             },
@@ -1934,6 +1988,8 @@ class FolioRepository {
             (s) => {
               'id': s.id,
               'cardId': s.cardId,
+              'archived': s.archived,
+              'fingerprint': s.fingerprint,
               'billingMonth': s.billingMonth,
               'statementDate': s.statementDate.toIso8601String(),
               'dueDate': s.dueDate.toIso8601String(),
@@ -1983,6 +2039,7 @@ class FolioRepository {
               'source': t.source,
               'isFlaggedFee': t.isFlaggedFee,
               'flagReason': t.flagReason,
+              'eventKey': t.eventKey,
               'isEmiInstallment': t.isEmiInstallment,
               'createdAt': t.createdAt.toIso8601String(),
             },
@@ -2030,6 +2087,8 @@ class FolioRepository {
     final imapUidsRaw = (snapshot['processedImapUids'] as List?) ?? const [];
 
     await _db.transaction(() async {
+      await _db.delete(_db.syncReviewItems).go();
+      await _db.delete(_db.cardBillingCycles).go();
       await _db.delete(_db.processedImapUids).go();
       await _db.delete(_db.processedSmsKeys).go();
       await _db.delete(_db.bankTransactions).go();
@@ -2068,6 +2127,7 @@ class FolioRepository {
         if (oldId != null) bankIdMap[oldId] = newId;
       }
 
+      final bankTxMap = <int,int>{};
       for (final raw in bankTxsRaw) {
         final m = Map<String, dynamic>.from(raw as Map);
         final oldAccountId = (m['accountId'] as num?)?.toInt();
@@ -2089,7 +2149,7 @@ class FolioRepository {
         final remappedKey = rawKey.contains('|')
             ? '$newAccountId|${rawKey.substring(rawKey.indexOf('|') + 1)}'
             : rawKey;
-        await _db.into(_db.bankTransactions).insert(
+        final restoredTx = await _db.into(_db.bankTransactions).insert(
               BankTransactionsCompanion.insert(
                 accountId: newAccountId,
                 txDate: txDate,
@@ -2109,6 +2169,7 @@ class FolioRepository {
               ),
               mode: InsertMode.insertOrIgnore,
             );
+        if (m['id'] is int) bankTxMap[m['id'] as int] = restoredTx;
       }
 
       final cardIdMap = <int, int>{};
@@ -2190,6 +2251,7 @@ class FolioRepository {
                 linkedBankAccountId: Value(
                   oldLinkedBank != null ? bankIdMap[oldLinkedBank] : null,
                 ),
+                paidMonth: Value(m['paidMonth'] as int?),
                 isPaidThisMonth:
                     Value(m['isPaidThisMonth'] as bool? ?? false),
                 skinId: Value(m['skinId'] as String? ?? 'brushed_obsidian'),
@@ -2219,6 +2281,8 @@ class FolioRepository {
                       DateTime.now(),
                 ),
                 note: Value(m['note'] as String? ?? ''),
+                cycleAt: Value(DateTime.tryParse(m['cycleAt'] as String? ?? '')),
+                bankTxId: Value(bankTxMap[m['bankTxId']]),
                 sourceSmsKey: Value(m['sourceSmsKey'] as String?),
                 isReverted: Value(m['isReverted'] == true),
               ),
@@ -2235,6 +2299,8 @@ class FolioRepository {
         final newStmtId = await _db.into(_db.statements).insert(
               StatementsCompanion.insert(
                 cardId: newCardId,
+                archived: Value(m['archived'] == true),
+                fingerprint: Value(m['fingerprint'] as String?),
                 billingMonth: m['billingMonth'] as String? ?? '2026-01',
                 statementDate:
                     DateTime.tryParse(m['statementDate'] as String? ?? '') ??
@@ -2322,6 +2388,7 @@ class FolioRepository {
                 source: Value(m['source'] as String? ?? 'manual'),
                 isFlaggedFee: Value(m['isFlaggedFee'] as bool? ?? false),
                 flagReason: Value(m['flagReason'] as String? ?? ''),
+                eventKey: Value(m['eventKey'] as String?),
                 isEmiInstallment:
                     Value(m['isEmiInstallment'] as bool? ?? false),
                 createdAt: Value(
@@ -2361,6 +2428,15 @@ class FolioRepository {
       }
 
       if (snapshot['schemaVersion'] == 7) await _db.reconcileLegacyUndo();
+      if (snapshot['billingCycles'] is List) {
+        for(final raw in snapshot['billingCycles'] as List) {
+          final cycle = BillingEntry.fromJson(Map<String,dynamic>.from(raw as Map));
+          final id = cardIdMap[cycle.cardId];
+          if(id != null) await _db.into(_db.cardBillingCycles).insert(cycle.copyWith(cardId:id));
+        }
+      } else {
+        await _db.migrateActiveCycles();
+      }
       for (final raw in imapUidsRaw) {
         final m = Map<String, dynamic>.from(raw as Map);
         final scope = m['scopeHash'];

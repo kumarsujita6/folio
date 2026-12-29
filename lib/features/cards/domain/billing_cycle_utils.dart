@@ -1,4 +1,5 @@
 import '../../../core/utils/due_date_utils.dart';
+import '../../../core/utils/money.dart';
 import '../../../data/db/app_database.dart';
 
 /// Priority rank decision returned by [BillingCycleUtils.evaluateBillUpdate].
@@ -186,8 +187,9 @@ abstract final class BillingCycleUtils {
 
     final remaining = card.isPaidThisCycle
         ? 0.0
-        : (card.totalDue - card.paidAmount).clamp(0.0, double.infinity);
-    final isPaid = card.isPaidThisCycle || remaining <= 0;
+        : Money.remaining(card.totalDue, card.paidAmount);
+    final noBill = card.totalDue <= 0 && card.billSource == 'none';
+    final isPaid = !noBill && (card.isPaidThisCycle || remaining <= 0);
 
     final hasStoredCycle =
         card.activeStatementDate != null && card.activeDueDate != null;
@@ -209,14 +211,18 @@ abstract final class BillingCycleUtils {
     }
 
     final diffDays = dueDate.difference(today).inDays;
-    final isOverdue = !isPaid && diffDays < 0;
+    final isOverdue = !noBill && !isPaid && diffDays < 0;
     final daysOverdue = isOverdue ? -diffDays : 0;
 
     final DueUrgency urgency;
     final String statusLabel;
     final String? badgeLabel;
 
-    if (isPaid) {
+    if (noBill) {
+      urgency = DueUrgency.normal;
+      statusLabel = card.activeStatementDate == null ? 'No active bill' : 'Awaiting statement';
+      badgeLabel = null;
+    } else if (isPaid) {
       urgency = DueUrgency.paid;
       statusLabel = 'Paid';
       badgeLabel = 'PAID';
@@ -258,7 +264,8 @@ abstract final class BillingCycleUtils {
       daysOverdue: daysOverdue,
       daysUntilDue: diffDays,
       urgency: urgency,
-      statusLabel: statusLabel,
+      statusLabel: !isPaid && remaining > 0 && card.paidAmount > 0
+          ? 'Partially paid \u00B7 $statusLabel' : statusLabel,
       badgeLabel: badgeLabel,
       billSource: card.billSource,
     );
@@ -317,7 +324,7 @@ abstract final class BillingCycleUtils {
               !p.isReverted &&
               p.entityType == 'card' &&
               p.entityId == card.id &&
-              !dayOnly(p.paidAt).isBefore(cycleStart),
+              (p.cycleAt == null ? !dayOnly(p.paidAt).isBefore(cycleStart) : dayOnly(p.cycleAt!) == cycleStart),
         )
         .toList();
   }

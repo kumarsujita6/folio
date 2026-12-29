@@ -109,6 +109,7 @@ class Loans extends Table {
   IntColumn get linkedBankAccountId => integer()
       .nullable()
       .references(BankAccounts, #id, onDelete: KeyAction.setNull)();
+  IntColumn get paidMonth => integer().nullable()();
   BoolColumn get isPaidThisMonth =>
       boolean().withDefault(const Constant(false))();
   TextColumn get skinId =>
@@ -129,6 +130,8 @@ class PaymentHistory extends Table {
   DateTimeColumn get paidAt => dateTime().withDefault(currentDateAndTime)();
   TextColumn get note => text().withDefault(const Constant(''))();
   TextColumn get sourceSmsKey => text().nullable()();
+  DateTimeColumn get cycleAt => dateTime().nullable()();
+  IntColumn get bankTxId => integer().nullable().references(BankTransactions, #id, onDelete: KeyAction.setNull)();
   BoolColumn get isReverted => boolean().withDefault(const Constant(false))();
 }
 
@@ -142,6 +145,8 @@ class Statements extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get cardId =>
       integer().references(CreditCards, #id, onDelete: KeyAction.cascade)();
+  TextColumn get fingerprint => text().nullable()();
+  BoolColumn get archived => boolean().withDefault(const Constant(false))();
   TextColumn get billingMonth => text().withLength(min: 7, max: 7)(); // YYYY-MM
   DateTimeColumn get statementDate => dateTime()();
   DateTimeColumn get dueDate => dateTime()();
@@ -205,6 +210,7 @@ class CardTransactions extends Table {
       text().withDefault(const Constant('manual'))(); // 'sms' | 'imap' | 'pdf' | 'manual'
   BoolColumn get isFlaggedFee => boolean().withDefault(const Constant(false))();
   TextColumn get flagReason => text().withDefault(const Constant(''))();
+  TextColumn get eventKey => text().nullable()();
   BoolColumn get isEmiInstallment =>
       boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
@@ -259,4 +265,28 @@ class ProcessedImapUids extends Table {
   List<Set<Column>> get uniqueKeys => [
         {scopeHash, uid},
       ];
+}
+
+/// One issuer closing balance per cycle. Previous totals are never added
+/// to a subsequent closing balance (it may already carry them forward).
+@DataClassName('BillingEntry')
+class CardBillingCycles extends Table {
+  IntColumn get cardId => integer().references(CreditCards, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get statementDate => dateTime()();
+  DateTimeColumn get dueDate => dateTime()();
+  IntColumn get billedPaise => integer()();
+  IntColumn get minimumPaise => integer()();
+  TextColumn get source => text()();
+  BoolColumn get needsReview => boolean().withDefault(const Constant(false))();
+  @override
+  Set<Column> get primaryKey => {cardId, statementDate};
+}
+
+/// Only parsed structured fields, never SMS or MIME bodies.
+@DataClassName('ReviewEntry')
+class SyncReviewItems extends Table {
+  TextColumn get digest => text()();
+  TextColumn get payload => text()();
+  @override
+  Set<Column> get primaryKey => {digest};
 }

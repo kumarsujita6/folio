@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -67,20 +68,20 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
     _nameCtrl = TextEditingController(text: e?.cardName ?? '');
     _last4Ctrl = TextEditingController(text: e?.last4 ?? '');
     _limitCtrl = TextEditingController(
-      text: e != null && e.creditLimit > 0 ? e.creditLimit.toStringAsFixed(0) : '',
+      text: e != null && e.creditLimit > 0 ? Money.edit(e.creditLimit) : '',
     );
     _statementDayCtrl = TextEditingController(
       text: (e?.statementDay ?? 15).toString(),
     );
     _dueDayCtrl = TextEditingController(text: (e?.dueDay ?? 5).toString());
     _totalDueCtrl = TextEditingController(
-      text: e != null && e.totalDue > 0 ? e.totalDue.toStringAsFixed(0) : '',
+      text: e != null && e.totalDue > 0 ? Money.edit(e.totalDue) : '',
     );
     _minDueCtrl = TextEditingController(
-      text: e != null && e.minDue > 0 ? e.minDue.toStringAsFixed(0) : '',
+      text: e != null && e.minDue > 0 ? Money.edit(e.minDue) : '',
     );
     _paidCtrl = TextEditingController(
-      text: e != null && e.paidAmount > 0 ? e.paidAmount.toStringAsFixed(0) : '',
+      text: e != null && e.paidAmount > 0 ? Money.edit(e.paidAmount) : '',
     );
     _vpaCtrl = TextEditingController(text: e?.billPayVpa ?? '');
     _mobileHelperCtrl = TextEditingController();

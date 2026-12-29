@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -54,7 +55,7 @@ class _BankFormSheetState extends ConsumerState<BankFormSheet> {
     _nicknameCtrl = TextEditingController(text: e?.accountNickname ?? '');
     _last4Ctrl = TextEditingController(text: e?.last4 ?? '');
     _balanceCtrl = TextEditingController(
-      text: e != null ? e.currentBalance.toStringAsFixed(0) : '',
+      text: e != null ? Money.edit(e.currentBalance) : '',
     );
     _accountType = e?.accountType ?? 'Savings';
     _skinId = e?.skinId ??

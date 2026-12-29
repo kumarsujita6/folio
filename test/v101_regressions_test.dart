@@ -887,8 +887,8 @@ Minimum Amount Due: Rs. 440.00
     });
   });
 
-  for (final version in [6, 7]) {
-    test('Drift v$version -> v8 preserves all financial tables', () async {
+  for (final version in [6, 7, 8]) {
+    test('Drift v$version -> v9 preserves all financial tables', () async {
       final rawDb = sql.sqlite3.openInMemory();
       rawDb.execute('''
         CREATE TABLE credit_cards (
@@ -1064,7 +1064,7 @@ Minimum Amount Due: Rs. 440.00
         INSERT INTO payment_history (entity_type, entity_id, amount, note)
         VALUES ('card', 1, 500, 'Manual partial');
       ''');
-      if (version == 7) {
+      if (version >= 7) {
         rawDb.execute('''
           ALTER TABLE credit_cards ADD COLUMN manual_bill_anchor_at INTEGER;
           ALTER TABLE payment_history ADD COLUMN source_sms_key TEXT;
@@ -1082,6 +1082,18 @@ Minimum Amount Due: Rs. 440.00
             VALUES ('synthetic-key', 1, 'reverted');
           INSERT INTO payment_history (entity_type, entity_id, amount, source_sms_key)
             VALUES ('card', 1, 300, 'synthetic-key');
+        ''');
+      }
+      if (version == 8) {
+        rawDb.execute('''
+          ALTER TABLE payment_history ADD COLUMN is_reverted INTEGER NOT NULL DEFAULT 0;
+          UPDATE payment_history SET is_reverted=1 WHERE source_sms_key IS NOT NULL;
+          DROP TABLE processed_imap_uids;
+          CREATE TABLE processed_imap_uids (
+            id INTEGER PRIMARY KEY, scope_hash TEXT NOT NULL, uid INTEGER NOT NULL,
+            status TEXT NOT NULL, processed_at INTEGER NOT NULL DEFAULT 0, UNIQUE(scope_hash, uid)
+          );
+          INSERT INTO processed_imap_uids VALUES (1, '${'b' * 64}', 77, 'dismissed', 0);
         ''');
       }
       rawDb.execute('PRAGMA user_version = $version;');
@@ -1102,12 +1114,15 @@ Minimum Amount Due: Rs. 440.00
       final history = await db.select(db.paymentHistory).get();
       final ph = history.singleWhere((p) => p.sourceSmsKey == null);
       expect(ph.isReverted, isFalse);
-      if (version == 7) {
+      if (version >= 7) {
         final undone = history.singleWhere((p) => p.sourceSmsKey == 'synthetic-key');
         expect(undone.amount, 300);
         expect(undone.isReverted, isTrue);
       }
-      expect(await db.select(db.processedImapUids).get(), isEmpty);
+      final uids = await db.select(db.processedImapUids).get();
+      expect(uids.map((e) => e.uid), version == 8 ? [77] : isEmpty);
+      expect((await db.select(db.cardBillingCycles).getSingle()).billedPaise, 289600);
+      expect(await db.select(db.syncReviewItems).get(), isEmpty);
       expect(ph.amount, 500.0);
       expect(ph.sourceSmsKey, isNull);
 

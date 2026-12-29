@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -175,7 +176,7 @@ class BanksScreen extends ConsumerWidget {
     BankAccountEntry account,
   ) async {
     final ctrl = TextEditingController(
-      text: account.currentBalance.toStringAsFixed(0),
+      text: Money.edit(account.currentBalance),
     );
     final formKey = GlobalKey<FormState>();
 
