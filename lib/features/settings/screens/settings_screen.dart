@@ -572,16 +572,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     setState(() => _busy = true);
     try {
-      final lastUid = await settingsService.readImapLastUid();
+      final repo = ref.read(folioRepositoryProvider);
       final batch = await ref.read(imapSyncServiceProvider).syncInbox(
             imapEnabled: settings.imapEnabled,
             host: settings.imapHost,
             email: email,
             appPassword: pass,
-            lastUid: lastUid,
-            processedUids: await ref
-                .read(folioRepositoryProvider)
-                .getProcessedImapUids(host: settings.imapHost),
+            readLastUid: settingsService.readImapLastUid,
+            readProcessedUids: (scope) => repo.getProcessedImapUids(scopeHash: scope),
           );
 
       await ref
@@ -601,7 +599,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         return;
       }
 
-      final repo = ref.read(folioRepositoryProvider);
       var allPdfsHandled = true;
       if (batch.pdfAttachments.isNotEmpty) {
         for (final pdf in batch.pdfAttachments) {
@@ -622,13 +619,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           if (outcome == StatementImportOutcome.imported ||
               outcome == StatementImportOutcome.archived) {
             await repo.markImapUidProcessed(
-              host: settings.imapHost,
+              scopeHash: batch.scopeHash,
               uid: pdf.uid,
               status: 'imported',
             );
           } else if (outcome == StatementImportOutcome.dismissed) {
             await repo.markImapUidProcessed(
-              host: settings.imapHost,
+              scopeHash: batch.scopeHash,
               uid: pdf.uid,
               status: 'dismissed',
             );
@@ -638,8 +635,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         }
       }
 
-      if (allPdfsHandled && batch.maxUid > lastUid) {
-        await settingsService.writeImapLastUid(batch.maxUid);
+      if (allPdfsHandled && batch.scannedCount > 0) {
+        await settingsService.writeImapLastUid(batch.scopeHash, batch.maxUid);
       }
 
       final queuedUpdates = ref.read(pendingSmsUpdatesProvider).updates;

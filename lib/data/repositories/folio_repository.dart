@@ -64,7 +64,8 @@ class FolioRepository {
     String? entityType,
     int? entityId,
   }) {
-    final query = _db.select(_db.paymentHistory);
+    final query = _db.select(_db.paymentHistory)
+      ..where((t) => t.isReverted.not());
     if (entityType != null && entityId != null) {
       query.where(
         (t) =>
@@ -181,7 +182,7 @@ class FolioRepository {
 
   Future<List<({double amount, DateTime txDate})>> getCardPaymentEvents() async {
     final rows = await (_db.select(_db.paymentHistory)
-          ..where((t) => t.entityType.equals('card'))
+          ..where((t) => t.entityType.equals('card') & t.isReverted.not())
           ..orderBy([
             (t) => OrderingTerm(expression: t.paidAt, mode: OrderingMode.desc),
           ])
@@ -708,7 +709,9 @@ class FolioRepository {
 
     final history = await (_db.select(_db.paymentHistory)
           ..where(
-            (t) => t.entityType.equals('card') & t.entityId.equals(card.id),
+            (t) => t.entityType.equals('card') &
+                t.entityId.equals(card.id) &
+                t.isReverted.not(),
           ))
         .get();
 
@@ -795,7 +798,7 @@ class FolioRepository {
   /// Deletes a statement and its linked `statement_transactions` (plus
   /// PDF-only `card_transactions` so deleted rows never leak back into
   /// Unbilled). If the deleted statement owned the card's active cycle, either
-  /// restores from the newest remaining valid statement or cleanly resets the
+  /// restores from a non-expired current-cycle statement or cleanly resets the
   /// card back to its `(statementDay, dueDay)` schedule with `totalDue = 0`.
   Future<({DeleteStatementOutcome outcome, String? restoredBillingMonth})>
       deleteStatement(
@@ -856,9 +859,18 @@ class FolioRepository {
             ]))
           .get();
 
-      final validPrev = remaining
-          .where((s) => !s.dueDate.isBefore(s.statementDate))
-          .firstOrNull;
+      final today = BillingCycleUtils.dayOnly(DateTime.now());
+      final schedule = BillingCycleUtils.compute(
+        statementDay: card.statementDay,
+        dueDay: card.dueDay,
+        now: today,
+      );
+      final validPrev = remaining.where((s) {
+        final date = BillingCycleUtils.dayOnly(s.statementDate);
+        return !date.isBefore(schedule.lastStatementDate) &&
+            !date.isAfter(today) &&
+            !s.dueDate.isBefore(today);
+      }).firstOrNull;
 
       if (validPrev != null) {
         final prevStmtDay = BillingCycleUtils.dayOnly(validPrev.statementDate);
@@ -899,10 +911,6 @@ class FolioRepository {
         outcome = DeleteStatementOutcome.activeRestoredFromPrevious;
         restoredMonth = validPrev.billingMonth;
       } else {
-        final schedule = BillingCycleUtils.compute(
-          statementDay: card.statementDay,
-          dueDay: card.dueDay,
-        );
         await (_db.update(_db.creditCards)..where((t) => t.id.equals(card.id)))
             .write(
           CreditCardsCompanion(
@@ -966,7 +974,7 @@ class FolioRepository {
         );
   }
 
-  Future<void> _revertSmsPaymentKeysForCycle({
+  Future<void> _revertCyclePayments({
     required int cardId,
     required DateTime cycleDate,
   }) async {
@@ -994,8 +1002,15 @@ class FolioRepository {
       }
     }
 
-    // Also ensure any payment_history row in this cycle carrying a sourceSmsKey
-    // is marked reverted.
+    // Keep the audit trail but remove all current-cycle payments from totals.
+    await (_db.update(_db.paymentHistory)
+          ..where((t) =>
+              t.entityType.equals('card') &
+              t.entityId.equals(cardId) &
+              t.paidAt.isBiggerOrEqualValue(targetDay)))
+        .write(const PaymentHistoryCompanion(isReverted: Value(true)));
+
+    // Also cover linked payments whose processed-key row is missing.
     final histRows = await (_db.select(_db.paymentHistory)
           ..where(
             (t) =>
@@ -1033,15 +1048,15 @@ class FolioRepository {
       final entry = await (_db.select(_db.paymentHistory)
             ..where((t) => t.id.equals(paymentHistoryId)))
           .getSingleOrNull();
-      if (entry == null || entry.entityType != 'card') return;
+      if (entry == null || entry.entityType != 'card' || entry.isReverted) return;
 
       final card = await (_db.select(_db.creditCards)
             ..where((t) => t.id.equals(entry.entityId)))
           .getSingleOrNull();
 
-      await (_db.delete(_db.paymentHistory)
+      await (_db.update(_db.paymentHistory)
             ..where((t) => t.id.equals(paymentHistoryId)))
-          .go();
+          .write(const PaymentHistoryCompanion(isReverted: Value(true)));
 
       if (entry.sourceSmsKey != null && entry.sourceSmsKey!.isNotEmpty) {
         final cycleDay = card != null
@@ -1067,7 +1082,9 @@ class FolioRepository {
       final allCardPayments = await (_db.select(_db.paymentHistory)
             ..where(
               (t) =>
-                  t.entityType.equals('card') & t.entityId.equals(card.id),
+                  t.entityType.equals('card') &
+                  t.entityId.equals(card.id) &
+                  t.isReverted.not(),
             ))
           .get();
       final cycleRemainingPayments = BillingCycleUtils.paymentsForCurrentCycle(
@@ -1081,7 +1098,7 @@ class FolioRepository {
       final nextPaid = card.totalDue > 0
           ? sumPaid.clamp(0.0, card.totalDue)
           : sumPaid;
-      final isNowPaid = card.totalDue > 0 && nextPaid >= card.totalDue - 1.0;
+      final isNowPaid = card.totalDue > 0 && nextPaid >= card.totalDue - 0.005;
       final cycleAnchor = card.activeStatementDate ??
           BillingCycleUtils.lastStatementDate(card.statementDay);
 
@@ -1114,25 +1131,23 @@ class FolioRepository {
     return reverted;
   }
 
-  // --- Processed IMAP UIDs Ledger (Schema v7) ---
+  // --- Processed IMAP UIDs by account and mailbox generation (schema v8) ---
 
-  Future<Set<int>> getProcessedImapUids({required String host}) async {
-    final normHost = host.trim().toLowerCase();
+  Future<Set<int>> getProcessedImapUids({required String scopeHash}) async {
     final rows = await (_db.select(_db.processedImapUids)
-          ..where((t) => t.host.equals(normHost)))
+          ..where((t) => t.scopeHash.equals(scopeHash)))
         .get();
     return {for (final r in rows) r.uid};
   }
 
   Future<void> markImapUidProcessed({
-    required String host,
+    required String scopeHash,
     required int uid,
     required String status, // 'imported' | 'dismissed'
   }) {
-    final normHost = host.trim().toLowerCase();
     return _db.into(_db.processedImapUids).insert(
           ProcessedImapUidsCompanion.insert(
-            host: Value(normHost),
+            scopeHash: scopeHash,
             uid: uid,
             status: status,
             processedAt: Value(DateTime.now()),
@@ -1305,7 +1320,7 @@ class FolioRepository {
           ),
         );
         if (markedUnpaidManually) {
-          await _revertSmsPaymentKeysForCycle(
+          await _revertCyclePayments(
             cardId: id,
             cycleDate: existing.activeStatementDate ?? nowCycle.lastStatementDate,
           );
@@ -1351,7 +1366,7 @@ class FolioRepository {
               ),
             );
       } else if (!markPaid) {
-        await _revertSmsPaymentKeysForCycle(
+        await _revertCyclePayments(
           cardId: card.id,
           cycleDate: settledCycle,
         );
@@ -1816,7 +1831,7 @@ class FolioRepository {
     return {
       'app': 'Folio',
       'exportedAt': DateTime.now().toIso8601String(),
-      'schemaVersion': 7,
+      'schemaVersion': _db.schemaVersion,
       'bankAccounts': banks
           .map(
             (b) => {
@@ -1910,6 +1925,7 @@ class FolioRepository {
               'paidAt': h.paidAt.toIso8601String(),
               'note': h.note,
               'sourceSmsKey': h.sourceSmsKey,
+              'isReverted': h.isReverted,
             },
           )
           .toList(),
@@ -1987,7 +2003,7 @@ class FolioRepository {
       'processedImapUids': imapUids
           .map(
             (u) => {
-              'host': u.host,
+              'scopeHash': u.scopeHash,
               'uid': u.uid,
               'status': u.status,
               'processedAt': u.processedAt.toIso8601String(),
@@ -2204,6 +2220,7 @@ class FolioRepository {
                 ),
                 note: Value(m['note'] as String? ?? ''),
                 sourceSmsKey: Value(m['sourceSmsKey'] as String?),
+                isReverted: Value(m['isReverted'] == true),
               ),
             );
       }
@@ -2343,8 +2360,13 @@ class FolioRepository {
             );
       }
 
+      if (snapshot['schemaVersion'] == 7) await _db.reconcileLegacyUndo();
       for (final raw in imapUidsRaw) {
         final m = Map<String, dynamic>.from(raw as Map);
+        final scope = m['scopeHash'];
+        if (scope is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(scope)) {
+          continue; // Includes legacy host-only cache entries.
+        }
         final uid = (m['uid'] as num?)?.toInt();
         final status = m['status'] as String?;
         if (uid == null || uid <= 0 || status == null || status.isEmpty) {
@@ -2352,7 +2374,7 @@ class FolioRepository {
         }
         await _db.into(_db.processedImapUids).insert(
               ProcessedImapUidsCompanion.insert(
-                host: Value((m['host'] as String? ?? '').trim().toLowerCase()),
+                scopeHash: scope,
                 uid: uid,
                 status: status,
                 processedAt: Value(

@@ -189,7 +189,9 @@ class _SmsDebuggerScreenState extends ConsumerState<SmsDebuggerScreen> {
         if (!eval.allowed) {
           return _EvaluatedSmsItem(
             diagnostic: diag,
-            effectiveStatus: SmsDiagnosticStatus.ignored,
+            effectiveStatus: eval.skipReason == SmsSkipReasons.missingExactCardLast4
+                ? SmsDiagnosticStatus.unmatched
+                : SmsDiagnosticStatus.ignored,
             reason: eval.skipReason ?? SmsSkipReasons.accountTailNotFound,
             matchedTarget: matchedTarget,
             redactedSnippet: redactedSnippet,

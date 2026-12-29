@@ -708,17 +708,22 @@ Minimum Amount Due: Rs. 440.00
       addTearDown(() async => db.close());
       final repo = FolioRepository(db: db, notifications: NotificationService());
 
-      await repo.markImapUidProcessed(
+      final scope = await ImapSyncService.mailboxScope(
         host: 'imap.gmail.com',
+        email: 'inbox@example.invalid',
+        uidValidity: 1,
+      );
+      await repo.markImapUidProcessed(
+        scopeHash: scope,
         uid: 105,
         status: 'imported',
       );
       await repo.markImapUidProcessed(
-        host: 'imap.gmail.com',
+        scopeHash: scope,
         uid: 103,
         status: 'dismissed',
       );
-      final processed = await repo.getProcessedImapUids(host: 'imap.gmail.com');
+      final processed = await repo.getProcessedImapUids(scopeHash: scope);
       expect(processed, containsAll([105, 103]));
 
       final selected = ImapSyncService.selectNewestTargetUids(
@@ -882,8 +887,8 @@ Minimum Amount Due: Rs. 440.00
     });
   });
 
-  group('Part D.3: Consolidated Drift migration v6 -> v7', () {
-    test('upgrades v6 schema cleanly with zero data loss across all tables', () async {
+  for (final version in [6, 7]) {
+    test('Drift v$version -> v8 preserves all financial tables', () async {
       final rawDb = sql.sqlite3.openInMemory();
       rawDb.execute('''
         CREATE TABLE credit_cards (
@@ -1059,7 +1064,27 @@ Minimum Amount Due: Rs. 440.00
         INSERT INTO payment_history (entity_type, entity_id, amount, note)
         VALUES ('card', 1, 500, 'Manual partial');
       ''');
-      rawDb.execute('PRAGMA user_version = 6;');
+      if (version == 7) {
+        rawDb.execute('''
+          ALTER TABLE credit_cards ADD COLUMN manual_bill_anchor_at INTEGER;
+          ALTER TABLE payment_history ADD COLUMN source_sms_key TEXT;
+          CREATE TABLE processed_sms_keys (
+            id INTEGER PRIMARY KEY, dedupe_key TEXT NOT NULL UNIQUE,
+            card_id INTEGER, cycle_date INTEGER, status TEXT NOT NULL,
+            sms_date_ms INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0
+          );
+          CREATE TABLE processed_imap_uids (
+            id INTEGER PRIMARY KEY, host TEXT NOT NULL, uid INTEGER NOT NULL,
+            status TEXT NOT NULL, processed_at INTEGER NOT NULL, UNIQUE(host, uid)
+          );
+          INSERT INTO processed_imap_uids VALUES (1, 'imap.gmail.com', 42, 'dismissed', 0);
+          INSERT INTO processed_sms_keys (dedupe_key, card_id, status)
+            VALUES ('synthetic-key', 1, 'reverted');
+          INSERT INTO payment_history (entity_type, entity_id, amount, source_sms_key)
+            VALUES ('card', 1, 300, 'synthetic-key');
+        ''');
+      }
+      rawDb.execute('PRAGMA user_version = $version;');
 
       final db = AppDatabase.forTesting(NativeDatabase.opened(rawDb));
       addTearDown(() async => db.close());
@@ -1074,7 +1099,15 @@ Minimum Amount Due: Rs. 440.00
       expect((await db.select(db.statements).get()).single.billingMonth, '2026-12');
       expect((await db.select(db.statementTransactions).get()).single.merchant, 'TEST SHOP');
 
-      final ph = (await db.select(db.paymentHistory).get()).single;
+      final history = await db.select(db.paymentHistory).get();
+      final ph = history.singleWhere((p) => p.sourceSmsKey == null);
+      expect(ph.isReverted, isFalse);
+      if (version == 7) {
+        final undone = history.singleWhere((p) => p.sourceSmsKey == 'synthetic-key');
+        expect(undone.amount, 300);
+        expect(undone.isReverted, isTrue);
+      }
+      expect(await db.select(db.processedImapUids).get(), isEmpty);
       expect(ph.amount, 500.0);
       expect(ph.sourceSmsKey, isNull);
 
@@ -1098,7 +1131,7 @@ Minimum Amount Due: Rs. 440.00
 
       await db.into(db.processedImapUids).insert(
             ProcessedImapUidsCompanion.insert(
-              host: const Value('imap.gmail.com'),
+              scopeHash: 'a' * 64,
               uid: 42,
               status: 'imported',
             ),
@@ -1106,7 +1139,7 @@ Minimum Amount Due: Rs. 440.00
       expect(
         () => db.into(db.processedImapUids).insert(
               ProcessedImapUidsCompanion.insert(
-                host: const Value('imap.gmail.com'),
+                scopeHash: 'a' * 64,
                 uid: 42,
                 status: 'dismissed',
               ),
@@ -1114,5 +1147,5 @@ Minimum Amount Due: Rs. 440.00
         throwsA(anything),
       );
     });
-  });
+  }
 }

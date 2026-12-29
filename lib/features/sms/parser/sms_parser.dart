@@ -113,13 +113,20 @@ abstract final class BankSmsParser {
     r'\b(?:refund|refunded|cashback|cash\s*back|reward|rewards|reversal|reversed|voucher|emi|converted|spent|debited|purchase)\b|will\s+be\s+debited|auto[\s-]?debit\s+scheduled',
     caseSensitive: false,
   );
+  // Never use generic "ending" or masked-account fallbacks for payments.
+  static final RegExp _paymentCardTail = RegExp(
+    r'\b(?:credit\s+card|card|cc)\b\s*'
+    r'(?:(?:no\.?|number)\s*)?(?:ending(?:\s+(?:with|in))?\s*)?'
+    r'[:.-]?\s*[xX*\u2022]{0,12}\s*(\d{4})\b',
+    caseSensitive: false,
+  );
   static final RegExp _ccBillPaymentPhrasePattern = RegExp(
-    r'(?:payment\s+of\s+[^\n]{0,48}(?:received|credited)\s+(?:towards|for|against|on)\s+[^\n]{0,48}(?:credit\s+card|card))'
-    r'|(?:payment\s+of\s+[^\n]{0,48}(?:received|credited)[^\n]{0,24}\bcredit\s+card\b)'
-    r'|(?:received\s+(?:a\s+)?payment\s+of\s+[^\n]{0,48}(?:for|towards|against)\s+[^\n]{0,48}(?:credit\s+card|card))'
-    r'|(?:bill\s+payment\s+[^\n]{0,56}(?:credit\s+card|card))'
-    r'|(?:thank\s+you\s+for\s+(?:your\s+)?payment\s+[^\n]{0,64}(?:credit\s+card|card))'
-    r'|(?:payment\s+towards\s+[^\n]{0,48}(?:credit\s+card|card)[^\n]{0,36}(?:received|credited))',
+    r'(?:payment\s+of\s+[^\n]{0,48}(?:received|credited)\s+(?:towards|for|against|on)\s+[^\n]{0,48}\b(?:card|cc)\b)'
+    r'|(?:payment\s+of\s+[^\n]{0,48}(?:received|credited)[^\n]{0,24}\b(?:credit\s+card|cc)\b)'
+    r'|(?:received\s+(?:a\s+)?payment\s+of\s+[^\n]{0,48}(?:for|towards|against)\s+[^\n]{0,48}\b(?:card|cc)\b)'
+    r'|(?:bill\s+payment\s+[^\n]{0,56}\b(?:card|cc)\b)'
+    r'|(?:thank\s+you\s+for\s+(?:your\s+)?payment\s+[^\n]{0,64}\b(?:card|cc)\b)'
+    r'|(?:payment\s+towards\s+[^\n]{0,48}\b(?:card|cc)\b[^\n]{0,36}(?:received|credited))',
     caseSensitive: false,
   );
 
@@ -284,8 +291,7 @@ abstract final class BankSmsParser {
     // payment phrasing referencing a credit card.
     final isPaymentReceived = !_ccPaymentRejectPattern.hasMatch(trimmed) &&
         _ccBillPaymentPhrasePattern.hasMatch(trimmed);
-    if (isPaymentReceived &&
-        (lower.contains('credit card') || lower.contains('card'))) {
+    if (isPaymentReceived && !lower.contains('debit card')) {
       final amt = _parseFirstAmount(_amountPattern, trimmed) ??
           _parseFirstAmount(_looseTxAmountPattern, trimmed);
       if (amt == null || amt <= 0) {
@@ -298,14 +304,16 @@ abstract final class BankSmsParser {
         );
       }
       // Require card-specific last4 digits (never substitute an A/c tail for CC payments).
-      final last4 = (cardLast4 != null && cardLast4.length == 4)
-          ? cardLast4
-          : null;
+      final tails = _paymentCardTail.allMatches(trimmed).map((m) => m[1]!).toSet();
+      final last4 = tails.length == 1 ? tails.single : null;
       return SmsParseDiagnostic(
         smsId: id,
         smsDateMs: dateMs,
         sender: sender,
-        status: SmsDiagnosticStatus.matched,
+        status: last4 == null
+            ? SmsDiagnosticStatus.unmatched
+            : SmsDiagnosticStatus.matched,
+        reason: last4 == null ? 'Missing exact card last4' : null,
         update: SmsParsedUpdate(
           smsId: id,
           smsDateMs: dateMs,

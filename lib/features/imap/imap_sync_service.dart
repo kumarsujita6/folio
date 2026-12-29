@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:cryptography/cryptography.dart';
+
 import '../../core/network/network_policy_guard.dart';
 import '../sms/parser/sms_models.dart';
 import '../sms/parser/sms_parser.dart';
@@ -29,19 +31,21 @@ class ImapPdfAttachment {
 
 class ImapSyncBatchResult {
   const ImapSyncBatchResult({
+    required this.scopeHash,
     required this.alertUpdates,
     required this.pdfAttachments,
     required this.maxUid,
     required this.scannedCount,
   });
 
+  final String scopeHash;
   final List<SmsParsedUpdate> alertUpdates;
   final List<ImapPdfAttachment> pdfAttachments;
   final int maxUid;
   final int scannedCount;
 }
 
-/// Lightweight, zero-dependency pure-Dart IMAP4rev1 TLS client for optional
+/// Lightweight pure-Dart IMAP4rev1 TLS client for optional
 /// power-user Gmail/Email statement & spend-alert sync.
 ///
 /// Security contract:
@@ -54,6 +58,39 @@ class ImapSyncService {
       : _guard = policyGuard ?? NetworkPolicyGuard();
 
   final NetworkPolicyGuard _guard;
+
+  static int parseUidValidity(String selectResponse) {
+    final match = RegExp(
+      r'^\*\s+OK\s+\[UIDVALIDITY\s+(\d+)\]',
+      caseSensitive: false,
+      multiLine: true,
+    ).firstMatch(selectResponse);
+    final value = int.tryParse(match?[1] ?? '') ?? 0;
+    if (value < 1 || value > 0xffffffff) {
+      throw const NetworkPolicyException(
+        'Could not verify the mailbox identity. Please retry sync.',
+      );
+    }
+    return value;
+  }
+
+  static Future<String> mailboxScope({
+    required String host,
+    required String email,
+    required int uidValidity,
+    String folder = 'INBOX',
+    int port = NetworkPolicyGuard.imapTlsPort,
+  }) async {
+    final identity = jsonEncode([
+      host.trim().toLowerCase(),
+      port,
+      email.trim().toLowerCase(),
+      folder.toUpperCase() == 'INBOX' ? 'INBOX' : folder,
+      uidValidity,
+    ]);
+    final digest = await Sha256().hash(utf8.encode(identity));
+    return digest.bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
 
   static final List<String> bankKeywords = const [
     'statement',
@@ -93,8 +130,8 @@ class ImapSyncService {
     required String host,
     required String email,
     required String appPassword,
-    required int lastUid,
-    Set<int> processedUids = const {},
+    required Future<int> Function(String scopeHash) readLastUid,
+    required Future<Set<int>> Function(String scopeHash) readProcessedUids,
     int maxMessages = 25,
     int initialLookbackDays = 30,
   }) async {
@@ -132,6 +169,15 @@ class ImapSyncService {
         throw const NetworkPolicyException('Could not open INBOX.');
       }
 
+      // UID numbers only have meaning within this mailbox generation.
+      final scopeHash = await mailboxScope(
+        host: host,
+        email: cleanEmail,
+        uidValidity: parseUidValidity(selectResp.rawBody),
+      );
+      final lastUid = await readLastUid(scopeHash);
+      final processedUids = await readProcessedUids(scopeHash);
+
       // Search incrementally by UID (or sensible capped lookback on first sync).
       final lookbackDays = initialLookbackDays.clamp(7, 45);
       final searchCmd = lastUid > 0
@@ -149,6 +195,7 @@ class ImapSyncService {
       if (targetUids.isEmpty) {
         await conn.sendCommand('LOGOUT');
         return ImapSyncBatchResult(
+          scopeHash: scopeHash,
           alertUpdates: const [],
           pdfAttachments: const [],
           maxUid: lastUid,
@@ -204,6 +251,7 @@ class ImapSyncService {
 
       await conn.sendCommand('LOGOUT');
       return ImapSyncBatchResult(
+        scopeHash: scopeHash,
         alertUpdates: alertUpdates,
         pdfAttachments: pdfAttachments,
         maxUid: maxSeenUid,

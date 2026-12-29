@@ -200,13 +200,17 @@ class SettingsService {
     await _storage.delete(key: _kImapLastSyncAt);
   }
 
-  Future<int> readImapLastUid() async {
+  // Keep the cursor and its scope in one atomic value. A legacy bare UID
+  // or a different account/UIDVALIDITY starts a fresh bounded sync.
+  Future<int> readImapLastUid(String scopeHash) async {
     final value = await _storage.read(key: _kImapLastUid);
-    return int.tryParse(value ?? '') ?? 0;
+    final prefix = '$scopeHash:';
+    if (value == null || !value.startsWith(prefix)) return 0;
+    return int.tryParse(value.substring(prefix.length)) ?? 0;
   }
 
-  Future<void> writeImapLastUid(int uid) async {
-    await _storage.write(key: _kImapLastUid, value: uid.toString());
+  Future<void> writeImapLastUid(String scopeHash, int uid) async {
+    await _storage.write(key: _kImapLastUid, value: '$scopeHash:$uid');
   }
 
   Future<DateTime?> readImapLastSyncAt() async {

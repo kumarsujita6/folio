@@ -314,6 +314,7 @@ abstract final class BillingCycleUtils {
     return allCardPayments
         .where(
           (p) =>
+              !p.isReverted &&
               p.entityType == 'card' &&
               p.entityId == card.id &&
               !dayOnly(p.paidAt).isBefore(cycleStart),

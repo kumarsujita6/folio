@@ -3636,6 +3636,21 @@ class $PaymentHistoryTable extends PaymentHistory
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isRevertedMeta = const VerificationMeta(
+    'isReverted',
+  );
+  @override
+  late final GeneratedColumn<bool> isReverted = GeneratedColumn<bool>(
+    'is_reverted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_reverted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3645,6 +3660,7 @@ class $PaymentHistoryTable extends PaymentHistory
     paidAt,
     note,
     sourceSmsKey,
+    isReverted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3706,6 +3722,12 @@ class $PaymentHistoryTable extends PaymentHistory
         ),
       );
     }
+    if (data.containsKey('is_reverted')) {
+      context.handle(
+        _isRevertedMeta,
+        isReverted.isAcceptableOrUnknown(data['is_reverted']!, _isRevertedMeta),
+      );
+    }
     return context;
   }
 
@@ -3743,6 +3765,10 @@ class $PaymentHistoryTable extends PaymentHistory
         DriftSqlType.string,
         data['${effectivePrefix}source_sms_key'],
       ),
+      isReverted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_reverted'],
+      )!,
     );
   }
 
@@ -3761,6 +3787,7 @@ class PaymentHistoryEntry extends DataClass
   final DateTime paidAt;
   final String note;
   final String? sourceSmsKey;
+  final bool isReverted;
   const PaymentHistoryEntry({
     required this.id,
     required this.entityType,
@@ -3769,6 +3796,7 @@ class PaymentHistoryEntry extends DataClass
     required this.paidAt,
     required this.note,
     this.sourceSmsKey,
+    required this.isReverted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3782,6 +3810,7 @@ class PaymentHistoryEntry extends DataClass
     if (!nullToAbsent || sourceSmsKey != null) {
       map['source_sms_key'] = Variable<String>(sourceSmsKey);
     }
+    map['is_reverted'] = Variable<bool>(isReverted);
     return map;
   }
 
@@ -3796,6 +3825,7 @@ class PaymentHistoryEntry extends DataClass
       sourceSmsKey: sourceSmsKey == null && nullToAbsent
           ? const Value.absent()
           : Value(sourceSmsKey),
+      isReverted: Value(isReverted),
     );
   }
 
@@ -3812,6 +3842,7 @@ class PaymentHistoryEntry extends DataClass
       paidAt: serializer.fromJson<DateTime>(json['paidAt']),
       note: serializer.fromJson<String>(json['note']),
       sourceSmsKey: serializer.fromJson<String?>(json['sourceSmsKey']),
+      isReverted: serializer.fromJson<bool>(json['isReverted']),
     );
   }
   @override
@@ -3825,6 +3856,7 @@ class PaymentHistoryEntry extends DataClass
       'paidAt': serializer.toJson<DateTime>(paidAt),
       'note': serializer.toJson<String>(note),
       'sourceSmsKey': serializer.toJson<String?>(sourceSmsKey),
+      'isReverted': serializer.toJson<bool>(isReverted),
     };
   }
 
@@ -3836,6 +3868,7 @@ class PaymentHistoryEntry extends DataClass
     DateTime? paidAt,
     String? note,
     Value<String?> sourceSmsKey = const Value.absent(),
+    bool? isReverted,
   }) => PaymentHistoryEntry(
     id: id ?? this.id,
     entityType: entityType ?? this.entityType,
@@ -3844,6 +3877,7 @@ class PaymentHistoryEntry extends DataClass
     paidAt: paidAt ?? this.paidAt,
     note: note ?? this.note,
     sourceSmsKey: sourceSmsKey.present ? sourceSmsKey.value : this.sourceSmsKey,
+    isReverted: isReverted ?? this.isReverted,
   );
   PaymentHistoryEntry copyWithCompanion(PaymentHistoryCompanion data) {
     return PaymentHistoryEntry(
@@ -3858,6 +3892,9 @@ class PaymentHistoryEntry extends DataClass
       sourceSmsKey: data.sourceSmsKey.present
           ? data.sourceSmsKey.value
           : this.sourceSmsKey,
+      isReverted: data.isReverted.present
+          ? data.isReverted.value
+          : this.isReverted,
     );
   }
 
@@ -3870,14 +3907,23 @@ class PaymentHistoryEntry extends DataClass
           ..write('amount: $amount, ')
           ..write('paidAt: $paidAt, ')
           ..write('note: $note, ')
-          ..write('sourceSmsKey: $sourceSmsKey')
+          ..write('sourceSmsKey: $sourceSmsKey, ')
+          ..write('isReverted: $isReverted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, entityType, entityId, amount, paidAt, note, sourceSmsKey);
+  int get hashCode => Object.hash(
+    id,
+    entityType,
+    entityId,
+    amount,
+    paidAt,
+    note,
+    sourceSmsKey,
+    isReverted,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3888,7 +3934,8 @@ class PaymentHistoryEntry extends DataClass
           other.amount == this.amount &&
           other.paidAt == this.paidAt &&
           other.note == this.note &&
-          other.sourceSmsKey == this.sourceSmsKey);
+          other.sourceSmsKey == this.sourceSmsKey &&
+          other.isReverted == this.isReverted);
 }
 
 class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
@@ -3899,6 +3946,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
   final Value<DateTime> paidAt;
   final Value<String> note;
   final Value<String?> sourceSmsKey;
+  final Value<bool> isReverted;
   const PaymentHistoryCompanion({
     this.id = const Value.absent(),
     this.entityType = const Value.absent(),
@@ -3907,6 +3955,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
     this.paidAt = const Value.absent(),
     this.note = const Value.absent(),
     this.sourceSmsKey = const Value.absent(),
+    this.isReverted = const Value.absent(),
   });
   PaymentHistoryCompanion.insert({
     this.id = const Value.absent(),
@@ -3916,6 +3965,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
     this.paidAt = const Value.absent(),
     this.note = const Value.absent(),
     this.sourceSmsKey = const Value.absent(),
+    this.isReverted = const Value.absent(),
   }) : entityType = Value(entityType),
        entityId = Value(entityId),
        amount = Value(amount);
@@ -3927,6 +3977,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
     Expression<DateTime>? paidAt,
     Expression<String>? note,
     Expression<String>? sourceSmsKey,
+    Expression<bool>? isReverted,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3936,6 +3987,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
       if (paidAt != null) 'paid_at': paidAt,
       if (note != null) 'note': note,
       if (sourceSmsKey != null) 'source_sms_key': sourceSmsKey,
+      if (isReverted != null) 'is_reverted': isReverted,
     });
   }
 
@@ -3947,6 +3999,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
     Value<DateTime>? paidAt,
     Value<String>? note,
     Value<String?>? sourceSmsKey,
+    Value<bool>? isReverted,
   }) {
     return PaymentHistoryCompanion(
       id: id ?? this.id,
@@ -3956,6 +4009,7 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
       paidAt: paidAt ?? this.paidAt,
       note: note ?? this.note,
       sourceSmsKey: sourceSmsKey ?? this.sourceSmsKey,
+      isReverted: isReverted ?? this.isReverted,
     );
   }
 
@@ -3983,6 +4037,9 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
     if (sourceSmsKey.present) {
       map['source_sms_key'] = Variable<String>(sourceSmsKey.value);
     }
+    if (isReverted.present) {
+      map['is_reverted'] = Variable<bool>(isReverted.value);
+    }
     return map;
   }
 
@@ -3995,7 +4052,8 @@ class PaymentHistoryCompanion extends UpdateCompanion<PaymentHistoryEntry> {
           ..write('amount: $amount, ')
           ..write('paidAt: $paidAt, ')
           ..write('note: $note, ')
-          ..write('sourceSmsKey: $sourceSmsKey')
+          ..write('sourceSmsKey: $sourceSmsKey, ')
+          ..write('isReverted: $isReverted')
           ..write(')'))
         .toString();
   }
@@ -7328,15 +7386,20 @@ class $ProcessedImapUidsTable extends ProcessedImapUids
       'PRIMARY KEY AUTOINCREMENT',
     ),
   );
-  static const VerificationMeta _hostMeta = const VerificationMeta('host');
+  static const VerificationMeta _scopeHashMeta = const VerificationMeta(
+    'scopeHash',
+  );
   @override
-  late final GeneratedColumn<String> host = GeneratedColumn<String>(
-    'host',
+  late final GeneratedColumn<String> scopeHash = GeneratedColumn<String>(
+    'scope_hash',
     aliasedName,
     false,
+    additionalChecks: GeneratedColumn.checkTextLength(
+      minTextLength: 64,
+      maxTextLength: 64,
+    ),
     type: DriftSqlType.string,
-    requiredDuringInsert: false,
-    defaultValue: const Constant(''),
+    requiredDuringInsert: true,
   );
   static const VerificationMeta _uidMeta = const VerificationMeta('uid');
   @override
@@ -7369,7 +7432,13 @@ class $ProcessedImapUidsTable extends ProcessedImapUids
     defaultValue: currentDateAndTime,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, host, uid, status, processedAt];
+  List<GeneratedColumn> get $columns => [
+    id,
+    scopeHash,
+    uid,
+    status,
+    processedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -7385,11 +7454,13 @@ class $ProcessedImapUidsTable extends ProcessedImapUids
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     }
-    if (data.containsKey('host')) {
+    if (data.containsKey('scope_hash')) {
       context.handle(
-        _hostMeta,
-        host.isAcceptableOrUnknown(data['host']!, _hostMeta),
+        _scopeHashMeta,
+        scopeHash.isAcceptableOrUnknown(data['scope_hash']!, _scopeHashMeta),
       );
+    } else if (isInserting) {
+      context.missing(_scopeHashMeta);
     }
     if (data.containsKey('uid')) {
       context.handle(
@@ -7423,7 +7494,7 @@ class $ProcessedImapUidsTable extends ProcessedImapUids
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
   List<Set<GeneratedColumn>> get uniqueKeys => [
-    {host, uid},
+    {scopeHash, uid},
   ];
   @override
   ProcessedImapUidEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
@@ -7433,9 +7504,9 @@ class $ProcessedImapUidsTable extends ProcessedImapUids
         DriftSqlType.int,
         data['${effectivePrefix}id'],
       )!,
-      host: attachedDatabase.typeMapping.read(
+      scopeHash: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}host'],
+        data['${effectivePrefix}scope_hash'],
       )!,
       uid: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
@@ -7461,13 +7532,13 @@ class $ProcessedImapUidsTable extends ProcessedImapUids
 class ProcessedImapUidEntry extends DataClass
     implements Insertable<ProcessedImapUidEntry> {
   final int id;
-  final String host;
+  final String scopeHash;
   final int uid;
   final String status;
   final DateTime processedAt;
   const ProcessedImapUidEntry({
     required this.id,
-    required this.host,
+    required this.scopeHash,
     required this.uid,
     required this.status,
     required this.processedAt,
@@ -7476,7 +7547,7 @@ class ProcessedImapUidEntry extends DataClass
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
-    map['host'] = Variable<String>(host);
+    map['scope_hash'] = Variable<String>(scopeHash);
     map['uid'] = Variable<int>(uid);
     map['status'] = Variable<String>(status);
     map['processed_at'] = Variable<DateTime>(processedAt);
@@ -7486,7 +7557,7 @@ class ProcessedImapUidEntry extends DataClass
   ProcessedImapUidsCompanion toCompanion(bool nullToAbsent) {
     return ProcessedImapUidsCompanion(
       id: Value(id),
-      host: Value(host),
+      scopeHash: Value(scopeHash),
       uid: Value(uid),
       status: Value(status),
       processedAt: Value(processedAt),
@@ -7500,7 +7571,7 @@ class ProcessedImapUidEntry extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return ProcessedImapUidEntry(
       id: serializer.fromJson<int>(json['id']),
-      host: serializer.fromJson<String>(json['host']),
+      scopeHash: serializer.fromJson<String>(json['scopeHash']),
       uid: serializer.fromJson<int>(json['uid']),
       status: serializer.fromJson<String>(json['status']),
       processedAt: serializer.fromJson<DateTime>(json['processedAt']),
@@ -7511,7 +7582,7 @@ class ProcessedImapUidEntry extends DataClass
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
-      'host': serializer.toJson<String>(host),
+      'scopeHash': serializer.toJson<String>(scopeHash),
       'uid': serializer.toJson<int>(uid),
       'status': serializer.toJson<String>(status),
       'processedAt': serializer.toJson<DateTime>(processedAt),
@@ -7520,13 +7591,13 @@ class ProcessedImapUidEntry extends DataClass
 
   ProcessedImapUidEntry copyWith({
     int? id,
-    String? host,
+    String? scopeHash,
     int? uid,
     String? status,
     DateTime? processedAt,
   }) => ProcessedImapUidEntry(
     id: id ?? this.id,
-    host: host ?? this.host,
+    scopeHash: scopeHash ?? this.scopeHash,
     uid: uid ?? this.uid,
     status: status ?? this.status,
     processedAt: processedAt ?? this.processedAt,
@@ -7534,7 +7605,7 @@ class ProcessedImapUidEntry extends DataClass
   ProcessedImapUidEntry copyWithCompanion(ProcessedImapUidsCompanion data) {
     return ProcessedImapUidEntry(
       id: data.id.present ? data.id.value : this.id,
-      host: data.host.present ? data.host.value : this.host,
+      scopeHash: data.scopeHash.present ? data.scopeHash.value : this.scopeHash,
       uid: data.uid.present ? data.uid.value : this.uid,
       status: data.status.present ? data.status.value : this.status,
       processedAt: data.processedAt.present
@@ -7547,7 +7618,7 @@ class ProcessedImapUidEntry extends DataClass
   String toString() {
     return (StringBuffer('ProcessedImapUidEntry(')
           ..write('id: $id, ')
-          ..write('host: $host, ')
+          ..write('scopeHash: $scopeHash, ')
           ..write('uid: $uid, ')
           ..write('status: $status, ')
           ..write('processedAt: $processedAt')
@@ -7556,13 +7627,13 @@ class ProcessedImapUidEntry extends DataClass
   }
 
   @override
-  int get hashCode => Object.hash(id, host, uid, status, processedAt);
+  int get hashCode => Object.hash(id, scopeHash, uid, status, processedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is ProcessedImapUidEntry &&
           other.id == this.id &&
-          other.host == this.host &&
+          other.scopeHash == this.scopeHash &&
           other.uid == this.uid &&
           other.status == this.status &&
           other.processedAt == this.processedAt);
@@ -7571,35 +7642,36 @@ class ProcessedImapUidEntry extends DataClass
 class ProcessedImapUidsCompanion
     extends UpdateCompanion<ProcessedImapUidEntry> {
   final Value<int> id;
-  final Value<String> host;
+  final Value<String> scopeHash;
   final Value<int> uid;
   final Value<String> status;
   final Value<DateTime> processedAt;
   const ProcessedImapUidsCompanion({
     this.id = const Value.absent(),
-    this.host = const Value.absent(),
+    this.scopeHash = const Value.absent(),
     this.uid = const Value.absent(),
     this.status = const Value.absent(),
     this.processedAt = const Value.absent(),
   });
   ProcessedImapUidsCompanion.insert({
     this.id = const Value.absent(),
-    this.host = const Value.absent(),
+    required String scopeHash,
     required int uid,
     required String status,
     this.processedAt = const Value.absent(),
-  }) : uid = Value(uid),
+  }) : scopeHash = Value(scopeHash),
+       uid = Value(uid),
        status = Value(status);
   static Insertable<ProcessedImapUidEntry> custom({
     Expression<int>? id,
-    Expression<String>? host,
+    Expression<String>? scopeHash,
     Expression<int>? uid,
     Expression<String>? status,
     Expression<DateTime>? processedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
-      if (host != null) 'host': host,
+      if (scopeHash != null) 'scope_hash': scopeHash,
       if (uid != null) 'uid': uid,
       if (status != null) 'status': status,
       if (processedAt != null) 'processed_at': processedAt,
@@ -7608,14 +7680,14 @@ class ProcessedImapUidsCompanion
 
   ProcessedImapUidsCompanion copyWith({
     Value<int>? id,
-    Value<String>? host,
+    Value<String>? scopeHash,
     Value<int>? uid,
     Value<String>? status,
     Value<DateTime>? processedAt,
   }) {
     return ProcessedImapUidsCompanion(
       id: id ?? this.id,
-      host: host ?? this.host,
+      scopeHash: scopeHash ?? this.scopeHash,
       uid: uid ?? this.uid,
       status: status ?? this.status,
       processedAt: processedAt ?? this.processedAt,
@@ -7628,8 +7700,8 @@ class ProcessedImapUidsCompanion
     if (id.present) {
       map['id'] = Variable<int>(id.value);
     }
-    if (host.present) {
-      map['host'] = Variable<String>(host.value);
+    if (scopeHash.present) {
+      map['scope_hash'] = Variable<String>(scopeHash.value);
     }
     if (uid.present) {
       map['uid'] = Variable<int>(uid.value);
@@ -7647,7 +7719,7 @@ class ProcessedImapUidsCompanion
   String toString() {
     return (StringBuffer('ProcessedImapUidsCompanion(')
           ..write('id: $id, ')
-          ..write('host: $host, ')
+          ..write('scopeHash: $scopeHash, ')
           ..write('uid: $uid, ')
           ..write('status: $status, ')
           ..write('processedAt: $processedAt')
@@ -10211,6 +10283,7 @@ typedef $$PaymentHistoryTableCreateCompanionBuilder =
       Value<DateTime> paidAt,
       Value<String> note,
       Value<String?> sourceSmsKey,
+      Value<bool> isReverted,
     });
 typedef $$PaymentHistoryTableUpdateCompanionBuilder =
     PaymentHistoryCompanion Function({
@@ -10221,6 +10294,7 @@ typedef $$PaymentHistoryTableUpdateCompanionBuilder =
       Value<DateTime> paidAt,
       Value<String> note,
       Value<String?> sourceSmsKey,
+      Value<bool> isReverted,
     });
 
 class $$PaymentHistoryTableFilterComposer
@@ -10264,6 +10338,11 @@ class $$PaymentHistoryTableFilterComposer
 
   ColumnFilters<String> get sourceSmsKey => $composableBuilder(
     column: $table.sourceSmsKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isReverted => $composableBuilder(
+    column: $table.isReverted,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -10311,6 +10390,11 @@ class $$PaymentHistoryTableOrderingComposer
     column: $table.sourceSmsKey,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isReverted => $composableBuilder(
+    column: $table.isReverted,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PaymentHistoryTableAnnotationComposer
@@ -10344,6 +10428,11 @@ class $$PaymentHistoryTableAnnotationComposer
 
   GeneratedColumn<String> get sourceSmsKey => $composableBuilder(
     column: $table.sourceSmsKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isReverted => $composableBuilder(
+    column: $table.isReverted,
     builder: (column) => column,
   );
 }
@@ -10392,6 +10481,7 @@ class $$PaymentHistoryTableTableManager
                 Value<DateTime> paidAt = const Value.absent(),
                 Value<String> note = const Value.absent(),
                 Value<String?> sourceSmsKey = const Value.absent(),
+                Value<bool> isReverted = const Value.absent(),
               }) => PaymentHistoryCompanion(
                 id: id,
                 entityType: entityType,
@@ -10400,6 +10490,7 @@ class $$PaymentHistoryTableTableManager
                 paidAt: paidAt,
                 note: note,
                 sourceSmsKey: sourceSmsKey,
+                isReverted: isReverted,
               ),
           createCompanionCallback:
               ({
@@ -10410,6 +10501,7 @@ class $$PaymentHistoryTableTableManager
                 Value<DateTime> paidAt = const Value.absent(),
                 Value<String> note = const Value.absent(),
                 Value<String?> sourceSmsKey = const Value.absent(),
+                Value<bool> isReverted = const Value.absent(),
               }) => PaymentHistoryCompanion.insert(
                 id: id,
                 entityType: entityType,
@@ -10418,6 +10510,7 @@ class $$PaymentHistoryTableTableManager
                 paidAt: paidAt,
                 note: note,
                 sourceSmsKey: sourceSmsKey,
+                isReverted: isReverted,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -12922,7 +13015,7 @@ typedef $$ProcessedSmsKeysTableProcessedTableManager =
 typedef $$ProcessedImapUidsTableCreateCompanionBuilder =
     ProcessedImapUidsCompanion Function({
       Value<int> id,
-      Value<String> host,
+      required String scopeHash,
       required int uid,
       required String status,
       Value<DateTime> processedAt,
@@ -12930,7 +13023,7 @@ typedef $$ProcessedImapUidsTableCreateCompanionBuilder =
 typedef $$ProcessedImapUidsTableUpdateCompanionBuilder =
     ProcessedImapUidsCompanion Function({
       Value<int> id,
-      Value<String> host,
+      Value<String> scopeHash,
       Value<int> uid,
       Value<String> status,
       Value<DateTime> processedAt,
@@ -12950,8 +13043,8 @@ class $$ProcessedImapUidsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get host => $composableBuilder(
-    column: $table.host,
+  ColumnFilters<String> get scopeHash => $composableBuilder(
+    column: $table.scopeHash,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12985,8 +13078,8 @@ class $$ProcessedImapUidsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get host => $composableBuilder(
-    column: $table.host,
+  ColumnOrderings<String> get scopeHash => $composableBuilder(
+    column: $table.scopeHash,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -13018,8 +13111,8 @@ class $$ProcessedImapUidsTableAnnotationComposer
   GeneratedColumn<int> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<String> get host =>
-      $composableBuilder(column: $table.host, builder: (column) => column);
+  GeneratedColumn<String> get scopeHash =>
+      $composableBuilder(column: $table.scopeHash, builder: (column) => column);
 
   GeneratedColumn<int> get uid =>
       $composableBuilder(column: $table.uid, builder: (column) => column);
@@ -13074,13 +13167,13 @@ class $$ProcessedImapUidsTableTableManager
           updateCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
-                Value<String> host = const Value.absent(),
+                Value<String> scopeHash = const Value.absent(),
                 Value<int> uid = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<DateTime> processedAt = const Value.absent(),
               }) => ProcessedImapUidsCompanion(
                 id: id,
-                host: host,
+                scopeHash: scopeHash,
                 uid: uid,
                 status: status,
                 processedAt: processedAt,
@@ -13088,13 +13181,13 @@ class $$ProcessedImapUidsTableTableManager
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
-                Value<String> host = const Value.absent(),
+                required String scopeHash,
                 required int uid,
                 required String status,
                 Value<DateTime> processedAt = const Value.absent(),
               }) => ProcessedImapUidsCompanion.insert(
                 id: id,
-                host: host,
+                scopeHash: scopeHash,
                 uid: uid,
                 status: status,
                 processedAt: processedAt,

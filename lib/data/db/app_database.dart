@@ -59,7 +59,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -228,6 +228,16 @@ class AppDatabase extends _$AppDatabase {
               paymentHistory.sourceSmsKey,
             );
             await m.createTable(processedSmsKeys);
+          }
+          if (from < 8) {
+            await _addColumnIfMissing(m, paymentHistory, paymentHistory.isReverted);
+            // A v7 host-only UID cannot be attributed to an account or
+            // UIDVALIDITY. Discard only that cache. The next sync is bounded
+            // to 25 messages / 30 days and historical PDFs default to archive.
+            if (from == 7) {
+              await customStatement('DROP TABLE IF EXISTS processed_imap_uids');
+              await reconcileLegacyUndo();
+            }
             await m.createTable(processedImapUids);
           }
         },
@@ -235,6 +245,22 @@ class AppDatabase extends _$AppDatabase {
           await customStatement('PRAGMA foreign_keys = ON');
         },
       );
+
+  /// Recover unambiguous Undo state from v7 vaults and their backups.
+  /// An edit anchor alone does not invalidate partial payments.
+  Future<void> reconcileLegacyUndo() => customStatement('''
+    UPDATE payment_history SET is_reverted = 1
+    WHERE entity_type = 'card' AND (
+      source_sms_key IN (
+        SELECT dedupe_key FROM processed_sms_keys WHERE status = 'reverted'
+      ) OR EXISTS (
+        SELECT 1 FROM credit_cards c WHERE c.id = payment_history.entity_id
+          AND c.is_paid_this_cycle = 0 AND c.paid_amount = 0
+          AND payment_history.paid_at BETWEEN c.active_statement_date
+                                         AND c.manual_bill_anchor_at
+      )
+    )
+  ''');
 
   Future<bool> _columnExists(String tableName, String columnName) async {
     final rows = await customSelect('PRAGMA table_info("$tableName");').get();

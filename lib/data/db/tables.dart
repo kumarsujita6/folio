@@ -129,6 +129,7 @@ class PaymentHistory extends Table {
   DateTimeColumn get paidAt => dateTime().withDefault(currentDateAndTime)();
   TextColumn get note => text().withDefault(const Constant(''))();
   TextColumn get sourceSmsKey => text().nullable()();
+  BoolColumn get isReverted => boolean().withDefault(const Constant(false))();
 }
 
 /// Parsed credit card statement headers (schema v2, extended summary fields v4).
@@ -241,15 +242,14 @@ class ProcessedSmsKeys extends Table {
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 }
 
-/// Persistent tracking of already-imported or dismissed IMAP email UIDs
-/// (schema v7) so stale or dismissed statement emails are never re-prompted.
+/// Scope is the SHA-256 digest of the mailbox identity and UIDVALIDITY.
 @DataClassName('ProcessedImapUidEntry')
 class ProcessedImapUids extends Table {
   @override
   String get tableName => 'processed_imap_uids';
 
   IntColumn get id => integer().autoIncrement()();
-  TextColumn get host => text().withDefault(const Constant(''))();
+  TextColumn get scopeHash => text().withLength(min: 64, max: 64)();
   IntColumn get uid => integer()();
   TextColumn get status => text()(); // 'imported' | 'dismissed'
   DateTimeColumn get processedAt =>
@@ -257,6 +257,6 @@ class ProcessedImapUids extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => [
-        {host, uid},
+        {scopeHash, uid},
       ];
 }

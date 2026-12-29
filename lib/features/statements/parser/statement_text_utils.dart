@@ -220,43 +220,39 @@ abstract final class StatementTextUtils {
     return null;
   }
 
-  /// Extracts a plausible masked last-4 card suffix from statement headers.
-  /// Supports `00001111XXXX9999`, `4375 XXXX XXXX 4682`, `**** 8823`, and `XX5510`.
+  // Require actual mask characters. A separator or a four-digit prefix
+  // on its own is never evidence of a card number.
+  static const _mask =
+      r'(?:\d{4}(?:[ \t-]*\d{4})?[ \t-]*)?'
+      r'[xX*\u2022]{2,12}(?:[ \t-]+[xX*\u2022]{2,4}){0,2}[ \t-]*';
+  static final _maskedTail = RegExp(
+    '(?<![a-zA-Z0-9])$_mask' r'(\d{4})(?![a-zA-Z0-9])',
+  );
+  static final _labelledTail = RegExp(
+    r'\b(?:card[ \t]*(?:no\.?|number|ending(?:[ \t]+(?:in|with))?)|ending[ \t]+with)'
+    r'[ \t]*[:#-]?[ \t]*' '(?:$_mask)?' r'(\d{4})\b(?![.,]\d|[ \t-]*[xX*\u2022\d])',
+    caseSensitive: false,
+  );
+  static final _nonCardLabel = RegExp(
+    r'\b(?:ref(?:erence)?|a/c|acct|account|transaction|utr)'
+    r'[ \t]*(?:no\.?|number|code|id)?[ \t]*[:#-]?[ \t]*$',
+    caseSensitive: false,
+  );
+
   static String? extractLast4(String text) {
-    final patterns = <RegExp>[
-      RegExp(
-        r'Credit\s+Card\s+No\.?\s*(?:[:\-]\s*)?[0-9Xx*\u2022 ]*?(\d{4})\b',
-        caseSensitive: false,
-      ),
-      RegExp(
-        r'card\s*(?:no\.?|number|ending(?:\s+in)?)[^\n]{0,20}?[xX*\u2022]{2,12}[\s-]?(\d{4})\b',
-        caseSensitive: false,
-      ),
-      RegExp(
-        r'\b(?:\d{4}[\s-]?){0,2}[xX*\u2022]{4,12}[\s-]?(\d{4})\b',
-      ),
-      RegExp(
-        r'\b[xX*\u2022]{2,6}[\s-]?(\d{4})\b',
-      ),
-    ];
-    for (final pattern in patterns) {
-      final match = pattern.firstMatch(text);
-      if (match != null) {
-        return match.group(1);
+    for (final pattern in [_labelledTail, _maskedTail]) {
+      final tails = <String>{};
+      for (final match in pattern.allMatches(text)) {
+        final prefix = text.substring((match.start - 48).clamp(0, match.start), match.start);
+        if (!_nonCardLabel.hasMatch(prefix)) tails.add(match[1]!);
       }
+      if (tails.isNotEmpty) return tails.length == 1 ? tails.single : null;
     }
     return null;
   }
 
-  /// Extracts masked last-4 digits from a statement PDF filename such as
-  /// `4111XXXXXXXX1234_000000_Retail_NORM.pdf` -> `1234`.
-  static String? extractLast4FromFileName(String? fileName) {
-    if (fileName == null || fileName.trim().isEmpty) return null;
-    final match = RegExp(
-      r'(?:\d{4}[xX*\u2022_-]{4,12}|[xX*\u2022]{4,12})(\d{4})(?=[_\s.\-]|$)',
-    ).firstMatch(fileName);
-    return match?.group(1);
-  }
+  static String? extractLast4FromFileName(String? fileName) =>
+      fileName == null ? null : _maskedTail.firstMatch(fileName)?[1];
 
   /// True when a description represents an active EMI principal installment
   /// (e.g., `P:03`, `MER EMI` without `INT NBR`, or `EMI`).
