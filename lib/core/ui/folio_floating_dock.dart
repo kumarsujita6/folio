@@ -1,7 +1,6 @@
-import 'dart:ui';
-
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_motion_kit/flutter_motion_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../motion/folio_motion.dart';
@@ -97,18 +96,16 @@ class _FolioFloatingDockState extends State<FolioFloatingDock>
     final count = widget.items.length;
     if (count == 0) return const SizedBox.shrink();
 
-    final outerBorderColor =
-        isDark ? FolioBorders.darkGlass : FolioBorders.lightGlass;
-    final topRimColor =
-        isDark ? FolioBorders.darkDockRim : FolioBorders.lightDockRim;
-    final activePillColor = isDark
-        ? Colors.white.withValues(alpha: 0.12)
-        : const Color(0xFF111115).withValues(alpha: 0.08);
+    final outerBorderColor = isDark
+        ? FolioBorders.darkGlass
+        : FolioBorders.lightGlass;
+    final activePillColor = Theme.of(context).colorScheme.secondary;
     final activePillBorder = isDark
         ? Colors.white.withValues(alpha: 0.10)
         : Colors.black.withValues(alpha: 0.05);
-    final badgeCutoutColor =
-        isDark ? const Color(0xFF17171E) : const Color(0xFFF6F7F9);
+    final badgeCutoutColor = isDark
+        ? const Color(0xFF17171E)
+        : const Color(0xFFF6F7F9);
 
     return Container(
       height: FolioFloatingDock.dockHeight,
@@ -123,106 +120,80 @@ class _FolioFloatingDockState extends State<FolioFloatingDock>
           ),
         ],
       ),
-      child: ClipRRect(
+      child: LiquidGlassSurface(
         borderRadius: BorderRadius.circular(FolioRadius.dock),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.folioDock,
-              borderRadius: BorderRadius.circular(FolioRadius.dock),
-              border: Border.all(
-                color: outerBorderColor,
-                width: FolioBorders.hairline,
-              ),
-            ),
-            child: Stack(
-              children: [
-                // Subtle luminous top-edge hairline rim for glass depth.
-                Positioned(
-                  left: 20,
-                  right: 20,
-                  top: 0,
-                  height: 1.0,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            topRimColor.withValues(alpha: 0.0),
-                            topRimColor,
-                            topRimColor.withValues(alpha: 0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(5.0),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final tabWidth = constraints.maxWidth / count;
-                      final pillHeight = constraints.maxHeight;
+        tintColor: context.folioDock,
+        tintOpacity: context.folioDock.a,
+        borderColor: outerBorderColor,
+        borderWidth: FolioBorders.hairline,
+        interactiveGlare: false,
+        shadows: const [],
+        child: Padding(
+          padding: const EdgeInsets.all(5.0),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final tabWidth = constraints.maxWidth / count;
+              final pillHeight = constraints.maxHeight;
 
-                      return Stack(
-                        children: [
-                          // Spring-gliding liquid active pill behind active tab.
-                          AnimatedBuilder(
-                            animation: _slideCtrl,
-                            builder: (context, _) {
-                              final maxIdx = (count - 1).toDouble();
-                              final pos = _slideCtrl.value.clamp(
-                                -0.12,
-                                maxIdx + 0.12,
-                              );
-                              return Positioned(
-                                left: pos * tabWidth,
-                                top: 0,
-                                width: tabWidth,
-                                height: pillHeight,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: activePillColor,
-                                    borderRadius: BorderRadius.circular(
-                                      FolioRadius.pill,
-                                    ),
-                                    border: Border.all(
-                                      color: activePillBorder,
-                                      width: 0.75,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                          // Tab buttons
-                          Row(
-                            children: [
-                              for (var i = 0; i < count; i++)
-                                Expanded(
-                                  child: _DockTabButton(
-                                    key: ValueKey('dock_tab_$i'),
-                                    item: widget.items[i],
-                                    selected: i == widget.selectedIndex,
-                                    badgeCutoutColor: badgeCutoutColor,
-                                    onTap: () {
-                                      if (i != widget.selectedIndex) {
-                                        HapticFeedback.lightImpact();
-                                        widget.onSelected(i);
-                                      }
-                                    },
-                                  ),
-                                ),
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // Spring-gliding liquid active pill behind active tab.
+                  AnimatedBuilder(
+                    animation: _slideCtrl,
+                    builder: (context, _) {
+                      final maxIdx = (count - 1).toDouble();
+                      final pos = _slideCtrl.value.clamp(-0.12, maxIdx + 0.12);
+                      return Positioned(
+                        left: pos * tabWidth,
+                        top: -3,
+                        width: tabWidth,
+                        height: pillHeight,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: activePillColor,
+                            boxShadow: [
+                              BoxShadow(
+                                color: activePillColor.withValues(alpha: .22),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
                             ],
+                            borderRadius: BorderRadius.circular(
+                              FolioRadius.pill,
+                            ),
+                            border: Border.all(
+                              color: activePillBorder,
+                              width: 0.75,
+                            ),
                           ),
-                        ],
+                        ),
                       );
                     },
                   ),
-                ),
-              ],
-            ),
+                  // Tab buttons
+                  Row(
+                    children: [
+                      for (var i = 0; i < count; i++)
+                        Expanded(
+                          child: _DockTabButton(
+                            key: ValueKey('dock_tab_$i'),
+                            item: widget.items[i],
+                            selected: i == widget.selectedIndex,
+                            badgeCutoutColor: badgeCutoutColor,
+                            onTap: () {
+                              if (i != widget.selectedIndex) {
+                                HapticFeedback.lightImpact();
+                                widget.onSelected(i);
+                              }
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -263,13 +234,17 @@ class _DockTabButtonState extends State<_DockTabButton>
     );
     _popScale = TweenSequence<double>([
       TweenSequenceItem(
-        tween: Tween(begin: 0.85, end: 1.12)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        tween: Tween(
+          begin: 0.85,
+          end: 1.12,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
         weight: 48,
       ),
       TweenSequenceItem(
-        tween: Tween(begin: 1.12, end: 1.0)
-            .chain(CurveTween(curve: Curves.easeOutCubic)),
+        tween: Tween(
+          begin: 1.12,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
         weight: 52,
       ),
     ]).animate(_popCtrl);
@@ -295,9 +270,13 @@ class _DockTabButtonState extends State<_DockTabButton>
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = context.folioTextPrimary;
+    final activeColor = context.isDark
+        ? FolioColors.darkOnPrimaryCta
+        : FolioColors.lightOnPrimaryCta;
     final inactiveColor = context.folioTextMuted;
-    final badgeColor = context.isDark ? FolioColors.rose : FolioColors.roseLight;
+    final badgeColor = context.isDark
+        ? FolioColors.rose
+        : FolioColors.roseLight;
     final iconColor = widget.selected ? activeColor : inactiveColor;
     final badgeCount = widget.item.badgeCount;
 
@@ -310,79 +289,85 @@ class _DockTabButtonState extends State<_DockTabButton>
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ScaleTransition(
-                scale: _popScale,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Icon(
-                      widget.selected
-                          ? widget.item.activeIcon
-                          : widget.item.icon,
-                      size: 20,
-                      color: iconColor,
-                    ),
-                    if (badgeCount > 0)
-                      Positioned(
-                        right: -10,
-                        top: -5,
-                        child: Container(
-                          constraints: const BoxConstraints(
-                            minWidth: 16,
-                            minHeight: 16,
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 3.5),
-                          decoration: BoxDecoration(
-                            color: badgeColor,
-                            borderRadius: BorderRadius.circular(
-                              FolioRadius.pill,
+        child: Transform.translate(
+          offset: Offset(0, widget.selected ? -3 : 0),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ScaleTransition(
+                  scale: _popScale,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(
+                        widget.selected
+                            ? widget.item.activeIcon
+                            : widget.item.icon,
+                        size: 20,
+                        color: iconColor,
+                      ),
+                      if (badgeCount > 0)
+                        Positioned(
+                          right: -10,
+                          top: -5,
+                          child: Container(
+                            constraints: const BoxConstraints(
+                              minWidth: 16,
+                              minHeight: 16,
                             ),
-                            border: Border.all(
-                              color: widget.badgeCutoutColor,
-                              width: 1.5,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 3.5,
                             ),
-                          ),
-                          child: Center(
-                            child: Text(
-                              badgeCount > 9 ? '9+' : '$badgeCount',
-                              maxLines: 1,
-                              softWrap: false,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
-                                height: 1.0,
-                              ).tabular,
+                            decoration: BoxDecoration(
+                              color: badgeColor,
+                              borderRadius: BorderRadius.circular(
+                                FolioRadius.pill,
+                              ),
+                              border: Border.all(
+                                color: widget.badgeCutoutColor,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Center(
+                              child: Text(
+                                badgeCount > 9 ? '9+' : '$badgeCount',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.0,
+                                ).tabular,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 3),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  widget.item.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(
-                    fontFamily: FolioTypography.fontFamily,
-                    fontSize: 10.5,
-                    fontWeight:
-                        widget.selected ? FontWeight.w600 : FontWeight.w500,
-                    letterSpacing: 0.1,
-                    color: iconColor,
-                    height: 1.0,
+                    ],
                   ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.item.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontFamily: FolioTypography.fontFamily,
+                      fontSize: 10.5,
+                      fontWeight: widget.selected
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      letterSpacing: 0.1,
+                      color: iconColor,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

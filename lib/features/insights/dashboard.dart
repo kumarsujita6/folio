@@ -1,33 +1,33 @@
-import '../../core/ui/folio_toast.dart';
-import '../standard/activity.dart';
-import '../standard/planning.dart';
-import '../../core/ui/privacy_curtain.dart';
-import '../banks/widgets/bank_form_sheet.dart';
-import '../loans/widgets/loan_form_sheet.dart';
-import '../cards/widgets/card_form_sheet.dart';
-import '../shell/demo_vault.dart';
-import '../statements/statement_import_coordinator.dart';
-import '../sms/screens/discover_screen.dart';
-
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter_motion_kit/flutter_motion_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/folio_colors.dart';
 import '../../core/theme/folio_theme.dart';
-import '../../core/theme/folio_tokens.dart';
 import '../../core/ui/folio_floating_dock.dart';
+import '../../core/ui/folio_toast.dart';
+import '../../core/ui/privacy_curtain.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../data/db/app_database.dart';
 import '../../data/providers/folio_providers.dart';
+import '../banks/widgets/bank_form_sheet.dart';
+import '../cards/domain/billing_cycle_utils.dart';
 import '../cards/screens/card_detail_screen.dart';
-import '../cards/widgets/odometer_amount.dart';
+import '../cards/widgets/card_form_sheet.dart';
 import '../cards/widgets/upi_pay_sheet.dart';
 import '../loans/emi_action.dart';
 import '../loans/screens/loan_detail_screen.dart';
+import '../loans/widgets/loan_form_sheet.dart';
 import '../settings/screens/settings_screen.dart';
+import '../shell/demo_vault.dart';
+import '../sms/screens/discover_screen.dart';
 import '../sms/widgets/sms_review_sheet.dart';
+import '../standard/activity.dart';
+import '../standard/planning.dart';
+import '../statements/statement_import_coordinator.dart';
 import 'plot.dart';
 import 'portfolio.dart';
 
@@ -179,6 +179,113 @@ class _DashboardState extends ConsumerState<Dashboard> {
     );
   }
 
+  Future<void> payBill(Portfolio p) async {
+    final bills = {
+      for (final card in p.cards)
+        card: BillingCycleUtils.resolveCardCycle(
+          card,
+          now: p.today,
+        ).remainingDue,
+    }..removeWhere((_, due) => due <= 0);
+    if (bills.isEmpty) {
+      FolioToast.info(context, 'No outstanding card bills.');
+      return;
+    }
+    final card = bills.length == 1
+        ? bills.keys.first
+        : await showDialog<CreditCardEntry>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+              title: const Text('Choose a bill'),
+              children: [
+                for (final bill in bills.entries)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(ctx, bill.key),
+                    child: Text(
+                      '${bill.key.bankName} \u2022\u2022 ${bill.key.last4}\n${CurrencyFormatter.formatInr(bill.value)}',
+                      style: type.bodyMedium!.tabular,
+                    ),
+                  ),
+              ],
+            ),
+          );
+    if (card != null && mounted) {
+      await UpiPaySheet.show(
+        context,
+        card: card,
+        remainingAmount: bills[card]!,
+      );
+    }
+  }
+
+  Future<void> quickEntry(Portfolio p, {required bool transfer}) async {
+    try {
+      if (transfer) {
+        if (p.banks.length < 2) {
+          FolioToast.info(
+            context,
+            'Add two bank accounts to record a transfer.',
+          );
+          return;
+        }
+        await planTransfer(context, ref, p);
+      } else {
+        await addCashEntry(context, ref.read(appDatabaseProvider), false);
+      }
+    } catch (_) {
+      if (mounted) FolioToast.error(context, 'Check the details and amount.');
+    }
+  }
+
+  Widget actions(Portfolio p) {
+    Widget tile(
+      String label,
+      IconData icon,
+      VoidCallback action, {
+      bool primary = false,
+    }) => Expanded(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: 92,
+          child: TactileActionTile(
+            icon: icon,
+            label: label,
+            onTap: action,
+            isPrimary: primary,
+            accentColor: FolioColors.roseLight,
+          ),
+        ),
+      ),
+    );
+    return Row(
+      spacing: FolioSpacing.xxs,
+      children: [
+        tile(
+          'Pay Bill',
+          LucideIcons.creditCard,
+          () => payBill(p),
+          primary: true,
+        ),
+        tile(
+          'Add Spend',
+          LucideIcons.plus,
+          () => quickEntry(p, transfer: false),
+        ),
+        tile(
+          'Transfer',
+          LucideIcons.arrowLeftRight,
+          () => quickEntry(p, transfer: true),
+        ),
+        tile(
+          'Import PDF',
+          LucideIcons.fileText,
+          () => StatementImportCoordinator.pickAndImport(context, ref),
+        ),
+      ],
+    );
+  }
+
   List<Widget> overview(Portfolio p) {
     final pending = ref.watch(pendingSmsUpdatesProvider).updates;
     final buffer = p.buffer;
@@ -299,18 +406,36 @@ class _DashboardState extends ConsumerState<Dashboard> {
             : 'SAFE TO SPEND',
       ),
       const SizedBox(height: 4),
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
-        child: OdometerAmount(
-          amount: (buffer?.abs() ?? p.due) / 100,
-          style: type.displayMedium!.copyWith(
-            letterSpacing: -2,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+      ValueListenableBuilder<bool>(
+        valueListenable: hiddenVault,
+        builder: (context, hidden, _) {
+          if (hidden) {
+            return Text('\u2022\u2022\u2022\u2022', style: type.displayMedium);
+          }
+          final amount = (buffer?.abs() ?? p.due) / 100;
+          final parts = CurrencyFormatter.formatInr(
+            amount,
+            forceDecimals: true,
+          ).split('.');
+          return SplitDecimalAmount(
+            value: amount,
+            wholeFormattedText: parts.first,
+            decimalText: '.${parts.last}',
+            wholeStyle: type.displayMedium!.tabular.copyWith(
+              letterSpacing: -2,
+              fontWeight: FontWeight.w700,
+            ),
+            decimalStyle: type.headlineSmall!.tabular.copyWith(
+              color: context.folioTextSecondary,
+            ),
+          );
+        },
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: FolioSpacing.sm),
+      if (!widget.demo) ...[
+        actions(p),
+        const SizedBox(height: FolioSpacing.md),
+      ],
       if (buffer == null)
         Align(
           alignment: Alignment.centerLeft,
@@ -321,22 +446,37 @@ class _DashboardState extends ConsumerState<Dashboard> {
           ),
         )
       else ...[
-        Text(
-          p.firstGap != null
-              ? 'First shortfall \u00B7 ${_day(p.firstGap!.date.isBefore(p.today) ? p.today : p.firstGap!.date)} \u00B7 ${p.label(p.firstGap!)}'
-              : 'Committed  ${_money(p.due)}',
-          style: type.titleMedium!.tabular.copyWith(color: color),
-        ),
-        const SizedBox(height: 16),
-        Plot(
-          kind: PlotKind.coverage,
-          values: [p.cash.clamp(0, 0x7fffffffffffffff), p.due],
-          labels: [
-            'Liquid cash   ${_money(p.cash)}',
-            'Total due   ${_money(p.due)}',
+        Row(
+          spacing: FolioSpacing.sm,
+          children: [
+            if (p.due > 0)
+              RadialTickGauge(
+                size: 68,
+                tickLength: 7,
+                tickWidth: 2,
+                tickCount: 36,
+                progress: (p.cash / p.due).clamp(0.0, 1.0),
+                activeColor: Theme.of(context).colorScheme.secondary,
+                centerBuilder: (_, v) => Text(
+                  '${(100 * v).round()}%',
+                  style: type.labelSmall!.tabular,
+                ),
+              ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (p.due > 0) small('Bill coverage'),
+                  Text(
+                    p.firstGap != null
+                        ? 'First shortfall \u00B7 ${_day(p.firstGap!.date.isBefore(p.today) ? p.today : p.firstGap!.date)} \u00B7 ${p.label(p.firstGap!)}'
+                        : 'Committed  ${_money(p.due)}',
+                    style: type.titleMedium!.tabular.copyWith(color: color),
+                  ),
+                ],
+              ),
+            ),
           ],
-          selected: coverage,
-          onSelect: (v) => setState(() => coverage = v),
         ),
       ],
       const SizedBox(height: 20),
@@ -369,6 +509,17 @@ class _DashboardState extends ConsumerState<Dashboard> {
         title: const Text('See calculation'),
         trailing: const Icon(LucideIcons.chevronDown),
         children: [
+          if (buffer != null)
+            Plot(
+              kind: PlotKind.coverage,
+              values: [p.cash.clamp(0, 0x7fffffffffffffff), p.due],
+              labels: [
+                'Liquid cash   ${_money(p.cash)}',
+                'Total due   ${_money(p.due)}',
+              ],
+              selected: coverage,
+              onSelect: (v) => setState(() => coverage = v),
+            ),
           ListTile(
             title: Text(
               'Cash ${_money(p.cash)} less reserve ${_money(p.reserve)} and bills ${_money(p.due)}',

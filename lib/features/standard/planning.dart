@@ -1,16 +1,75 @@
 import 'package:drift/drift.dart'
     show Value, OrderingTerm, BooleanExpressionOperators;
+import 'package:flutter_motion_kit/flutter_motion_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/db/app_database.dart';
-import '../../data/providers/folio_providers.dart';
 import '../../core/theme/folio_tokens.dart';
 import '../../core/ui/folio_toast.dart';
-import '../sms/domain/discovery.dart';
+import '../../core/ui/money_controls.dart';
+import '../../core/utils/currency_formatter.dart';
+import '../../core/utils/money.dart';
+import '../../data/db/app_database.dart';
+import '../../data/providers/folio_providers.dart';
 import '../insights/portfolio.dart';
+import '../sms/domain/discovery.dart';
 import 'activity.dart';
 import 'ledger.dart';
+
+Future<int?> chooseBank(
+  BuildContext context,
+  WidgetRef ref,
+  String title,
+) async {
+  final accounts = ref.read(bankAccountsProvider).value ?? [];
+  return showDialog<int>(
+    context: context,
+    builder: (c) => SimpleDialog(
+      title: Text(title),
+      children: [
+        for (final b in accounts)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(c, b.id),
+            child: Text('${b.accountNickname} \u00B7 ${b.last4}'),
+          ),
+        SimpleDialogOption(
+          onPressed: () => Navigator.pop(c, 0),
+          child: const Text('Unassigned'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> planTransfer(
+  BuildContext context,
+  WidgetRef ref,
+  Portfolio p,
+) async {
+  final from = await chooseBank(context, ref, 'From account');
+  if (!context.mounted || from == null || from == 0) return;
+  final to = await chooseBank(context, ref, 'To account');
+  if (!context.mounted || to == null || to == 0 || from == to) return;
+  final f = await fields(context, 'Simulate a transfer', ['Amount (INR)']);
+  if (f == null || !context.mounted) return;
+  final amount = positive(f.first);
+  final gaps = p.gaps(simulation: {from: -amount, to: amount});
+  final warnings = gaps.entries
+      .map(
+        (g) =>
+            '${p.banks.firstWhere((b) => b.id == g.key).accountNickname} short ${money(g.value.$2)} on ${day(g.value.$1.date)}',
+      )
+      .join('\n');
+  if (await agree(
+        context,
+        'Simulation only',
+        '${warnings.isEmpty ? "No scheduled gap on known accounts" : warnings}\nUnassigned bills excluded. Record only if you already transferred this money.',
+        'Record in ledger',
+      ) &&
+      context.mounted) {
+    await ref.read(folioRepositoryProvider).transfer(from, to, amount / 100);
+  }
+}
 
 class Planning extends ConsumerStatefulWidget {
   const Planning({super.key});
@@ -89,7 +148,7 @@ class _PlanningState extends ConsumerState<Planning> {
         ? (double.parse(values.last) * 100).round().toString()
         : '';
     if (['income', 'recurring'].contains(kind)) {
-      final id = await bank('Choose an account');
+      final id = await chooseBank(context, ref, 'Choose an account');
       if (id == null) return;
       owner = id.toString();
     }
@@ -106,27 +165,6 @@ class _PlanningState extends ConsumerState<Planning> {
             at: at,
           ),
         );
-  }
-
-  Future<int?> bank(String title) async {
-    final accounts = ref.read(bankAccountsProvider).value ?? [];
-    return showDialog<int>(
-      context: context,
-      builder: (c) => SimpleDialog(
-        title: Text(title),
-        children: [
-          for (final b in accounts)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(c, b.id),
-              child: Text('${b.accountNickname} \u00B7 ${b.last4}'),
-            ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(c, 0),
-            child: const Text('Unassigned'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> loan() async {
@@ -163,32 +201,6 @@ class _PlanningState extends ConsumerState<Planning> {
         ],
       ),
     );
-  }
-
-  Future<void> transfer(Portfolio p) async {
-    final from = await bank('From account');
-    if (!mounted || from == null || from == 0) return;
-    final to = await bank('To account');
-    if (!mounted || to == null || to == 0 || from == to) return;
-    final f = await fields(context, 'Simulate a transfer', ['Amount (INR)']);
-    if (f == null || !mounted) return;
-    final amount = positive(f.first);
-    final gaps = p.gaps(simulation: {from: -amount, to: amount});
-    final warnings = gaps.entries
-        .map(
-          (g) =>
-              '${p.banks.firstWhere((b) => b.id == g.key).accountNickname} short ${money(g.value.$2)} on ${day(g.value.$1.date)}',
-        )
-        .join('\n');
-    if (await agree(
-          context,
-          'Simulation only',
-          '${warnings.isEmpty ? "No scheduled gap on known accounts" : warnings}\nUnassigned bills excluded. Record only if you already transferred this money.',
-          'Record in ledger',
-        ) &&
-        mounted) {
-      await ref.read(folioRepositoryProvider).transfer(from, to, amount / 100);
-    }
   }
 
   Future<void> status(StandardRow r, String value) async {
@@ -256,7 +268,7 @@ class _PlanningState extends ConsumerState<Planning> {
                       child: const Text('Loan simulator'),
                     ),
                     TextButton(
-                      onPressed: () => run(() => transfer(p)),
+                      onPressed: () => run(() => planTransfer(context, ref, p)),
                       child: const Text('Simulate transfer'),
                     ),
                   ],
@@ -272,7 +284,11 @@ class _PlanningState extends ConsumerState<Planning> {
                           'Unassigned',
                     ),
                     onTap: () async {
-                      final id = await bank('Funding account');
+                      final id = await chooseBank(
+                        context,
+                        ref,
+                        'Funding account',
+                      );
                       if (id != null) {
                         await (db.update(
                           db.creditCards,
@@ -349,6 +365,11 @@ class _PlanningState extends ConsumerState<Planning> {
                                 trailing: PopupMenuButton<String>(
                                   itemBuilder: (_) => [
                                     for (final action in [
+                                      if (r.kind == 'goal' &&
+                                          r.status == 'active' &&
+                                          used >= 0 &&
+                                          used < r.paise!)
+                                        'Contribute',
                                       'Pause',
                                       'Resume',
                                       'Remove',
@@ -359,6 +380,19 @@ class _PlanningState extends ConsumerState<Planning> {
                                       ),
                                   ],
                                   onSelected: (a) async {
+                                    if (a == 'Contribute') {
+                                      await showModalBottomSheet<void>(
+                                        context: context,
+                                        isScrollControlled: true,
+                                        useSafeArea: true,
+                                        showDragHandle: true,
+                                        builder: (_) => _GoalContribution(
+                                          goal: r,
+                                          saved: used,
+                                        ),
+                                      );
+                                      return;
+                                    }
                                     if (a == 'Remove' &&
                                         !await agree(
                                           context,
@@ -432,6 +466,140 @@ class _PlanningState extends ConsumerState<Planning> {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _GoalContribution extends ConsumerStatefulWidget {
+  const _GoalContribution({required this.goal, required this.saved});
+  final StandardRow goal;
+  final int saved;
+  @override
+  ConsumerState<_GoalContribution> createState() => _GoalContributionState();
+}
+
+class _GoalContributionState extends ConsumerState<_GoalContribution> {
+  final input = TextEditingController();
+  bool busy = false;
+  int? recorded;
+  @override
+  void dispose() {
+    input.dispose();
+    super.dispose();
+  }
+
+  Future<void> save(int amount) async {
+    if (busy) return;
+    setState(() => busy = true);
+    final db = ref.read(appDatabaseProvider);
+    final goal = widget.goal;
+    try {
+      // Only advance the exact active goal reviewed in this sheet.
+      final count =
+          await (db.update(db.standardRecords)..where(
+                (r) =>
+                    r.kind.equals('goal') &
+                    r.token.equals(goal.token) &
+                    r.status.equals('active') &
+                    r.owner.equals(goal.owner) &
+                    r.paise.equals(goal.paise!) &
+                    r.payload.equals(goal.payload),
+              ))
+              .write(
+                StandardRecordsCompanion(
+                  owner: Value((widget.saved + amount).toString()),
+                ),
+              );
+      if (!mounted) return;
+      if (count == 1) {
+        setState(() => recorded = amount);
+      } else {
+        FolioToast.warning(
+          context,
+          'Goal changed. Reopen it to check progress.',
+        );
+      }
+    } catch (_) {
+      if (mounted) FolioToast.error(context, 'Could not update the goal.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final goal = widget.goal;
+    final target = goal.paise!;
+    final left = target - widget.saved;
+    final paid = recorded;
+    if (paid != null) {
+      return MoneyReceipt(
+        title: 'Savings recorded',
+        amount: paid / 100,
+        subtitle: goal.payload,
+        progressLabel: 'Goal progress',
+        progress: (widget.saved + paid) / target,
+        rows: [
+          ReceiptSummaryRow(
+            label: 'Saved',
+            value: CurrencyFormatter.formatInr((widget.saved + paid) / 100),
+          ),
+          ReceiptSummaryRow(
+            label: 'Remaining',
+            value: CurrencyFormatter.formatInr((left - paid) / 100),
+          ),
+        ],
+      );
+    }
+    final raw = input.text;
+    final amount = RegExp(r'^\d{1,10}(?:\.\d{1,2})?$').hasMatch(raw)
+        ? Money.paise(double.parse(raw))
+        : 0;
+    final type = Theme.of(context).textTheme;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(FolioSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: FolioSpacing.xs,
+          children: [
+            Text(goal.payload, style: type.titleLarge),
+            Text(
+              '${CurrencyFormatter.formatInr(left / 100)} left. Record money already saved. Bank balances stay unchanged.',
+              style: type.bodyMedium!.tabular,
+            ),
+            TextField(
+              controller: input,
+              keyboardType: TextInputType.none,
+              enabled: !busy,
+              style: type.titleLarge!.tabular,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: 'Contribution',
+                prefixText: '\u20B9 ',
+                errorText: amount > left ? 'Exceeds the remaining goal' : null,
+              ),
+            ),
+            IgnorePointer(
+              ignoring: busy,
+              child: MoneyControls(
+                controller: input,
+                limit: left / 100,
+                onChanged: () => setState(() {}),
+              ),
+            ),
+            FilledButton(
+              onPressed: busy || amount <= 0 || amount > left
+                  ? null
+                  : () => save(amount),
+              child: Text(
+                'Save ${CurrencyFormatter.formatInr(amount / 100)}',
+                style: type.labelLarge!.tabular,
+              ),
+            ),
+          ],
         ),
       ),
     );

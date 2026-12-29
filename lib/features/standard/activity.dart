@@ -90,6 +90,35 @@ int positive(String s) {
   return Money.paise(double.parse(s));
 }
 
+Future<void> addCashEntry(
+  BuildContext context,
+  AppDatabase db,
+  bool credit,
+) async {
+  final f = await fields(context, credit ? 'Cash income' : 'Cash expense', [
+    'Merchant or source',
+    'Amount (INR)',
+    'Category',
+  ]);
+  if (f == null) return;
+  final label = safeParty(f.first), category = safeParty(f.last);
+  if (label == null || category == null) throw const FormatException();
+  final now = DateTime.now();
+  await db
+      .into(db.standardRecords)
+      .insert(
+        StandardRecordsCompanion.insert(
+          kind: 'cash',
+          token: now.microsecondsSinceEpoch.toString(),
+          at: now,
+          owner: const Value('Cash'),
+          paise: Value(positive(f[1]) * (credit ? 1 : -1)),
+          payload: Value(label),
+          status: Value(category),
+        ),
+      );
+}
+
 class ActivityScreen extends ConsumerStatefulWidget {
   const ActivityScreen({super.key, this.ask = false});
   final bool ask;
@@ -278,31 +307,6 @@ class _ActivityState extends ConsumerState<ActivityScreen> {
     }
   }
 
-  Future<void> add(bool credit) async {
-    final f = await fields(context, credit ? 'Cash income' : 'Cash expense', [
-      'Merchant or source',
-      'Amount (INR)',
-      'Category',
-    ]);
-    if (f == null) return;
-    final label = safeParty(f.first), category = safeParty(f.last);
-    if (label == null || category == null) throw const FormatException();
-    final now = DateTime.now();
-    await db
-        .into(db.standardRecords)
-        .insert(
-          StandardRecordsCompanion.insert(
-            kind: 'cash',
-            token: now.microsecondsSinceEpoch.toString(),
-            at: now,
-            owner: const Value('Cash'),
-            paise: Value(positive(f[1]) * (credit ? 1 : -1)),
-            payload: Value(label),
-            status: Value(category),
-          ),
-        );
-  }
-
   Future<void> csv(bool export, List<Entry> visible) async {
     final picker = ref.read(platformChannelProvider);
     if (export) {
@@ -463,7 +467,10 @@ class _ActivityState extends ConsumerState<ActivityScreen> {
                                   children: [
                                     for (final credit in [false, true])
                                       TextButton(
-                                        onPressed: () => run(() => add(credit)),
+                                        onPressed: () => run(
+                                          () =>
+                                              addCashEntry(context, db, credit),
+                                        ),
                                         child: Text(
                                           credit
                                               ? '+ Cash income'

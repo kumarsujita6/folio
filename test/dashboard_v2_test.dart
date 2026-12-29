@@ -1,18 +1,21 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter_motion_kit/flutter_motion_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:folio/core/theme/folio_theme.dart';
 import 'package:folio/core/ui/folio_floating_dock.dart';
+import 'package:folio/core/ui/privacy_curtain.dart';
 import 'package:folio/data/db/app_database.dart';
 import 'package:folio/data/db/sample_data.dart';
 import 'package:folio/data/providers/folio_providers.dart';
-import 'package:folio/features/insights/portfolio.dart';
-import 'package:folio/features/statements/parser/transaction_extractor.dart';
-import 'package:folio/features/insights/plot.dart';
-import 'package:folio/features/shell/home_shell.dart';
 import 'package:folio/features/cards/widgets/upi_pay_sheet.dart';
+import 'package:folio/features/insights/plot.dart';
+import 'package:folio/features/insights/portfolio.dart';
+import 'package:folio/features/shell/home_shell.dart';
+import 'package:folio/features/standard/planning.dart';
+import 'package:folio/features/statements/parser/transaction_extractor.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _Settings extends AppSettingsNotifier {
   @override
@@ -178,9 +181,22 @@ void main() {
       await tap('Custom');
       await tester.enterText(find.byType(TextField).first, '34.56');
       await tester.pump();
+      expect(find.text('Pay \u20B934.56'), findsOneWidget);
       await tap('Log Payment');
       expect(find.text('\u20B934.56'), findsOneWidget);
       expect(find.text('Record payment'), findsOneWidget);
+      await tester.ensureVisible(find.text('No bank deduction'));
+      await tester.pumpAndSettle();
+      await tap('No bank deduction');
+      await tap('HDFC Bank \u2022\u2022 4821');
+      expect(find.byType(WalletPocketCarousel), findsOneWidget);
+      await tester.ensureVisible(find.text('Record payment'));
+      await tester.pumpAndSettle();
+      await tap('Record payment');
+      await tester.tap(find.textContaining('Record missing debit'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TransactionSuccessStage), findsOneWidget);
+      expect(find.text('\u20B934.56'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       container.dispose();
@@ -190,6 +206,74 @@ void main() {
       await closing;
     },
   );
+
+  testWidgets('Savings keypad and ruler update only the selected goal', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await db
+        .into(db.standardRecords)
+        .insert(
+          StandardRecordsCompanion.insert(
+            kind: 'goal',
+            token: 'sample',
+            at: DateTime.now(),
+            payload: const Value('Test goal'),
+            owner: const Value('1000'),
+            paise: const Value(10000),
+          ),
+        );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appDatabaseProvider.overrideWithValue(db)],
+        child: MaterialApp(theme: FolioTheme.light(), home: const Planning()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('Test goal'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    Future<void> tap(String label) async {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Contribute');
+    await tester.drag(
+      find.byType(HorizontalRulerSlider),
+      const Offset(-100, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Save \u20B90'), findsNothing);
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    await tap('2');
+    await tap('5');
+    await tap('Save \u20B925');
+    expect(
+      tester
+          .widget<TransactionSuccessStage>(find.byType(TransactionSuccessStage))
+          .progress,
+      .35,
+    );
+    await tap('Done');
+    expect((await db.select(db.standardRecords).getSingle()).owner, '3500');
+    expect(await db.select(db.bankTransactions).get(), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 100));
+    final closing = db.close();
+    await tester.pump(const Duration(milliseconds: 100));
+    await closing;
+  });
 
   for (final width in [320.0, 360.0, 412.0]) {
     for (final dark in [false, true]) {
@@ -229,6 +313,20 @@ void main() {
           await SampleData.seed(db);
           await tester.pump(const Duration(milliseconds: 200));
           await tester.pumpAndSettle();
+          expect(find.byType(SplitDecimalAmount), findsOneWidget);
+          expect(find.byType(TactileActionTile), findsNWidgets(4));
+          expect(find.byType(RadialTickGauge), findsOneWidget);
+          expect(find.byType(LiquidGlassSurface), findsWidgets);
+          expect(
+            tester.getBottomLeft(find.byType(ListView).first).dy,
+            lessThan(tester.getTopLeft(find.byType(FolioFloatingDock)).dy),
+          );
+          hiddenVault.value = true;
+          await tester.pump();
+          expect(find.byType(SplitDecimalAmount), findsNothing);
+          expect(find.text('\u2022\u2022\u2022\u2022'), findsOneWidget);
+          hiddenVault.value = false;
+          await tester.pump();
           await tester.drag(find.byType(ListView).first, const Offset(0, -480));
           await tester.pumpAndSettle();
           expect(find.text('Try demo'), findsNothing);

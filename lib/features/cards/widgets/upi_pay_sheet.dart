@@ -1,14 +1,17 @@
 import 'package:drift/drift.dart'
     show BooleanExpressionOperators, ComparableExpr;
 import 'package:flutter/services.dart';
+import 'package:flutter_motion_kit/flutter_motion_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/services/platform_channel_service.dart';
+import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
-import '../../../core/theme/folio_tokens.dart';
 import '../../../core/ui/folio_toast.dart';
+import '../../../core/ui/money_controls.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
@@ -48,6 +51,7 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
   final custom = TextEditingController(), note = TextEditingController();
   int selection = 0;
   int? bank;
+  MoneyReceipt? receipt;
   DateTime date = DateTime.now();
   bool busy = false, awaitingReturn = false, returned = false;
   List<UpiAppInfo> apps = [];
@@ -171,6 +175,7 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
     setState(() => busy = true);
     try {
       int? existing;
+      String source = 'None';
       if (bank != null) {
         final db = ref.read(appDatabaseProvider);
         final rows =
@@ -188,6 +193,7 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
           db.bankAccounts,
         )..where((b) => b.id.equals(bank!))).getSingle();
         if (!mounted) return;
+        source = '\u2022\u2022 ${account.last4}';
         final choice = await showDialog<int>(
           context: context,
           builder: (ctx) => SimpleDialog(
@@ -236,8 +242,26 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
         return;
       }
       HapticFeedback.selectionClick();
-      FolioToast.success(context, 'Payment recorded');
-      Navigator.pop(context);
+      setState(
+        () => receipt = MoneyReceipt(
+          title: 'Payment recorded',
+          amount: amount,
+          subtitle: card.bankName,
+          progressLabel: 'Cycle paid',
+          progress: (card.paidAmount + amount) / (card.paidAmount + full),
+          rows: [
+            ReceiptSummaryRow(
+              label: 'Card',
+              value: '\u2022\u2022 ${card.last4}',
+            ),
+            ReceiptSummaryRow(label: 'Bank', value: source),
+            ReceiptSummaryRow(
+              label: 'Bill left',
+              value: CurrencyFormatter.formatInr(Money.remaining(full, amount)),
+            ),
+          ],
+        ),
+      );
     } catch (_) {
       if (mounted) {
         FolioToast.error(
@@ -265,9 +289,15 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (receipt != null) return receipt!;
     final banks = ref.watch(bankAccountsProvider).value ?? <BankAccountEntry>[];
     final type = Theme.of(context).textTheme;
     final can = valid && !busy;
+    final selected = banks.indexWhere((b) => b.id == bank);
+    final payLabel = valid
+        ? 'Pay ${CurrencyFormatter.formatInr(amount)}'
+        : 'Pay';
+
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
@@ -326,14 +356,12 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                   ),
               ],
             ),
-            if (selection == 2)
+            if (selection == 2) ...[
               TextField(
                 controller: custom,
+                keyboardType: TextInputType.none,
                 enabled: !busy,
                 style: type.titleLarge!.tabular,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: 'Amount',
@@ -343,6 +371,22 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                       : 'Enter up to \u20B9${Money.edit(full)} with at most 2 decimals',
                 ),
               ),
+              IgnorePointer(
+                ignoring: busy,
+                child: MoneyControls(
+                  controller: custom,
+                  limit: full,
+                  onChanged: () => setState(() {}),
+                ),
+              ),
+              if (!logging && vpa.isNotEmpty)
+                Text('Verify $vpa and the recipient in your UPI app.'),
+              if (!logging)
+                FilledButton(
+                  onPressed: can ? () => launch(direct: vpa.isNotEmpty) : null,
+                  child: Text(payLabel, style: type.labelLarge!.tabular),
+                ),
+            ],
             const SizedBox(height: 16),
             if (logging) ...[
               if (returned)
@@ -362,7 +406,37 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                       ),
                   ],
                 ),
+              if (selected >= 0)
+                IgnorePointer(
+                  ignoring: busy,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: 330,
+                      child: WalletPocketCarousel(
+                        selectedIndex: selected,
+                        onSelected: (i) => setState(() => bank = banks[i].id),
+                        accentColor: context.folioAccent,
+                        cards: [
+                          for (final b in banks)
+                            WalletPocketCard(
+                              id: b.id.toString(),
+                              title: b.bankName,
+                              subtitle: b.accountNickname,
+                              last4: b.last4,
+                              gradientColors: const [
+                                FolioColors.darkTextMuted,
+                                FolioColors.darkSurfaceHighest,
+                              ],
+                              badgeLabel: 'Bank',
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               DropdownButtonFormField<int>(
+                key: ValueKey(bank),
                 isExpanded: true,
                 initialValue: bank != null && banks.any((b) => b.id == bank)
                     ? bank
@@ -382,7 +456,9 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                       ),
                     ),
                 ],
-                onChanged: (id) => setState(() => bank = id == 0 ? null : id),
+                onChanged: busy
+                    ? null
+                    : (id) => setState(() => bank = id == 0 ? null : id),
               ),
               if (bank != null)
                 const Text(
@@ -411,7 +487,7 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                 child: const Text('Record payment'),
               ),
             ] else ...[
-              if (vpa.isNotEmpty) ...[
+              if (vpa.isNotEmpty && selection != 2) ...[
                 Text('Verify $vpa and the recipient in your UPI app.'),
                 FilledButton(
                   onPressed: can ? () => launch(direct: true) : null,
@@ -437,7 +513,7 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                   ),
                 ],
               ),
-              if (apps.isEmpty)
+              if (apps.isEmpty && selection != 2)
                 OutlinedButton(
                   onPressed: can ? () => launch() : null,
                   child: const Text('Choose payment app'),
