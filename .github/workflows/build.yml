@@ -103,7 +103,7 @@ jobs:
       github.repository == 'kumarsujita6/folio' &&
       ((github.event_name == 'workflow_dispatch' && !inputs.native_only && github.actor == github.repository_owner &&
       github.ref == 'refs/heads/candidate/standard-3.0.0') ||
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.actor == github.repository_owner))
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && github.actor == github.repository_owner))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -194,9 +194,9 @@ jobs:
               unzip -Z1 "$file" "lib/$arch/libapp.so" "lib/$arch/libflutter.so"
             done
             case "$file" in
-              *arm64-v8a.apk) [[ $code == 4018 && "$abi" == "native-code: arm64-v8a" ]] ;;
-              *armeabi-v7a.apk) [[ $code == 3018 && "$abi" == "native-code: armeabi-v7a" ]] ;;
-              *) [[ $code == 2018 ]] && [[ "$abi" == "native-code: arm64-v8a armeabi-v7a" || "$abi" == "native-code: armeabi-v7a arm64-v8a" ]] ;;
+              *arm64-v8a.apk) [[ $code == 4019 && "$abi" == "native-code: arm64-v8a" ]] ;;
+              *armeabi-v7a.apk) [[ $code == 3019 && "$abi" == "native-code: armeabi-v7a" ]] ;;
+              *) [[ $code == 2019 ]] && [[ "$abi" == "native-code: arm64-v8a armeabi-v7a" || "$abi" == "native-code: armeabi-v7a arm64-v8a" ]] ;;
             esac
             permissions=$("$BUILD_TOOLS/aapt2" dump permissions "$file")
             if grep -Eq 'READ_MEDIA_IMAGES|QUERY_ALL_PACKAGES|SEND_SMS|READ_CONTACTS|READ_CALL_LOG' <<< "$permissions"; then exit 1; fi

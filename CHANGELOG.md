@@ -1,6 +1,6 @@
 # Changes
 
-## 3.0.0+2018 candidate
+## 3.0.0+2019 candidate
 
 - Schema 10 stores money in integer paise and links statement categories, payment history and independent debits. Legacy backups retain their rupee representation at the import boundary.
 - Manual updater checks require an exact checksum pair and Android signer and version verification. Direct IMAP was removed. Local PDF selection and Android sharing remain available.

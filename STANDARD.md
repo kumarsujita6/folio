@@ -1,8 +1,8 @@
 # Folio Standard 3.0.0 recovery checklist
 
-Work on candidate/standard-3.0.0. No public release or tag authorised. Never build Android or run Gradle locally. Keep the existing application ID com.folio.finance and only use synthetic fixtures.
+The Standard candidate was merged into main for signed Actions builds. No public release or tag authorised. Never build Android or run Gradle locally. Keep the existing application ID com.folio.finance and only use synthetic fixtures.
 
-- [x] Baseline 6444754. Schema 9. No unrelated changes. Flutter pub get passed. Both APKs in [v2 verification](https://github.com/kumarsujita6/folio/actions/runs/52480824150) share the same release certificate. Actual version codes 1017 and 2017 require universal code 2018.
+- [x] Baseline 6444754. Schema 9. No unrelated changes. Flutter pub get passed. Both APKs in [v2 verification](https://github.com/kumarsujita6/folio/actions/runs/52480824150) share the same release certificate. Actual version codes 1017 and 2017 require a universal code above 2017.
 - [ ] Privacy and lock. lib/app.dart, lib/core, android and test/security_guards_test.dart. No direct mail, fail closed, protect exports and updates.
 - [ ] Ledger migration, reconciliation, backup integrity. lib/data, lib/features/statements, test/standard_test.dart. Compare counts and totals.
 - [ ] Discovery, backfill, live work, review and consent. lib/features/sms, android. Verify replays and revocation.
@@ -22,7 +22,7 @@ Work on candidate/standard-3.0.0. No public release or tag authorised. Never bui
 
 - [x] Vault lifecycle fixes in lib/app.dart. Cached platform and notification handles for disposal. Deferred shared PDF delivery rechecks the lock and visibility. test/standard_vault_test.dart exercises failed authentication, retry, pending navigation, privacy, immediate relock, HTTP client denial during tab navigation and bounded local update history.
 - [x] test/standard_test.dart covers a 14-day Dec/Jan shortfall, per-account funding gaps, distinct reference replay, both settlement orders, payment undo, stale balance edits, category restore and partial live scan overlap. Current EMI matching requires a lender receipt and one independent linked EMI debit. Enabling this automation requires separate consent. Restore now rejects missing paid amounts, conflicting ledger links and duplicate keys.
-- [x] Documentation, issue templates, synthetic screenshots and [nine-frame Flutter walkthrough](docs/walkthrough.gif). See [upgrade instructions](RELEASE.md) and [licensing review](SECURITY.md). The intended packages are Folio-v3.0.0.apk, Folio-v3.0.0-arm64-v8a.apk and Folio-v3.0.0-armeabi-v7a.apk with separate .sha256 files. Version 3.0.0+2018.
+- [x] Documentation, issue templates, synthetic screenshots and [nine-frame Flutter walkthrough](docs/walkthrough.gif). See [upgrade instructions](RELEASE.md) and [licensing review](SECURITY.md). The intended packages are Folio-v3.0.0.apk, Folio-v3.0.0-arm64-v8a.apk and Folio-v3.0.0-armeabi-v7a.apk with separate .sha256 files. Version 3.0.0+2019.
 - [ ] Full acceptance remains open. Finish removing double rupee interfaces, transaction corrections across all sources, discovery merge and split including SIM conflicts, incomplete loan terms, scheduled and failed mandates, historical partial EMI allocation and reversals.
 - [ ] Complete recurring anomaly review, rewards and waiver rules, budget rollover, advanced profile and chart filtering, profile backup controls, richer private widgets and end-to-end deletion and recovery coverage. Review data retention and confirm third-party distribution rights before publication.
 - [ ] Verify the exact signed build and hashes, v2 upgrade on ARM, background delivery and permission changes, reboot reminder timing, packet capture, NFC, simulated payment handlers, accessibility and device frame measurements. No physical-device approval or public release is implied.
