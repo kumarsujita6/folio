@@ -1,4 +1,5 @@
 import '../../shell/demo_vault.dart';
+import '../../standard/activity.dart' show fields;
 import '../../../core/ui/privacy_curtain.dart';
 import '../../sms/screens/discover_screen.dart';
 import '../../../core/services/platform_channel_service.dart';
@@ -290,7 +291,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   icon: LucideIcons.bellRing,
                   title: 'Due-Date Alerts',
                   subtitle: settings.remindersEnabled
-                      ? '5 days, 2 days & morning of due date'
+                      ? '${ref.watch(notificationServiceProvider).days.join(", ")} days before, 9 AM'
                       : 'Off or blocked by Android',
                   value: settings.remindersEnabled,
                   onChanged: (v) {
@@ -306,6 +307,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       'Check permission and the Due Date Reminders channel',
                   onTap: PlatformChannelService.notifications,
                 ),
+                if (settings.remindersEnabled)
+                  _SettingsActionRow(
+                    icon: LucideIcons.calendar,
+                    title: 'Reminder timing',
+                    subtitle:
+                        'Next scheduled \u00B7 ${ref.read(notificationServiceProvider).next?.toString().split(".").first ?? "no future alerts in this session"}',
+                    onTap: () async {
+                      final service = ref.read(notificationServiceProvider);
+                      final input = await fields(context, 'Days before due', [
+                        'First',
+                        'Second',
+                        'Third',
+                      ], initial: service.days.map((d) => '$d').toList());
+                      if (input == null || !context.mounted) return;
+                      final offsets =
+                          input
+                              .map((s) => int.tryParse(s) ?? -1)
+                              .toSet()
+                              .toList()
+                            ..sort((a, b) => b.compareTo(a));
+                      if (offsets.length != 3 ||
+                          offsets.first > 28 ||
+                          offsets.last < 0) {
+                        FolioToast.error(
+                          context,
+                          'Choose three different days from 0 through 28.',
+                        );
+                        return;
+                      }
+                      await ref.read(settingsServiceProvider).saveDays(offsets);
+                      service.days = offsets;
+                      if (!context.mounted) return;
+                      await ref
+                          .read(folioRepositoryProvider)
+                          .syncReminders(enabled: true);
+                      if (mounted) setState(() {});
+                    },
+                  ),
                 if (settings.remindersEnabled)
                   _SettingsActionRow(
                     icon: LucideIcons.bell,
@@ -676,6 +715,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       );
       if (confirmed != true || !mounted) return;
+      await ref.read(appSettingsProvider.notifier).setSmsSyncEnabled(false);
       await ref
           .read(folioRepositoryProvider)
           .importSnapshot(
@@ -726,6 +766,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     HapticFeedback.heavyImpact();
     setState(() => _busy = true);
     try {
+      await ref.read(appSettingsProvider.notifier).setSmsSyncEnabled(false);
       await ref.read(folioRepositoryProvider).clearAllData();
       if (!mounted) return;
       ref.invalidate(pendingSmsUpdatesProvider);

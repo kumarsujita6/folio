@@ -43,8 +43,18 @@ class Ledger {
  CASE WHEN paise<0 THEN 'expense' WHEN lower(payload) LIKE '%refund%' THEN 'refund' ELSE 'income' END
  FROM standard_records WHERE kind IN ('cash','csv') AND status!='removed'
  ), ledger AS (
- SELECT a.token,stamp,label,account,origin,coalesce(r.payload,a.category) AS cat,value,flow
- FROM activity a LEFT JOIN standard_records r ON r.kind='category' AND r.token=a.token)
+ SELECT a.token,stamp,coalesce(alias.payload,a.label) AS label,account,origin,
+ CASE WHEN a.token LIKE 'card:%' AND r.payload IS NOT NULL THEN a.category ELSE coalesce(r.payload,rule.payload,a.category) END AS cat,
+ a.value,flow FROM activity a
+ LEFT JOIN standard_records r ON r.kind='category' AND r.token=a.token
+ LEFT JOIN standard_records rule ON rule.kind='rule' AND rule.token=lower(trim(a.label)) AND rule.status='active'
+ LEFT JOIN standard_records alias ON alias.kind='alias' AND alias.token=lower(trim(a.label)) AND alias.status='active'
+ ), entries AS (
+ SELECT l.token,stamp,label,account,origin,cat,l.value+coalesce(s.paise,0) AS value,flow FROM ledger l
+ LEFT JOIN standard_records s ON s.kind='split' AND s.token=l.token
+ UNION ALL
+ SELECT l.token||'/split',stamp,label,account,origin,s.payload,-s.paise,flow FROM ledger l
+ JOIN standard_records s ON s.kind='split' AND s.token=l.token)
  """;
   Future<List<Entry>> page({
     String term = '',
@@ -54,10 +64,15 @@ class Ledger {
     int limit = 80,
   }) async {
     final needle = term.trim().toLowerCase();
+    final ref = await FolioRepository.fingerprint('INR settlement', needle);
+    final sms = await FolioRepository.fingerprint(
+      'INR settlement',
+      await FolioRepository.fingerprint('sms', needle),
+    );
     final rows = await db
         .customSelect(
-          '''$sql SELECT * FROM ledger WHERE stamp>=? AND stamp<? AND
-  instr(lower(label||' '||account||' '||origin||' '||cat||' '||flow||' '||date(stamp,'unixepoch','localtime')||' '||printf('%.2f',abs(value)/100.0)),?)>0
+          '''$sql SELECT * FROM entries WHERE stamp>=? AND stamp<? AND (
+  instr(lower(label||' '||account||' '||origin||' '||cat||' '||flow||' '||date(stamp,'unixepoch','localtime')||' '||printf('%.2f',abs(value)/100.0)),?)>0 OR token IN (SELECT 'bank:'||id FROM bank_transactions WHERE reference_id IN (?,?)))
   ORDER BY stamp DESC,token LIMIT ? OFFSET ?''',
           variables: [
             Variable.withInt((from?.millisecondsSinceEpoch ?? 0) ~/ 1000),
@@ -65,6 +80,8 @@ class Ledger {
               (to?.millisecondsSinceEpoch ?? 8640000000000000) ~/ 1000,
             ),
             Variable.withString(needle),
+            Variable.withString(ref),
+            Variable.withString(sms),
             Variable.withInt(limit),
             Variable.withInt(offset),
           ],
@@ -85,6 +102,41 @@ class Ledger {
           flow: row.read<String>('flow'),
         ),
     ];
+  }
+
+  Future<void> annotate(
+    Entry entry,
+    String kind,
+    String label, {
+    int? part,
+  }) async {
+    final value = safeParty(label);
+    if (value == null ||
+        entry.name.trim().isEmpty ||
+        !{'rule', 'alias', 'split'}.contains(kind)) {
+      throw const FormatException();
+    }
+    if (kind == 'split' &&
+        (entry.flow != 'expense' ||
+            part == null ||
+            part <= 0 ||
+            part >= -entry.paise ||
+            entry.key.endsWith('/split'))) {
+      throw const FormatException();
+    }
+    await db
+        .into(db.standardRecords)
+        .insertOnConflictUpdate(
+          StandardRecordsCompanion.insert(
+            kind: kind,
+            token: kind == 'split'
+                ? entry.key
+                : entry.name.trim().toLowerCase(),
+            at: DateTime.now(),
+            payload: Value(value),
+            paise: Value(part),
+          ),
+        );
   }
 
   Future<void> categorize(Entry e, String value, FolioRepository repo) =>

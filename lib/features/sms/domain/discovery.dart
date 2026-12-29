@@ -254,7 +254,203 @@ class Discovery {
         remindersEnabled: reminders,
       );
     }
+    if (auto) await settleConfirmedReferences(reminders: reminders);
   }
+
+  Future<bool> automaticSettlement() async =>
+      await (db.select(db.standardRecords)..where(
+            (r) =>
+                r.kind.equals('device') &
+                r.token.equals('settlement') &
+                r.status.equals('enabled'),
+          ))
+          .getSingleOrNull() !=
+      null;
+  Future<void> setSettlement(bool enabled) async {
+    await db
+        .into(db.standardRecords)
+        .insertOnConflictUpdate(
+          StandardRecordsCompanion.insert(
+            kind: 'device',
+            token: 'settlement',
+            at: DateTime.now(),
+            status: Value(enabled ? 'enabled' : 'disabled'),
+          ),
+        );
+  }
+
+  Future<void> settleConfirmedReferences({required bool reminders}) =>
+      db.transaction(() async {
+        if (!await automaticSettlement()) return;
+        final queued = await db.select(db.syncReviewItems).get();
+        final confirmations = <String, List<SmsParsedUpdate>>{};
+        for (final row in queued) {
+          final u = SmsParsedUpdate.fromReview(jsonDecode(row.payload));
+          if (u.source != 'sms' ||
+              u.type != SmsUpdateType.paymentConfirmation ||
+              u.referenceId == null ||
+              u.referenceId!.length < 8) {
+            continue;
+          }
+          (confirmations[u.referenceId!] ??= []).add(u);
+        }
+        for (final match in confirmations.entries.where(
+          (m) => m.value.length == 1,
+        )) {
+          final u = match.value.single;
+          final key = await SmsPaymentGuard.dedupeKeyForUpdate(u);
+          final guard = SmsPaymentGuard.evaluatePayment(
+            update: u,
+            dedupeKey: key,
+            cards: await db.select(db.creditCards).get(),
+            processedStatuses: await repo.getProcessedSmsKeyStatuses(),
+          );
+          final card = guard.card;
+          if (!guard.allowed ||
+              card == null ||
+              card.fundingBankId == null ||
+              card.activeStatementDate == null ||
+              card.activeDueDate == null) {
+            continue;
+          }
+          final digest = await FolioRepository.fingerprint(
+            'INR settlement',
+            match.key,
+          );
+          final entries = await (db.select(
+            db.bankTransactions,
+          )..where((r) => r.referenceId.equals(digest))).get();
+          if (entries.length != 1) continue;
+          final b = entries.single,
+              at = u.txDate ?? DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
+          if (b.direction != 'debit' ||
+              b.source != 'sms' ||
+              b.transferTag != null ||
+              b.accountId != card.fundingBankId ||
+              Money.paise(b.amount) != Money.paise(u.amount) ||
+              b.txDate.isBefore(card.activeStatementDate!) ||
+              b.txDate.difference(at).abs() > const Duration(hours: 48) ||
+              at.isAfter(DateTime.now()) ||
+              at.isAfter(card.activeDueDate!.add(const Duration(days: 1)))) {
+            continue;
+          }
+          if ((await (db.select(
+                    db.paymentHistory,
+                  )..where((p) => p.bankTxId.equals(b.id) & p.isReverted.not()))
+                  .get())
+              .isNotEmpty) {
+            continue;
+          }
+          final recorded = await repo.recordCardPaymentFromSms(
+            card: card,
+            amount: u.amount,
+            paidAt: at,
+            smsTimestamp: DateTime.fromMillisecondsSinceEpoch(u.smsDateMs),
+            referenceId: match.key,
+            sourceSmsKey: key,
+            remindersEnabled: reminders,
+          );
+          if (!recorded) continue;
+          final result = await (db.select(
+            db.paymentHistory,
+          )..where((p) => p.sourceSmsKey.equals(key))).getSingle();
+          if (result.bankTxId != b.id) {
+            throw StateError('Settlement could not be linked');
+          }
+          await (db.delete(
+            db.syncReviewItems,
+          )..where((r) => r.digest.equals(key))).go();
+          await (db.update(db.standardRecords)
+                ..where((r) => r.kind.equals('evidence') & r.token.equals(key)))
+              .write(const StandardRecordsCompanion(status: Value('posted')));
+        }
+      });
+
+  Future<({int bank, int card, int payments})> impact() async {
+    final totals = await db.customSelect(
+      """SELECT
+      (SELECT COUNT(*) FROM bank_transactions WHERE source='sms') AS banks,
+      (SELECT COUNT(*) FROM card_transactions WHERE source='sms' AND statement_id IS NULL) AS cards,
+      (SELECT COUNT(*) FROM payment_history WHERE source_sms_key IS NOT NULL AND is_reverted=0 AND entity_type='card' AND note NOT LIKE '%IMAP%') AS receipts""",
+    ).getSingle();
+    return (
+      bank: totals.read<int>('banks'),
+      card: totals.read<int>('cards'),
+      payments: totals.read<int>('receipts'),
+    );
+  }
+
+  Future<void> eraseImported({
+    bool reminders = false,
+  }) => db.transaction(() async {
+    await setSettlement(false);
+    final history =
+        await (db.select(db.paymentHistory)..where(
+              (p) =>
+                  p.sourceSmsKey.isNotNull() &
+                  p.entityType.equals('card') &
+                  p.isReverted.not(),
+            ))
+            .get();
+    for (final payment in history.where((p) => !p.note.contains('IMAP'))) {
+      await repo.revertCardPayment(payment.id, remindersEnabled: reminders);
+    }
+    final bankIds =
+        (await (db.select(
+              db.bankTransactions,
+            )..where((t) => t.source.equals('sms'))).get())
+            .map((r) => r.accountId)
+            .toSet();
+    for (final id in bankIds) {
+      final bank = await (db.select(
+        db.bankAccounts,
+      )..where((b) => b.id.equals(id))).getSingle();
+      if (bank.lastBalanceSource.startsWith('sms')) {
+        await (db.update(db.bankAccounts)..where((b) => b.id.equals(id))).write(
+          BankAccountsCompanion(
+            balanceKnown: const Value(false),
+            currentBalance: const Value(0),
+            balanceUpdatedAt: Value(DateTime.fromMillisecondsSinceEpoch(0)),
+          ),
+        );
+      }
+      await (db.delete(
+        db.standardRecords,
+      )..where((r) => r.kind.equals('baseline') & r.token.equals('$id'))).go();
+    }
+    await (db.delete(
+      db.bankTransactions,
+    )..where((t) => t.source.equals('sms'))).go();
+    await (db.delete(
+      db.cardTransactions,
+    )..where((t) => t.source.equals('sms') & t.statementId.isNull())).go();
+    await (db.update(
+      db.cardTransactions,
+    )..where((t) => t.source.equals('sms') & t.statementId.isNotNull())).write(
+      const CardTransactionsCompanion(
+        source: Value('pdf'),
+        eventKey: Value(null),
+      ),
+    );
+    await (db.update(
+      db.standardRecords,
+    )..where((r) => r.kind.equals('evidence'))).write(
+      StandardRecordsCompanion(
+        status: const Value('excluded'),
+        payload: const Value('{}'),
+        owner: const Value(''),
+        paise: const Value(null),
+        at: Value(DateTime.fromMillisecondsSinceEpoch(0)),
+      ),
+    );
+    for (final row in await db.select(db.syncReviewItems).get()) {
+      if (jsonDecode(row.payload)['source'] == 'sms') {
+        await (db.delete(
+          db.syncReviewItems,
+        )..where((r) => r.digest.equals(row.digest))).go();
+      }
+    }
+  });
 
   Future<void> confirm(
     Map<String, List<StandardRow>> groups, {

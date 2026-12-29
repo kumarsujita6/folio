@@ -9,6 +9,8 @@ import 'core/ui/folio_toast.dart';
 import 'data/providers/folio_providers.dart';
 import 'features/lock/screens/lock_screen.dart';
 import 'features/shell/home_shell.dart';
+import 'features/cards/screens/card_detail_screen.dart';
+import 'features/loans/screens/loan_detail_screen.dart';
 import 'features/statements/statement_import_coordinator.dart';
 
 /// Root widget applying AMOLED dark/light themes, the biometric gate with
@@ -38,6 +40,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ref.read(notificationServiceProvider).target.addListener(_routeReminder);
     ref.read(platformChannelProvider).setPdfSharedHandler(_pullSharedPdf);
     Future.microtask(_initializeAppState);
   }
@@ -48,11 +51,45 @@ class _FolioAppState extends ConsumerState<FolioApp>
     _pendingPdf?.clear();
     _pendingPdf = null;
     WidgetsBinding.instance.removeObserver(this);
+    ref.read(notificationServiceProvider).target.removeListener(_routeReminder);
     super.dispose();
+  }
+
+  void _routeReminder() {
+    if (!mounted ||
+        _isLocked ||
+        !_initialLockChecked ||
+        _backgroundedAt != null) {
+      return;
+    }
+    final target = ref.read(notificationServiceProvider).target;
+    final value = target.value;
+    if (value == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _isLocked ||
+          _backgroundedAt != null ||
+          target.value != value) {
+        return;
+      }
+      final id = int.tryParse(value.split(':').last);
+      target.value = null;
+      if (id != null) {
+        _navigatorKey.currentState?.push(
+          MaterialPageRoute<void>(
+            builder: (_) => value.startsWith('card:')
+                ? CardDetailScreen(cardId: id)
+                : LoanDetailScreen(loanId: id),
+          ),
+        );
+      }
+    });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   Future<void> _initializeAppState() async {
     await _checkInitialLock();
+    _routeReminder();
   }
 
   Future<void> _pullSharedPdf({bool openImmediately = true}) async {
@@ -163,6 +200,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
       if (shouldLock || (immediateLock.value && settings.biometricEnabled)) {
         _lockIfSupported();
       } else {
+        _routeReminder();
         _pullSharedPdf();
         Future.microtask(_maybeAutoScanSms);
       }
@@ -195,6 +233,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
           _authenticating = false;
           _authError = null;
         });
+        _routeReminder();
         _pullSharedPdf();
         _maybeOpenPendingPdf();
         Future.microtask(_maybeAutoScanSms);

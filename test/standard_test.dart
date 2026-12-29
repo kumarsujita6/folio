@@ -1,3 +1,4 @@
+import 'package:folio/features/sms/parser/sms_models.dart';
 import 'package:folio/features/standard/ledger.dart';
 import 'package:folio/features/sms/domain/discovery.dart';
 import 'package:folio/core/services/platform_channel_service.dart';
@@ -382,5 +383,135 @@ void main() {
     );
     expect((await db.select(db.paymentHistory).getSingle()).bankTxId, isNull);
     expect(Breakdown(await Ledger(db).page()).gross, 100000);
+  });
+
+  test(
+    '06 category writes share a stable identity across restore and net refunds',
+    () async {
+      final c = await addCard();
+      final s = await db
+          .into(db.statements)
+          .insert(
+            StatementsCompanion.insert(
+              cardId: c,
+              billingMonth: '2030-01',
+              statementDate: today,
+              dueDate: today.add(const Duration(days: 15)),
+            ),
+          );
+      for (final name in ['Demo Cafe', 'Demo Studio']) {
+        final id = await db
+            .into(db.cardTransactions)
+            .insert(
+              CardTransactionsCompanion.insert(
+                cardId: c,
+                statementId: Value(s),
+                txDate: today,
+                merchant: name,
+                amount: 500,
+              ),
+            );
+        await db
+            .into(db.statementTransactions)
+            .insert(
+              StatementTransactionsCompanion.insert(
+                statementId: s,
+                cardId: c,
+                ledgerId: Value(id),
+                txDate: today,
+                merchant: name,
+                amount: 500,
+              ),
+            );
+      }
+      final target = (await db.select(db.statementTransactions).get()).last;
+      await repo.updateTransactionCategory(target.id, 'Books');
+      final data = await repo.exportSnapshot();
+      await repo.importSnapshot(data, remindersEnabled: false);
+      final restored = await Ledger(db).page(term: 'Books');
+      expect(restored.single.name, 'Demo Studio');
+      expect(
+        (await db.select(db.statementTransactions).get()).last.category,
+        'Books',
+      );
+      final other = await db
+          .into(db.cardTransactions)
+          .insert(
+            CardTransactionsCompanion.insert(
+              cardId: c,
+              txDate: today,
+              merchant: 'Synthetic order',
+              amount: 900,
+            ),
+          );
+      await db
+          .into(db.cardTransactions)
+          .insert(
+            CardTransactionsCompanion.insert(
+              cardId: c,
+              txDate: today,
+              merchant: 'Synthetic order refund',
+              amount: 200,
+              isCredit: const Value(true),
+            ),
+          );
+      expect(other, greaterThan(0));
+      expect(
+        Breakdown(await Ledger(db).page(term: 'Synthetic order')).net,
+        70000,
+      );
+    },
+  );
+
+  test('04 automatic settlement requires explicit consent, exact references and a funded card', () async {
+    final b = await bank(9000, '0001'), c = await addCard();
+    final t = DateTime.now();
+    await (db.update(db.bankAccounts)..where((r) => r.id.equals(b))).write(
+      BankAccountsCompanion(
+        balanceUpdatedAt: Value(t.subtract(const Duration(minutes: 1))),
+      ),
+    );
+    await (db.update(db.creditCards)..where((r) => r.id.equals(c))).write(
+      CreditCardsCompanion(
+        fundingBankId: Value(b),
+        activeDueDate: Value(today.add(const Duration(days: 7))),
+      ),
+    );
+    SmsParsedUpdate event(bool receipt) => SmsParsedUpdate(
+      smsId: receipt ? 1 : 2,
+      smsDateMs: t.millisecondsSinceEpoch,
+      type: receipt
+          ? SmsUpdateType.paymentConfirmation
+          : SmsUpdateType.bankDebit,
+      bankName: 'HDFC',
+      last4: receipt ? '4821' : '0001',
+      amount: 1000,
+      referenceId: 'synthetic-reference-1',
+      summary: 'Test',
+    );
+    final service = Discovery(db, repo);
+    await service.ingest(
+      [event(true), event(false)],
+      auto: true,
+      reminders: false,
+    );
+    expect((await repo.getCardById(c))!.paidAmount, 0);
+    await service.setSettlement(true);
+    await service.settleConfirmedReferences(reminders: false);
+    expect((await repo.getCardById(c))!.paidAmount, 1000);
+    await service.settleConfirmedReferences(reminders: false);
+    expect((await db.select(db.paymentHistory).get()).length, 1);
+    await service.eraseImported();
+    expect((await repo.getCardById(c))!.paidAmount, 0);
+    await service.ingest(
+      [event(true), event(false)],
+      auto: true,
+      reminders: false,
+    );
+    expect((await db.select(db.bankTransactions).get()).length, 0);
+    expect(
+      (await db.select(db.bankAccounts).getSingle()).balanceKnown,
+      isFalse,
+    );
   });
 }

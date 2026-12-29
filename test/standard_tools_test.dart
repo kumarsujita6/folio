@@ -28,6 +28,13 @@ void main() {
       expect(q.term, 'food');
       expect(Question.parse('buy shares', DateTime(2030)), isNull);
       expect((await l.page()).length, 2);
+      final row = (await l.page()).last;
+      await l.annotate(row, 'rule', 'Food');
+      await l.annotate(row, 'split', 'Home', part: 10000);
+      final stats = Breakdown(await l.page());
+      expect(stats.categories['Home'], 10000);
+      expect(stats.categories['Food'], 80025);
+      expect(stats.net, 70025);
       expect(simulate(1200000, 0, 12, 200000, 0, 0).months, 10);
       expect(simulate(1200000, 0, 12, 200000, 0, 0).emi, 100000);
     },

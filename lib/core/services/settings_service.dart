@@ -78,6 +78,13 @@ class SettingsService {
       await _storage.read(key: 'folio_immediate') == 'true';
   Future<void> saveImmediate(bool value) =>
       _storage.write(key: 'folio_immediate', value: value.toString());
+  Future<List<int>> reminderDays() async {
+    final raw = await _storage.read(key: 'reminder_days');
+    return raw == null ? [5, 2, 0] : raw.split(',').map(int.parse).toList();
+  }
+
+  Future<void> saveDays(List<int> days) =>
+      _storage.write(key: 'reminder_days', value: days.join(','));
   Future<bool> readBiometricEnabled() async {
     final value = await _storage.read(key: _kBiometricEnabled);
     return value == null ? true : value == 'true';

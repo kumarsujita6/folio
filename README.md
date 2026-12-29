@@ -1,76 +1,45 @@
-<p align="center">
-  <img src="assets/icon/folio_icon.png" width="96" alt="Folio icon" />
-</p>
+# Folio Standard 3.0.0
 
-<h1 align="center">Folio v2.0.0</h1>
+Folio is an offline Android wallet for cards, accounts, instalments and upcoming cash needs. It uses INR and stores financial records on the device. This branch contains a **test candidate**. See [candidate status and known gaps](STANDARD.md) before using it. The [public releases page](https://github.com/kumarsujita6/folio/releases) is separate.
 
-<p align="center">
-  Local-first Android wallet for credit cards, live unbilled cycle tracking, loan EMIs, and bank balances &mdash; with zero ads and zero cloud sync.
-</p>
+## Installation
 
-<p align="center">
-  <a href="https://github.com/kumarsujita6/folio/releases/latest"><img src="https://img.shields.io/github/v/release/kumarsujita6/folio?label=Release" alt="Latest Release" /></a>
-  <a href="https://github.com/kumarsujita6/folio/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/kumarsujita6/folio/build.yml?branch=main&label=Build" alt="Build Status" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/Platform-Android-3DDC84.svg" alt="Platform: Android" />
-</p>
+1. Choose **Folio-v3.0.0.apk** for either supported ARM architecture. Only use verified artifacts from the repository owner. Check the paired SHA-256 file and signer using the [release guide](RELEASE.md).
+2. If you already use Folio, export an encrypted backup before installing over the previous version. Keep the passphrase offline. Do not uninstall or clear storage to upgrade.
+3. Open the app and compare your balances and statements. Direct mail sync has been retired. Use the Android file picker or share a PDF from mail. Settings can remove old mail credentials without deleting imported statements.
 
----
+## A first session
 
-## Four views of your money
+- Try **Demo** for an isolated, temporary example. Or set up a bank, card or loan manually. Missing cash information makes a forecast incomplete.
+- **Discover** asks before accessing SMS. Scan a selected period, pause and resume, inspect grouped evidence and confirm only your own instruments. Banks can be confirmed together. Complete a new card's schedule manually. Automatic settlement is a separate opt-in for exact receipt and funding debit pairs. Default repayment review remains available. The issuer formats covered by tests are listed in the [contribution guide](CONTRIBUTING.md). Recognition can fail.
+- **Overview** shows how far recorded cash goes after reserves and dated obligations. Choose a period and expand **See calculation**. Assign card funding accounts in **Plan**. An account can run short even if the combined balance is positive. Unbilled purchases and forecast income stay out of the base cash figure.
+- **Activity** searches on-device entries and shows the coverage of its loaded totals. Tap a row to correct its category. CSV import takes ISO dates and signed rupees, with negative expenses. Imported CSV history does not reconcile bank balances.
+- **Plan** records dated commitments, expected income, savings progress, budgets, reserves and valuations. Enter only known loan terms for prepayment estimates. Simulation changes the ledger only after an explicit record action.
+- **Ask Folio** uses a small local query grammar. Try “food spending last month”, “salary”, “card fees” or “upcoming shortfalls”. A missing match may reflect incomplete history or categories. Answers cannot initiate payments.
+- **Wallet** retains the card deck, list, manual bills, NFC enrolment, statement archives and UPI handoff. Verify the payee in the selected payment app. Returning to Folio does not prove a payment succeeded.
 
-**Overview** compares unpaid card bills and this month's EMIs with liquid cash. Without a saved bank balance, it asks for an account. A recorded zero is a real balance. The next 14 days include outstanding overdue payments and a review inbox appears when alerts need confirmation.
+## Synthetic screens
 
-**Wallet** opens a swipeable card deck. Pull down at the top or tap All Cards. Select a card to review its statement dates, source, payments, unbilled transactions and statement archive. Use Start new cycle when entering a replacement bill manually, including any carry-forward.
+The screenshots below were rendered by Flutter tests at 360 dp with reduced motion and invented records.
 
-**Money** groups bank accounts and loans. Record income or expenses, transfer between accounts, reconcile a balance and search the ledger. Marking a monthly EMI paid can deduct from a linked account. Choose Record only if the debit already appears there.
+| Overview | Wallet | Insights |
+| --- | --- | --- |
+| ![Overview with cash calculation](docs/overview.png) | ![Card deck and payment controls](docs/wallet.png) | ![Cash runway and utilisation](docs/insights.png) |
 
-**Insights** has a 30-day runway, six months of gross spending by category, monthly spending versus billed totals, utilization and flagged charges. Tap or slide across a chart for exact values. The forecast subtracts known bills and scheduled EMIs without assuming income or future purchases. Available credit is estimated when an issuer limit snapshot is missing.
+## Development
 
-Open Settings from the Overview or Insights gear. **Load Demo Data** opens a separate in-memory vault with synthetic purchases, bills and accounts. Closing it discards changes. External payments and reminders are disabled there.
+Use Flutter stable with Dart 3.14.3 or a compatible newer SDK. Run these commands from the repository root.
 
-## Paying a bill
+```sh
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs
+flutter analyze
+flutter test
+flutter test tool/standard_benchmark_test.dart
+```
 
-Select Full Due, Min Due or Custom. For a verified issuer UPI ID, use Open UPI App and check the recipient. Quick Pay via App copies the amount and opens a payment app for manual bill payment. App availability and issuer acceptance vary.
+[AGENTS.md](AGENTS.md) reserves Android builds for Actions. The [workflow](.github/workflows/build.yml) separates checks, emulator testing, signed artifacts and public releases. Keep signing material out of source control.
 
-Returning to Folio opens Log Payment. Confirm success in the payment app before recording. Choose a bank only if its balance still needs the debit. Payment and debit are committed together. Reverting a linked payment posts a compensating credit.
+See [privacy](PRIVACY.md), [security and licences](SECURITY.md), [contributing](CONTRIBUTING.md), [release and upgrade](RELEASE.md) and [changes](CHANGELOG.md).
 
-## Local architecture
-
-- Flutter and Riverpod render a Drift ledger. Schema 9 keeps dated bill cycles and bank-linked payment rows. Totals use integer paise. Old vaults preserve original rows and flag ambiguous imported payment balances for review.
-- Due dates stay anchored across month boundaries. Only active payments in that cycle reduce the bill. Unbilled spending begins after the statement date. A PDF review shows opening balance, purchases, EMIs, charges, credits and unexplained differences. Enter a missing statement total explicitly.
-- Scans use structured review items and deterministic identifiers. Card payments require exact card context and confirmation. Historical PDFs default to archive. Mailbox identifiers are scoped by host, port, account, folder and UIDVALIDITY.
-- Figures are INR only. Use the posted INR value for foreign transactions. Folio does not fetch exchange rates. Check parsed totals and dates against the original statement before accepting them.
-- Both themes use local Inter fonts, Lucide icons and reduced-motion support. Optional NFC enrollment retains only the card tail and network.
-
-## Privacy & Security
-
-| Guarantee | Implementation |
-| --- | --- |
-| Local-First Vault | Encrypted Drift + SQLCipher AES-256 database with a random 256-bit key in Android Keystore. Zero cloud AI, zero telemetry, zero ads, and zero background calls. |
-| Strictly Gated Network | `INTERNET` permission is gated behind a single `NetworkPolicyGuard`: user-triggered GitHub Releases update checks (`api.github.com/repos/kumarsujita6/folio/releases/latest` + GitHub asset CDNs with per-file SHA-256 verification) and optional opt-in IMAP Sync (user host, TLS port `993`). |
-| Last 4 Digits Only | Never asks for, stores, or logs full 16-digit card numbers, CVVs, PINs, or expiry dates (NFC wipes APDU bytes in RAM immediately). |
-| Zero Raw PDF / SMS Retention | Statement PDFs, IMAP attachments, and SMS alert bodies are processed in memory and discarded immediately. Diagnostic text inspection is RAM-only. |
-| Screen & Backup Protection | Biometric gate with 30-second auto-lock, `FLAG_SECURE` enabled by default, `android:allowBackup="false"`, and no `READ_MEDIA_IMAGES` or `QUERY_ALL_PACKAGES` permissions. |
-| Encrypted Offline Backups | Passphrase-encrypted AES-256-GCM JSON export/restore via Android Storage Access Framework (backward-compatible with older backups). |
-
-## Download
-
-Download the latest signed split APK from **[GitHub Releases](https://github.com/kumarsujita6/folio/releases/latest)**:
-- **`arm64-v8a`** &mdash; Recommended for most modern 64-bit Android phones.
-- **`armeabi-v7a`** &mdash; For older 32-bit Android phones.
-
-Already using Folio? Tap **Settings &rarr; Check for Updates** and Folio will automatically select, verify, and install the right package for your device.
-
-## Development and release
-
-Run `flutter pub get`, then `dart run build_runner build --delete-conflicting-outputs` after Drift changes. Validate with `flutter analyze` and `flutter test`. Tests use synthetic data.
-
-The [release workflow](.github/workflows/build.yml) caches Gradle dependencies, builds both split APKs, checks the merged manifest, and verifies package metadata, alignment and signatures with `aapt2`, `zipalign` and `apksigner`. Each APK has a matching `.sha256` file.
-
-## License & Credits
-
-Released under the [MIT License](LICENSE).
-
-- Typography: **Inter** (bundled locally offline under [`assets/fonts/OFL.txt`](assets/fonts/OFL.txt), SIL Open Font License 1.1).
-- Iconography: **Lucide Icons** (ISC License) via `lucide_icons_flutter` (MIT License), tree-shaken at release build time.
+Folio source is distributed under the [MIT licence](LICENSE). Third-party terms apply independently, including the PDF dependency. Local Inter uses the [SIL Open Font License](assets/fonts/OFL.txt).

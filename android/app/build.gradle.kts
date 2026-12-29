@@ -30,6 +30,22 @@ val hasFileSigning = keystorePropertiesFile.exists() &&
 
 android {
     namespace = "com.folio.finance"
+    // A native dependency can contribute x86 libraries even when Flutter
+    // compiles the Dart application for ARM only. Never advertise an ABI
+    // without a matching app, runtime and SQLCipher library.
+    val targets = providers.gradleProperty("target-platform").orNull?.split(",")?.toSet()
+    val armOnly = targets == setOf("android-arm", "android-arm64")
+    if (armOnly) {
+        packaging {
+            jniLibs.excludes.addAll(listOf("**/x86/**", "**/x86_64/**"))
+        }
+        if (providers.gradleProperty("split-per-abi").orNull != "true") {
+            defaultConfig.ndk {
+                abiFilters.clear()
+                abiFilters.addAll(setOf("arm64-v8a", "armeabi-v7a"))
+            }
+        }
+    }
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
 

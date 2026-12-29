@@ -188,10 +188,15 @@ jobs:
             code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
             [[ $code -gt 2017 ]]
             abi=$(grep '^native-code:' <<< "$badging" | xargs)
+            echo "$file reports $abi"
+            unzip -Z1 "$file" | awk -F/ '/^lib\// {print $2}' | sort -u
+            for arch in ${abi#native-code: }; do
+              unzip -Z1 "$file" "lib/$arch/libapp.so" "lib/$arch/libflutter.so"
+            done
             case "$file" in
-              *arm64-v8a.apk) [[ "$abi" == "native-code: arm64-v8a" ]] ;;
-              *armeabi-v7a.apk) [[ "$abi" == "native-code: armeabi-v7a" ]] ;;
-              *) [[ "$abi" == "native-code: arm64-v8a armeabi-v7a" || "$abi" == "native-code: armeabi-v7a arm64-v8a" ]] ;;
+              *arm64-v8a.apk) [[ $code == 4018 && "$abi" == "native-code: arm64-v8a" ]] ;;
+              *armeabi-v7a.apk) [[ $code == 3018 && "$abi" == "native-code: armeabi-v7a" ]] ;;
+              *) [[ $code == 2018 ]] && [[ "$abi" == "native-code: arm64-v8a armeabi-v7a" || "$abi" == "native-code: armeabi-v7a arm64-v8a" ]] ;;
             esac
             permissions=$("$BUILD_TOOLS/aapt2" dump permissions "$file")
             if grep -Eq 'READ_MEDIA_IMAGES|QUERY_ALL_PACKAGES|SEND_SMS|READ_CONTACTS|READ_CALL_LOG' <<< "$permissions"; then exit 1; fi

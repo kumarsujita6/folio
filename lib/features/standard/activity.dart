@@ -124,7 +124,83 @@ class _ActivityState extends ConsumerState<ActivityScreen> {
     }
   }
 
+  Future<void> rules() async {
+    final rows = await (db.select(
+      db.standardRecords,
+    )..where((r) => r.kind.isIn(['alias', 'rule']))).get();
+    if (!mounted) return;
+    final choice = await showDialog<StandardRow>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('Local rules'),
+        children: [
+          if (rows.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Tap a merchant entry to add a category rule or alias.',
+              ),
+            ),
+          for (final r in rows)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, r),
+              child: Text(
+                '${r.kind} \u00B7 ${r.token} to ${r.payload}\n${r.status == "active" ? "Disable" : "Enable"}',
+              ),
+            ),
+          if (rows.isNotEmpty)
+            TextButton(
+              onPressed: () async {
+                if (await agree(
+                  ctx,
+                  'Reset rules?',
+                  'Individual category edits will stay.',
+                  'Reset',
+                )) {
+                  await (db.delete(
+                    db.standardRecords,
+                  )..where((r) => r.kind.isIn(['rule', 'alias']))).go();
+                  if (ctx.mounted) Navigator.pop(ctx);
+                }
+              },
+              child: const Text('Reset all rules'),
+            ),
+        ],
+      ),
+    );
+    if (choice != null) {
+      await (db.update(db.standardRecords)..where(
+            (r) => r.kind.equals(choice.kind) & r.token.equals(choice.token),
+          ))
+          .write(
+            StandardRecordsCompanion(
+              status: Value(choice.status == 'active' ? 'disabled' : 'active'),
+            ),
+          );
+    }
+  }
+
   Future<void> edit(Entry entry) async {
+    final base = entry.key.split('/').first;
+    final split =
+        await (db.select(db.standardRecords)
+              ..where((r) => r.kind.equals('split') & r.token.equals(base)))
+            .getSingleOrNull();
+    if (split != null) {
+      if (mounted &&
+          await agree(
+            context,
+            'Undo category split?',
+            'Return ${money(split.paise!)} from ${split.payload} to the original category. The recorded amount stays the same.',
+            'Recombine',
+          )) {
+        await (db.delete(
+          db.standardRecords,
+        )..where((r) => r.kind.equals('split') & r.token.equals(base))).go();
+      }
+      return;
+    }
+
     final previous =
         await (db.select(db.standardRecords)..where(
               (r) => r.kind.equals('category') & r.token.equals(entry.key),
@@ -146,6 +222,15 @@ class _ActivityState extends ConsumerState<ActivityScreen> {
             onPressed: () => Navigator.pop(ctx, 'edit'),
             child: const Text('Change category'),
           ),
+          for (final m in {
+            'alias': 'Set merchant alias',
+            'rule': 'Remember category for this merchant',
+            if (entry.flow == 'expense') 'split': 'Split by category',
+          }.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, m.key),
+              child: Text(m.value),
+            ),
           if (previous != null)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, previous.owner),
@@ -155,6 +240,27 @@ class _ActivityState extends ConsumerState<ActivityScreen> {
       ),
     );
     if (action == null || !mounted) return;
+    if (['rule', 'alias', 'split'].contains(action)) {
+      final f = await fields(
+        context,
+        action == 'split'
+            ? 'Split spending'
+            : 'Apply locally to matching merchants',
+        [
+          action == 'alias' ? 'Display name' : 'Category',
+          if (action == 'split') 'Amount to move (INR)',
+        ],
+      );
+      if (f != null) {
+        await ledger.annotate(
+          entry,
+          action,
+          f.first,
+          part: action == 'split' ? positive(f.last) : null,
+        );
+      }
+      return;
+    }
     final category = action == 'edit'
         ? (await fields(
             context,
@@ -364,6 +470,10 @@ class _ActivityState extends ConsumerState<ActivityScreen> {
                                               : '+ Cash expense',
                                         ),
                                       ),
+                                    TextButton(
+                                      onPressed: () => run(rules),
+                                      child: const Text('Local rules'),
+                                    ),
                                     if (!demo)
                                       for (final export in [false, true])
                                         TextButton(
@@ -387,6 +497,76 @@ class _ActivityState extends ConsumerState<ActivityScreen> {
                                 Text(
                                   'Income ${money(stats.income)}\nGross spending ${money(stats.gross)} \u00B7 Net ${money(stats.net)}\nSavings rate ${stats.savings == null ? "unavailable" : '${(100 * stats.savings!).toStringAsFixed(1)}%'}',
                                   style: style,
+                                ),
+                                ExpansionTile(
+                                  title: const Text('Spending calendar'),
+                                  trailing: const Icon(LucideIcons.calendar),
+                                  children: [
+                                    Wrap(
+                                      spacing: 4,
+                                      runSpacing: 4,
+                                      children: [
+                                        for (final d
+                                            in rows
+                                                .map(
+                                                  (r) =>
+                                                      DateUtils.dateOnly(r.at),
+                                                )
+                                                .toSet())
+                                          Builder(
+                                            builder: (context) {
+                                              final entries = rows
+                                                  .where(
+                                                    (r) => DateUtils.isSameDay(
+                                                      r.at,
+                                                      d,
+                                                    ),
+                                                  )
+                                                  .toList();
+                                              final gross = Breakdown(entries)
+                                                  .gross;
+                                              return ActionChip(
+                                                backgroundColor:
+                                                    Theme.of(
+                                                      context,
+                                                    ).colorScheme.primary.withValues(
+                                                      alpha:
+                                                          (gross /
+                                                                  (stats.gross ==
+                                                                          0
+                                                                      ? 1
+                                                                      : stats
+                                                                            .gross))
+                                                              .clamp(.06, .34),
+                                                    ),
+                                                label: Text(
+                                                  '${day(d)}  ${money(gross)}',
+                                                  style: style,
+                                                ),
+                                                onPressed: () => showDialog<void>(
+                                                  context: context,
+                                                  builder: (ctx) => SimpleDialog(
+                                                    title: Text(day(d)),
+                                                    children: [
+                                                      for (final r in entries)
+                                                        ListTile(
+                                                          title: Text(
+                                                            '${r.name}  ${money(r.paise)}',
+                                                            style: style,
+                                                          ),
+                                                          subtitle: Text(
+                                                            r.category,
+                                                          ),
+                                                        ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
                                 for (final e
                                     in (stats.merchants.entries.toList()..sort(

@@ -12,6 +12,8 @@ import '../../../data/providers/folio_providers.dart';
 import '../../cards/widgets/card_form_sheet.dart';
 import '../../loans/widgets/loan_form_sheet.dart';
 import '../domain/discovery.dart';
+import '../widgets/sms_review_sheet.dart';
+import '../../standard/activity.dart' show agree;
 
 class DiscoverScreen extends ConsumerStatefulWidget {
   const DiscoverScreen({super.key});
@@ -21,7 +23,7 @@ class DiscoverScreen extends ConsumerStatefulWidget {
 
 class _DiscoverState extends ConsumerState<DiscoverScreen> {
   int days = 90;
-  bool busy = false, cancel = false, live = false;
+  bool busy = false, cancel = false, live = false, settlement = false;
   String? message;
   int last = 0;
   final selected = <String>{};
@@ -41,6 +43,8 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
   }
 
   Future<void> refresh() async {
+    settlement = await service.automaticSettlement();
+    if (!mounted) return;
     final time = await ref
         .read(settingsServiceProvider)
         .readLastSmsScanTimestamp();
@@ -213,11 +217,39 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
               SwitchListTile(
                 title: const Text('Post exact matches on catch-up'),
                 subtitle: const Text(
-                  'Card repayments always need confirmation.',
+                  'Only confirmed instruments. Repayments require separate consent.',
                 ),
                 value: settings.smsAutoApplyUpdates,
-                onChanged: prefs.setSmsAutoApplyUpdates,
+                onChanged: (v) async {
+                  if (!v) {
+                    await service.setSettlement(false);
+                    settlement = false;
+                  }
+                  await prefs.setSmsAutoApplyUpdates(v);
+                },
               ),
+              if (settings.smsAutoApplyUpdates)
+                SwitchListTile(
+                  title: const Text('Settle matched repayments'),
+                  subtitle: const Text(
+                    'Only an exact issuer receipt plus one independent matching debit from the assigned bank. This never moves money.',
+                  ),
+                  value: settlement,
+                  onChanged: (v) async {
+                    if (v &&
+                        !await agree(
+                          context,
+                          'Allow automatic settlement?',
+                          'During catch-up, Folio can link a pending issuer receipt to its unique funding debit and lower the matching bill. Review or undo the entry in Wallet.',
+                          'Allow',
+                        )) {
+                      return;
+                    }
+                    await service.setSettlement(v);
+                    if (mounted) setState(() => settlement = v);
+                  },
+                ),
+
               TextButton(
                 onPressed: () async {
                   cancel = true;
@@ -230,6 +262,52 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
             Text(
               'Review inbox \u00B7 ${ref.watch(pendingSmsUpdatesProvider).updates.length} pending',
               style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (ref.watch(pendingSmsUpdatesProvider).updates.isNotEmpty)
+              FilledButton.tonal(
+                onPressed: () => SmsReviewSheet.show(
+                  context,
+                  updates: ref.read(pendingSmsUpdatesProvider).updates,
+                ),
+                child: const Text('Review matched alerts'),
+              ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final result = await service.impact();
+                      if (!context.mounted ||
+                          !await agree(
+                            context,
+                            'Remove imported SMS activity?',
+                            'Stops SMS collection. Remove ${result.bank} bank entries, ${result.card} unbilled card entries and pending SMS evidence. Revert ${result.payments} SMS repayments. Related bank balances may become unknown. Manual records, statement lines, bills and suppressed alert fingerprints stay.',
+                            'Stop and remove',
+                          )) {
+                        return;
+                      }
+                      if (!mounted) return;
+                      setState(() => busy = true);
+                      try {
+                        await prefs.setSmsSyncEnabled(false);
+                        await service.eraseImported(
+                          reminders: settings.remindersEnabled,
+                        );
+                        if (mounted) {
+                          ref.invalidate(pendingSmsUpdatesProvider);
+                          await refresh();
+                        }
+                      } catch (_) {
+                        if (context.mounted) {
+                          FolioToast.error(
+                            context,
+                            'Could not remove imported entries.',
+                          );
+                        }
+                      } finally {
+                        if (mounted) setState(() => busy = false);
+                      }
+                    },
+              child: const Text('Remove SMS activity'),
             ),
             StreamBuilder<List<StandardRow>>(
               stream: items,

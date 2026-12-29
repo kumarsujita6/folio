@@ -2506,7 +2506,7 @@ class FolioRepository {
           'app': 'Folio',
           'profile': profile,
           'standardRecords': (await _db.select(_db.standardRecords).get())
-              .where((r) => r.kind != 'cursor')
+              .where((r) => r.kind != 'cursor' && r.kind != 'device')
               .map((r) => r.toJson())
               .toList(),
           'exportedAt': DateTime.now().toIso8601String(),
@@ -3172,7 +3172,7 @@ class FolioRepository {
       await _db.linkStatementRows();
       for (final raw in snapshot['standardRecords'] ?? []) {
         final row = StandardRow.fromJson(Map<String, dynamic>.from(raw));
-        if (row.kind != 'cursor') {
+        if (row.kind != 'cursor' && row.kind != 'device') {
           await _db.into(_db.standardRecords).insert(row);
         }
       }

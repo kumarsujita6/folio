@@ -129,11 +129,15 @@ abstract final class DueDateUtils {
   static List<ScheduledReminderSlot> buildReminderSlotsForDate({
     required DateTime dueDate,
     required DateTime now,
+    List<int> days = const [5, 2, 0],
   }) {
-    final offsets = <({int slotIndex, int daysBefore, String label})>[
-      (slotIndex: 0, daysBefore: 5, label: 'Due in 5 days'),
-      (slotIndex: 1, daysBefore: 2, label: 'Due in 2 days'),
-      (slotIndex: 2, daysBefore: 0, label: 'Due today'),
+    final offsets = [
+      for (int i = 0; i < days.length; i++)
+        (
+          slotIndex: i,
+          daysBefore: days[i],
+          label: days[i] == 0 ? 'Due today' : 'Due in ${days[i]} days',
+        ),
     ];
     final result = <ScheduledReminderSlot>[];
     for (final offset in offsets) {

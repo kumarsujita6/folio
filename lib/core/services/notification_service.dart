@@ -6,6 +6,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../data/db/app_database.dart';
 import '../../features/cards/domain/billing_cycle_utils.dart';
 import '../utils/due_date_utils.dart';
+import 'settings_service.dart';
 
 /// Offline local reminder scheduler for credit cards and loan EMIs.
 ///
@@ -23,6 +24,19 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
+  final target = ValueNotifier<String?>(null);
+  List<int> days = const [5, 2, 0];
+  final scheduled = <int, DateTime>{};
+  DateTime? get next =>
+      (scheduled.values.where((t) => t.isAfter(DateTime.now())).toList()
+            ..sort())
+          .firstOrNull;
+  void open(NotificationResponse event) {
+    final raw = event.payload;
+    if (raw != null && RegExp(r'^(loan|card):[1-9][0-9]*$').hasMatch(raw)) {
+      target.value = raw;
+    }
+  }
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -37,7 +51,16 @@ class NotificationService {
       const settings = InitializationSettings(
         android: AndroidInitializationSettings('ic_stat_folio'),
       );
-      await _plugin.initialize(settings: settings);
+      await _plugin.initialize(
+        settings: settings,
+        onDidReceiveNotificationResponse: open,
+      );
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true &&
+          launch?.notificationResponse != null) {
+        open(launch!.notificationResponse!);
+      }
+      days = await SettingsService().reminderDays();
 
       final androidPlugin = _plugin
           .resolvePlatformSpecificImplementation<
@@ -167,13 +190,14 @@ class NotificationService {
     final now = DateTime.now();
     final cycle = BillingCycleUtils.resolveCardCycle(card, now: now);
     final slots = DueDateUtils.buildReminderSlotsForDate(
+      days: days,
       dueDate: cycle.dueDate,
       now: now,
     );
     final details = _notificationDetails();
 
     for (final slot in slots) {
-      final scheduled = tz.TZDateTime.from(slot.scheduledAt, tz.local);
+      final localTime = tz.TZDateTime.from(slot.scheduledAt, tz.local);
       try {
         await _plugin.zonedSchedule(
           id: notificationId(
@@ -183,11 +207,17 @@ class NotificationService {
           ),
           title: 'Folio reminder',
           body: 'Open Folio to review an upcoming payment.',
-          scheduledDate: scheduled,
+          scheduledDate: localTime,
           notificationDetails: details,
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
           payload: 'card:${card.id}',
         );
+        scheduled[notificationId(
+              isLoan: false,
+              entityId: card.id,
+              slotIndex: slot.slotIndex,
+            )] =
+            slot.scheduledAt;
       } catch (_) {}
     }
   }
@@ -203,6 +233,7 @@ class NotificationService {
 
     final now = DateTime.now();
     final slots = DueDateUtils.buildReminderSlotsForDate(
+      days: days,
       dueDate: DueDateUtils.emiDate(
         loan.emiDay,
         paid:
@@ -216,7 +247,7 @@ class NotificationService {
     final details = _notificationDetails();
 
     for (final slot in slots) {
-      final scheduled = tz.TZDateTime.from(slot.scheduledAt, tz.local);
+      final localTime = tz.TZDateTime.from(slot.scheduledAt, tz.local);
       try {
         await _plugin.zonedSchedule(
           id: notificationId(
@@ -226,16 +257,27 @@ class NotificationService {
           ),
           title: 'Folio reminder',
           body: 'Open Folio to review an upcoming payment.',
-          scheduledDate: scheduled,
+          scheduledDate: localTime,
           notificationDetails: details,
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
           payload: 'loan:${loan.id}',
         );
+        scheduled[notificationId(
+              isLoan: true,
+              entityId: loan.id,
+              slotIndex: slot.slotIndex,
+            )] =
+            slot.scheduledAt;
       } catch (_) {}
     }
   }
 
   Future<void> cancelCard(int cardId) async {
+    for (int i = 0; i < 3; i++) {
+      scheduled.remove(
+        notificationId(isLoan: false, entityId: cardId, slotIndex: i),
+      );
+    }
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     for (var slot = 0; slot < 3; slot++) {
       try {
@@ -247,6 +289,11 @@ class NotificationService {
   }
 
   Future<void> cancelLoan(int loanId) async {
+    for (int i = 0; i < 3; i++) {
+      scheduled.remove(
+        notificationId(isLoan: true, entityId: loanId, slotIndex: i),
+      );
+    }
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     for (var slot = 0; slot < 3; slot++) {
       try {
