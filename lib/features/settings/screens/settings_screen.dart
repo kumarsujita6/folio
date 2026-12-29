@@ -601,6 +601,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
       var allPdfsHandled = true;
       if (batch.pdfAttachments.isNotEmpty) {
+        final failures = <int>{};
+        final imported = <int>{};
         for (final pdf in batch.pdfAttachments) {
           if (!context.mounted) {
             pdf.clear();
@@ -618,19 +620,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
           if (outcome == StatementImportOutcome.imported ||
               outcome == StatementImportOutcome.archived) {
-            await repo.markImapUidProcessed(
-              scopeHash: batch.scopeHash,
-              uid: pdf.uid,
-              status: 'imported',
-            );
-          } else if (outcome == StatementImportOutcome.dismissed) {
-            await repo.markImapUidProcessed(
-              scopeHash: batch.scopeHash,
-              uid: pdf.uid,
-              status: 'dismissed',
-            );
-          } else {
+            imported.add(pdf.uid);
+          } else if (outcome != StatementImportOutcome.dismissed) {
+            failures.add(pdf.uid);
             allPdfsHandled = false;
+          }
+        }
+        if (context.mounted) {
+          for (final uid in batch.pdfAttachments.map((p) => p.uid).toSet().difference(failures)) {
+            await repo.markImapUidProcessed(scopeHash:batch.scopeHash,uid:uid,
+              status:imported.contains(uid) ? 'imported' : 'dismissed');
           }
         }
       }

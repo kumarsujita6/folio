@@ -51,7 +51,7 @@ class CardDetailScreen extends ConsumerWidget {
     final statementsAsync = ref.watch(cardStatementsProvider(card.id));
     final cardTxs =
         ref.watch(cardTransactionsProvider(card.id)).value ?? const [];
-    final unbilledTxs = cardTxs.where((t) => t.statementId == null).toList();
+    final unbilledTxs = cardTxs.where((t) => t.statementId == null && BillingCycleUtils.isUnbilledSpendDate(card,t.txDate)).toList();
     final unbilledTotal = unbilledTxs
         .fold<double>(0, (s, t) => s + (t.isCredit ? -t.amount : t.amount))
         .clamp(0.0, double.infinity);
@@ -81,7 +81,7 @@ class CardDetailScreen extends ConsumerWidget {
     final sourcePill = switch (cycleStatus.billSource.toLowerCase()) {
       'pdf' => 'PDF',
       'sms' => 'SMS',
-      'manual' => 'MAN',
+      'manual' => 'MANUAL',
       _ => 'EST',
     };
 

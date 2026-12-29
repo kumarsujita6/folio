@@ -133,6 +133,7 @@ abstract final class SmsApplyService {
             cardMap.values.toList(),
             bankName: u.bankName,
             last4: u.last4,
+            requireExactLast4: true,
           );
           if (card == null) {
             skipped++;
@@ -203,6 +204,7 @@ abstract final class SmsApplyService {
             cardMap.values.toList(),
             bankName: u.bankName,
             last4: u.last4,
+            requireExactLast4: true,
           );
           if (card == null) {
             skipped++;
@@ -235,6 +237,7 @@ abstract final class SmsApplyService {
               isCredit: u.isCredit,
               category: cat,
               source: u.source,
+              eventKey: await SmsPaymentGuard.dedupeKeyForUpdate(u),
               updatedAvailableLimit: u.availableLimit,
               limitTimestamp: smsTime,
             );

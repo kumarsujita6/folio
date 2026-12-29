@@ -12,6 +12,7 @@ import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
 import '../../../data/repositories/folio_repository.dart';
 import '../parser/statement_models.dart';
+import '../../../core/utils/money.dart';
 import '../parser/statement_text_utils.dart';
 
 enum _LedgerFilter { all, alerts, credits }
@@ -156,6 +157,17 @@ class _StatementOverviewScreenState
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
         data: (allTxs) {
+          var spend=0, emi=0, fees=0, credits=0;
+          for (final t in allTxs) {
+            final n=Money.paise(t.amount);
+            if(t.isCredit){credits+=n;}
+            else if(StatementTextUtils.matchFeeReason(t.merchant)!=null){fees+=n;}
+            else if(StatementTextUtils.isEmiInstallmentMerchant(t.merchant)){emi+=n;}
+            else {spend+=n;}
+          }
+          final opening=Money.paise(statement.previousDues ?? 0);
+          final net=Money.paise(statement.totalDue);
+          final gap=net-opening-spend-emi-fees+credits;
           final flaggedTxs = allTxs.where((t) => t.isFlaggedFee).toList();
           final categoryTotals = _computeCategoryTotals(allTxs);
           final totalDebit = categoryTotals.values.fold<double>(
@@ -253,6 +265,19 @@ class _StatementOverviewScreenState
                   ],
                 ),
               ),
+              const SizedBox(height:20),
+              Text('How this bill adds up',style:Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height:8),
+              for(final row in {
+                if(statement.previousDues!=null) 'Opening balance':opening,
+                'New spends':spend, 'EMIs':emi, 'Fees & GST':fees, 'Credits':-credits,
+                if(gap!=0) 'Unexplained balance':gap,
+                'Net payable':net,
+              }.entries)
+                Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[
+                  Expanded(child:Text(row.key)),Text('\u20B9${Money.edit(row.value/100)}',style:Theme.of(context).textTheme.bodyMedium!.tabular),
+                ])),
+              if(gap!=0) const Text('Check the statement for carry-forward balances or rows the parser missed.'),
               // Extended summary fields (schema v4)
               if (statement.previousDues != null ||
                   statement.paymentsCredits != null ||

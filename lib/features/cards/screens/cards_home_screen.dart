@@ -241,7 +241,9 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
     final latestStatements =
         ref.watch(latestStatementsByCardProvider).value ?? const {};
     final pendingSms = ref.watch(pendingSmsUpdatesProvider);
-    final unbilledTxs = ref.watch(unbilledTransactionsProvider).value ?? const [];
+    final byId = {for(final c in ref.watch(creditCardsProvider).value ?? <CreditCardEntry>[]) c.id:c};
+    final unbilledTxs = (ref.watch(unbilledTransactionsProvider).value ?? const [])
+        .where((t) => byId.containsKey(t.cardId) && BillingCycleUtils.isUnbilledSpendDate(byId[t.cardId]!,t.txDate)).toList();
 
     final unbilledByCard = <int, double>{};
     double totalUnbilled = 0.0;

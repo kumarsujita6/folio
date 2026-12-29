@@ -94,12 +94,7 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
   void initState() {
     super.initState();
     final h = widget.result.header;
-    final defaultTotal = h.totalDue ??
-        (widget.result.totalSpend - widget.result.totalCredits)
-            .clamp(0.0, double.infinity);
-    _totalDueCtrl = TextEditingController(
-      text: defaultTotal > 0 ? defaultTotal.toStringAsFixed(2) : '',
-    );
+    _totalDueCtrl = TextEditingController(text:h.totalDue?.toStringAsFixed(2) ?? '');
     _minDueCtrl = TextEditingController(
       text: h.minDue != null && h.minDue! > 0
           ? h.minDue!.toStringAsFixed(2)

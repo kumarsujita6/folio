@@ -184,7 +184,15 @@ class ImapSyncService {
           ? 'UID SEARCH UID ${lastUid + 1}:*'
           : 'UID SEARCH SINCE ${_formatImapDate(DateTime.now().subtract(Duration(days: lookbackDays)))}';
       final searchResp = await conn.sendCommand(searchCmd);
+      if(!searchResp.ok) throw const NetworkPolicyException('Mail search failed. Try again.');
       final rawUids = _parseSearchUids(searchResp.lines);
+      // The initial window intentionally takes only the newest 25. Incremental
+      // pages must consume contiguous UIDs before advancing their cursor.
+      if (lastUid > 0) {
+        rawUids.removeWhere((uid) => uid <= lastUid || processedUids.contains(uid));
+        rawUids.sort();
+        if(rawUids.length>maxMessages) rawUids.length=maxMessages;
+      }
       final targetUids = selectNewestTargetUids(
         rawUids,
         processedUids: processedUids,
@@ -214,6 +222,7 @@ class ImapSyncService {
         final headerResp = await conn.sendCommand(
           'UID FETCH $uid (BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE)])',
         );
+        if(!headerResp.ok) throw const NetworkPolicyException('Could not read mail headers.');
         final headerText = headerResp.rawBody;
         final subject = _extractHeader(headerText, 'Subject');
         final from = _extractHeader(headerText, 'From');
@@ -224,14 +233,14 @@ class ImapSyncService {
         final fullResp = await conn.sendCommand(
           'UID FETCH $uid (BODY.PEEK[])',
         );
+        if(!fullResp.ok) throw const NetworkPolicyException('Could not fetch message.');
         final rawMessage = fullResp.rawBody;
         final msgDateMs =
-            _tryParseRfcDate(dateHeader)?.millisecondsSinceEpoch ??
-                DateTime.now().millisecondsSinceEpoch;
+            _tryParseRfcDate(dateHeader)?.millisecondsSinceEpoch;
 
         // Extract plain-text alert body (in memory only) for unbilled spend parsing.
         final plainText = _extractPlainTextBody(rawMessage);
-        if (plainText.isNotEmpty) {
+        if (plainText.isNotEmpty && msgDateMs != null) {
           final parsed = BankSmsParser.parse(
             id: uid,
             sender: from,
@@ -318,7 +327,11 @@ class ImapSyncService {
   static DateTime? _tryParseRfcDate(String raw) {
     if (raw.trim().isEmpty) return null;
     try {
-      return HttpDate.parse(raw.trim());
+      final zone = RegExp(r'([+-])(\d{2})(\d{2})(?:\s+\(.*\))?$').firstMatch(raw.trim());
+      if(zone == null) return HttpDate.parse(raw.trim());
+      final utc = HttpDate.parse('${raw.trim().substring(0,zone.start)}GMT');
+      final minutes = int.parse(zone[2]!)*60 + int.parse(zone[3]!);
+      return utc.subtract(Duration(minutes:zone[1]=='-' ? -minutes : minutes));
     } catch (_) {
       return null;
     }
@@ -381,6 +394,10 @@ class ImapSyncService {
 
     for (final part in parts) {
       final lower = part.toLowerCase();
+      if (lower.contains('content-type: multipart/') && part.contains('boundary=')) {
+        results.addAll(_extractPdfAttachments(uid,subject,part));
+        continue;
+      }
       final isPdf = lower.contains('application/pdf') ||
           RegExp(r'filename="?[^"\n]+\.pdf"?', caseSensitive: false)
               .hasMatch(part);

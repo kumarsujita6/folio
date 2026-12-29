@@ -354,7 +354,7 @@ abstract final class BankSmsParser {
       );
       final validatedDue = _validateDueDate(parsedDue, smsTime);
       final avlLimit = _parseFirstAmount(_avlLimitPattern, trimmed);
-      final last4 = cardLast4;
+      final last4 = _paymentCardTail.firstMatch(trimmed)?[1];
 
       return SmsParseDiagnostic(
         smsId: id,

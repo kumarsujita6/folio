@@ -86,7 +86,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
     _vpaCtrl = TextEditingController(text: e?.billPayVpa ?? '');
     _mobileHelperCtrl = TextEditingController();
 
-    _network = CardNetwork.normalizeLabel(e?.network ?? 'Visa');
+    _network = CardNetwork.normalizeLabel(e?.network ?? 'Other');
     _suggestedSkinId = CardSkins.suggestSkinId(
       institutionName: e?.bankName ?? '',
       productName: e?.cardName ?? '',
@@ -326,6 +326,7 @@ class _CardFormSheetState extends ConsumerState<CardFormSheet> {
                       ),
                       const SizedBox(height: 8),
                       SkinCarouselPicker(
+                        network:_network,
                         selectedSkinId: _skinId,
                         suggestedSkinId: _suggestedSkinId,
                         previewHeader: _bankCtrl.text.trim(),

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -394,7 +395,29 @@ class PendingSmsUpdatesState {
 
 class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
   @override
-  PendingSmsUpdatesState build() => const PendingSmsUpdatesState();
+  PendingSmsUpdatesState build() {
+    Future.microtask(_restore);
+    return const PendingSmsUpdatesState();
+  }
+
+  Future<void> _restore() async {
+    if(!ref.mounted) return;
+    final db = ref.read(appDatabaseProvider);
+    final rows = await db.select(db.syncReviewItems).get();
+    if(!ref.mounted || rows.isEmpty) return;
+    await queueExternalUpdates(rows.map((r) =>
+        SmsParsedUpdate.fromReview(jsonDecode(r.payload))).toList());
+  }
+
+  Future<void> _persist(List<SmsParsedUpdate> updates) async {
+    final db = ref.read(appDatabaseProvider);
+    if(updates.isEmpty) return;
+    final entries = [for(final u in updates)
+      ReviewEntry(digest:await SmsPaymentGuard.dedupeKeyForUpdate(u),
+        payload:jsonEncode(u.toReview()))];
+    await db.batch((b) => b.insertAllOnConflictUpdate(db.syncReviewItems,entries));
+  }
+
 
   Future<int> scanInbox() async {
     final result = await scanInboxWithResult(forceManual: true);
@@ -432,6 +455,7 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
     final hasPerm = await platform.hasSmsPermission();
     if (!hasPerm) return const PendingSmsScanResult(pendingCount: 0);
 
+    if(state.scanning) return PendingSmsScanResult(pendingCount:state.updates.length);
     state = PendingSmsUpdatesState(
       updates: state.updates,
       latestDateMs: state.latestDateMs,
@@ -443,10 +467,18 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
       final repo = ref.read(folioRepositoryProvider);
       final scanStartedMs = DateTime.now().millisecondsSinceEpoch;
       final checkpoint = await repo.getSmsCheckpoint();
-      final envelopes = await platform.readInboxSmsSince(
-        lastDateMs: checkpoint.lastDateMs,
-        lastId: checkpoint.lastId,
-      );
+      final envelopes = <RawSmsEnvelope>[];
+      var date = checkpoint.lastDateMs, id = checkpoint.lastId;
+      for (var page = 0; page < 12; page++) {
+        final batch = await platform.readInboxSmsSince(lastDateMs:date,lastId:id);
+        if(batch.isEmpty) break;
+        final last = batch.last;
+        if(last.dateMs < date || (last.dateMs == date && last.id <= id)) break;
+        envelopes.addAll(batch);
+        date = last.dateMs;
+        id = last.id;
+        if(batch.length < 250) break;
+      }
       // Persist scan timestamp monotonically after every scan (manual or auto).
       await settingsService.writeLastSmsScanTimestamp(scanStartedMs);
 
@@ -526,13 +558,13 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
             last4: u.last4,
           );
           final smsDate = DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
-          if (matchedCard != null &&
-              matchedCard.manualBillAnchorAt != null &&
+          if (matchedCard == null || u.last4 == null) continue;
+          if (matchedCard.manualBillAnchorAt != null &&
               !smsDate.isAfter(matchedCard.manualBillAnchorAt!)) {
             continue;
           }
         }
-        if (autoApply) {
+        if (autoApply && u.type != SmsUpdateType.cardBillDue) {
           autoEligible.add(u);
         } else {
           queuedNonPayments.add(u);
@@ -547,14 +579,11 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
           banks: banks,
           remindersEnabled: reminders,
         );
-        // Only advance the inbox checkpoint when no CC payment confirmation
-        // awaits 1-tap review in the Home pill.
-        if (queuedPayments.isEmpty) {
-          await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
-        }
         final mergedPending = await _dedupePending(
-          [...state.updates, ...queuedPayments],
+          [...state.updates,...queuedNonPayments, ...queuedPayments],
         );
+        await _persist(mergedPending);
+        await repo.saveSmsCheckpoint(lastDateMs:maxDate,lastId:maxId);
         state = PendingSmsUpdatesState(
           updates: mergedPending,
           latestDateMs: maxDate,
@@ -569,11 +598,10 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
       }
 
       final combined = await _dedupePending(
-        [...queuedNonPayments, ...queuedPayments],
+        [...state.updates, ...queuedNonPayments, ...queuedPayments],
       );
-      if (combined.isEmpty) {
-        await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
-      }
+      await _persist(combined);
+      await repo.saveSmsCheckpoint(lastDateMs: maxDate, lastId: maxId);
       state = PendingSmsUpdatesState(
         updates: combined,
         latestDateMs: maxDate,
@@ -626,6 +654,7 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
       filtered.add(u);
     }
     if (filtered.isEmpty) return;
+    await _persist(filtered);
     final merged = await _dedupePending([...state.updates, ...filtered]);
     state = PendingSmsUpdatesState(
       updates: merged,
@@ -666,6 +695,8 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
         lastId: state.latestId,
       );
     }
+    final db = ref.read(appDatabaseProvider);
+    await db.delete(db.syncReviewItems).go();
     state = const PendingSmsUpdatesState();
   }
 }

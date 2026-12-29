@@ -41,6 +41,28 @@ class SmsParsedUpdate {
     required this.summary,
   });
 
+  // Explicit allowlist. No envelope, body, sender or free-form SMS text.
+  Map<String,dynamic> toReview() => {
+    'id':smsId,'date':smsDateMs,'type':type.name,'bank':bankName,
+    'last4':last4,'account':accountTail,'amount':amount,'min':minDue,
+    'day':dueDay,'due':dueDate?.millisecondsSinceEpoch,'balance':availableBalance,
+    'limit':availableLimit,'mode':paymentMode,'ref':referenceId,
+    'tx':txDate?.millisecondsSinceEpoch,'credit':isCredit,'source':source,
+    'merchant':merchant,'counterparty':counterparty,
+  };
+
+  factory SmsParsedUpdate.fromReview(Map<String,dynamic> m) {
+    DateTime? date(String k) => m[k] == null ? null : DateTime.fromMillisecondsSinceEpoch(m[k]);
+    final type = SmsUpdateType.values.byName(m['type']);
+    return SmsParsedUpdate(smsId:m['id'],smsDateMs:m['date'],type:type,
+      bankName:m['bank'],last4:m['last4'],accountTail:m['account'],amount:m['amount'],
+      minDue:m['min'],dueDay:m['day'],dueDate:date('due'),availableBalance:m['balance'],
+      availableLimit:m['limit'],paymentMode:m['mode'],referenceId:m['ref'],
+      txDate:date('tx'),isCredit:m['credit'],source:m['source'],
+      merchant:m['merchant'],counterparty:m['counterparty'],
+      summary:"${m['bank']} \u2022\u2022 ${m['last4'] ?? m['account'] ?? ''}  \u20B9${m['amount']}");
+  }
+
   final int smsId;
   final int smsDateMs;
   final SmsUpdateType type;

@@ -75,7 +75,8 @@ abstract final class SmsPaymentGuard {
       bankName: update.bankName,
       last4: update.last4 ?? update.accountTail,
       amount: update.amount,
-      referenceId: update.referenceId,
+      referenceId: update.referenceId ?? (update.type == SmsUpdateType.cardSpend
+          ? 'event:${update.source}:${update.smsId}:${update.smsDateMs}' : null),
       smsDateMs: update.smsDateMs,
       txDate: update.txDate,
     );

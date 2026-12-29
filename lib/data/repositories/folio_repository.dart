@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:cryptography/cryptography.dart' show Sha256;
 import 'package:drift/drift.dart';
 
 import '../../core/services/notification_service.dart';
@@ -234,6 +236,7 @@ class FolioRepository {
     required bool isCredit,
     required String category,
     required String source,
+    String? eventKey,
     double? updatedAvailableLimit,
     DateTime? limitTimestamp,
   }) async {
@@ -251,7 +254,7 @@ class FolioRepository {
           ))
         .get();
     final isDup = existing.any(
-      (r) =>
+      (r) => eventKey != null && r.eventKey != null ? r.eventKey == eventKey :
           (r.amount - amount).abs() < 0.01 &&
           r.merchant.trim().toLowerCase() == normMerchant,
     );
@@ -268,6 +271,7 @@ class FolioRepository {
 
     await logCardTransaction(
       cardId: cardId,
+      eventKey:eventKey,
       txDate: dayStart,
       merchant: merchant,
       amount: amount,
@@ -289,6 +293,7 @@ class FolioRepository {
     required String category,
     required String source,
     int? statementId,
+    String? eventKey,
     bool isFlaggedFee = false,
     String flagReason = '',
     bool isEmiInstallment = false,
@@ -300,6 +305,7 @@ class FolioRepository {
             CardTransactionsCompanion.insert(
               cardId: cardId,
               statementId: Value(statementId),
+              eventKey:Value(eventKey),
               txDate: txDate,
               merchant: merchant.trim(),
               amount: amount,
@@ -404,6 +410,13 @@ class FolioRepository {
     bool forceUpdateActiveCycle = false,
     required bool remindersEnabled,
   }) async {
+    final digest = await Sha256().hash(utf8.encode(jsonEncode([
+      BillingCycleUtils.dayOnly(statementDate).toIso8601String(),
+      BillingCycleUtils.dayOnly(dueDate).toIso8601String(),
+      Money.paise(totalDue), Money.paise(minDue),
+      for(final t in transactions) [t.date.toIso8601String(),t.merchant,Money.paise(t.amount),t.isCredit]
+    ])));
+    final fingerprint = base64Url.encode(digest.bytes);
     bool didUpdateCard = false;
     final statementId = await _db.transaction(() async {
       final existingCard = await (_db.select(_db.creditCards)
@@ -418,8 +431,16 @@ class FolioRepository {
       final shouldArchiveOnly =
           archiveOnly || (isHistorical && !forceUpdateActiveCycle);
 
-      final newStmtId = await _db.into(_db.statements).insert(
+      final duplicate = await (_db.select(_db.statements)..where((s) =>
+        s.cardId.equals(cardId) & s.fingerprint.equals(fingerprint))..limit(1)).getSingleOrNull();
+      if (duplicate != null && (!duplicate.archived || shouldArchiveOnly)) return duplicate.id;
+      if (duplicate != null) {
+        await (_db.update(_db.statements)..where((s) => s.id.equals(duplicate.id)))
+          .write(const StatementsCompanion(archived: Value(false)));
+      }
+      final newStmtId = duplicate?.id ?? await _db.into(_db.statements).insert(
             StatementsCompanion.insert(
+              fingerprint:Value(fingerprint), archived:Value(shouldArchiveOnly),
               cardId: cardId,
               billingMonth: billingMonth,
               statementDate: statementDate,
@@ -443,6 +464,8 @@ class FolioRepository {
           );
 
       // Keep statement_transactions populated for StatementOverviewScreen & backups.
+      final stmtDay = BillingCycleUtils.dayOnly(statementDate);
+      if (duplicate == null) {
       for (final tx in transactions) {
         await _db.into(_db.statementTransactions).insert(
               StatementTransactionsCompanion.insert(
@@ -465,7 +488,6 @@ class FolioRepository {
       final allUnbilled = await (_db.select(_db.cardTransactions)
             ..where((t) => t.cardId.equals(cardId) & t.statementId.isNull()))
           .get();
-      final stmtDay = BillingCycleUtils.dayOnly(statementDate);
       final existingUnbilled = shouldArchiveOnly
           ? allUnbilled
               .where(
@@ -512,6 +534,7 @@ class FolioRepository {
             );
       }
 
+      }
       if (shouldArchiveOnly) {
         // Archive strictly for history; never mutate active bill, dates, paid
         // state, or trigger OVERDUE notifications.
@@ -574,6 +597,7 @@ class FolioRepository {
         ),
       );
 
+      await _project(cardId,previous:existingCard.activeStatementDate);
       return newStmtId;
     });
 
@@ -664,6 +688,10 @@ class FolioRepository {
     }
 
     final isNewCycle = decision == BillUpdateDecision.openNewCycle;
+    if (existing.manualBillAnchorAt != null && !isNewCycle) return false;
+    if (isNewCycle && existing.totalDue > existing.paidAmount && !existing.isPaidThisCycle &&
+        existing.activeStatementDate != null && (inferredStmtDate == null ||
+        inferredStmtDate.isAfter(existing.activeStatementDate!))) { return false; }
     final nextDueDate = resolvedDueDate ??
         (inferredStmtDate != null
             ? BillingCycleUtils.dueDateForStatement(
@@ -673,6 +701,7 @@ class FolioRepository {
               )
             : existing.activeDueDate);
 
+    await _db.transaction(() async {
     await (_db.update(_db.creditCards)..where((t) => t.id.equals(cardId)))
         .write(
       CreditCardsCompanion(
@@ -696,9 +725,9 @@ class FolioRepository {
             : const Value.absent(),
       ),
     );
-    final updated = await (_db.select(_db.creditCards)
-          ..where((t) => t.id.equals(cardId)))
-        .getSingle();
+      await _project(cardId, previous:existing.activeStatementDate);
+    });
+    final updated = (await getCardById(cardId))!;
     await _notifications.scheduleCard(updated, enabled: remindersEnabled);
     return true;
   }
@@ -871,7 +900,7 @@ class FolioRepository {
 
       if (card == null) return;
 
-      final wasActiveBill = card.billSource == 'pdf' &&
+      final wasActiveBill = !stmt.archived && card.billSource == 'pdf' &&
           card.activeStatementDate != null &&
           BillingCycleUtils.dayOnly(stmt.statementDate)
                   .difference(
@@ -902,7 +931,7 @@ class FolioRepository {
       );
       final validPrev = remaining.where((s) {
         final date = BillingCycleUtils.dayOnly(s.statementDate);
-        return !date.isBefore(schedule.lastStatementDate) &&
+        return !s.archived && !date.isBefore(schedule.lastStatementDate) &&
             !date.isAfter(today) &&
             !s.dueDate.isBefore(today);
       }).firstOrNull;
@@ -963,9 +992,10 @@ class FolioRepository {
         outcome = DeleteStatementOutcome.activeResetToSchedule;
       }
 
-      updatedCard = await (_db.select(_db.creditCards)
-            ..where((t) => t.id.equals(card.id)))
-          .getSingleOrNull();
+      await (_db.delete(_db.cardBillingCycles)..where((b) =>
+        b.cardId.equals(card.id) & b.statementDate.equals(card.activeStatementDate!))).go();
+      if(validPrev != null) await _project(card.id,previous:card.activeStatementDate);
+      updatedCard = await getCardById(card.id);
     });
 
     if (updatedCard != null) {

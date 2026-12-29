@@ -13,6 +13,7 @@ class SkinCarouselPicker extends StatelessWidget {
     required this.selectedSkinId,
     required this.onSelected,
     this.suggestedSkinId,
+    this.network = 'Other',
     this.previewHeader = 'FOLIO',
     this.previewLast4 = '4682',
   });
@@ -20,6 +21,7 @@ class SkinCarouselPicker extends StatelessWidget {
   final String selectedSkinId;
   final ValueChanged<String> onSelected;
   final String? suggestedSkinId;
+  final String network;
   final String previewHeader;
   final String previewLast4;
 
@@ -43,7 +45,7 @@ class SkinCarouselPicker extends StatelessWidget {
               onSelected(skin.id);
             },
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
+              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
               width: 108,
               padding: const EdgeInsets.all(FolioSpacing.xxs),
@@ -67,6 +69,7 @@ class SkinCarouselPicker extends StatelessWidget {
                         children: [
                           Center(
                             child: ProceduralCardWidget(
+                              network:network,
                               skinId: skin.id,
                               headerTitle: previewHeader.isEmpty
                                   ? 'FOLIO'
