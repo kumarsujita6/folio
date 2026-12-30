@@ -1,7 +1,7 @@
 import '../widgets/payment_undo.dart';
 import '../../shell/demo_vault.dart';
 
-import 'package:flutter/physics.dart';
+import 'package:flutter_motion_kit/flutter_motion_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -235,7 +235,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
         final ambientAccent = activeCard != null
             ? CardSkins.byId(activeCard.skinId).accentColor
             : (context.isDark
-                  ? FolioColors.champagneGold
+                  ? FolioColors.vermilion
                   : const Color(0xFF64748B));
 
         final heroScale = 1.0 - (_headerCollapse * 0.035);
@@ -345,12 +345,11 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                         const SizedBox(height: FolioSpacing.sm + 2),
                         _CascadeChromeFade(
                           controller: _deckCtrl,
-                          child: _LiquidSegmentedSwitcher(
+                          child: _WalletFilter(
                             filter: filter,
                             unpaidCount: summary.unpaidCardCount,
                             unbilledCount: unbilledTxs.length,
                             onChanged: (next) {
-                              HapticFeedback.selectionClick();
                               ref
                                   .read(cardsFilterProvider.notifier)
                                   .setMode(next);
@@ -397,15 +396,13 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                         ),
                         const SizedBox(height: FolioSpacing.sm + 2),
 
-                        // Compact 38dp liquid sliding segmented pill
                         _CascadeChromeFade(
                           controller: _deckCtrl,
-                          child: _LiquidSegmentedSwitcher(
+                          child: _WalletFilter(
                             filter: filter,
                             unpaidCount: summary.unpaidCardCount,
                             unbilledCount: unbilledTxs.length,
                             onChanged: (next) {
-                              HapticFeedback.selectionClick();
                               ref
                                   .read(cardsFilterProvider.notifier)
                                   .setMode(next);
@@ -766,8 +763,8 @@ class _EditorialUnbilledHeader extends StatelessWidget {
   }
 }
 
-class _LiquidSegmentedSwitcher extends StatefulWidget {
-  const _LiquidSegmentedSwitcher({
+class _WalletFilter extends StatelessWidget {
+  const _WalletFilter({
     required this.filter,
     required this.unpaidCount,
     required this.unbilledCount,
@@ -780,184 +777,24 @@ class _LiquidSegmentedSwitcher extends StatefulWidget {
   final ValueChanged<CardsFilterMode> onChanged;
 
   @override
-  State<_LiquidSegmentedSwitcher> createState() =>
-      _LiquidSegmentedSwitcherState();
-}
-
-class _LiquidSegmentedSwitcherState extends State<_LiquidSegmentedSwitcher>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _slideCtrl;
-
-  static int _indexOf(CardsFilterMode m) => switch (m) {
-    CardsFilterMode.totalDue => 0,
-    CardsFilterMode.unbilledSpends => 1,
-    CardsFilterMode.allAccounts => 2,
-  };
-
-  @override
-  void initState() {
-    super.initState();
-    _slideCtrl = AnimationController.unbounded(
-      vsync: this,
-      value: _indexOf(widget.filter).toDouble(),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant _LiquidSegmentedSwitcher oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.filter != widget.filter) {
-      final target = _indexOf(widget.filter).toDouble();
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _slideCtrl.value = target;
-      } else {
-        _slideCtrl.animateWith(
-          SpringSimulation(
-            FolioMotion.bubbleSpring,
-            _slideCtrl.value,
-            target,
-            0.0,
-          ),
-        );
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _slideCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final isDark = context.isDark;
-    final trackFill = isDark
-        ? FolioSurfaces.darkSurface1
-        : FolioSurfaces.lightSurface2;
-    final thumbFill = isDark
-        ? FolioSurfaces.darkSurface3
-        : FolioSurfaces.lightSurface1;
-
-    return Container(
-      height: 38,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: trackFill,
-        borderRadius: BorderRadius.circular(FolioRadius.pill),
-        border: Border.all(
-          color: context.folioBorder,
-          width: FolioBorders.hairline,
-        ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final segW = constraints.maxWidth / 3;
-          return Stack(
-            children: [
-              AnimatedBuilder(
-                animation: _slideCtrl,
-                builder: (context, _) {
-                  final pos = _slideCtrl.value.clamp(-0.08, 2.08);
-                  return Positioned(
-                    left: pos * segW,
-                    top: 0,
-                    width: segW,
-                    height: constraints.maxHeight,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: thumbFill,
-                        borderRadius: BorderRadius.circular(FolioRadius.pill),
-                        border: Border.all(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.08)
-                              : Colors.black.withValues(alpha: 0.05),
-                          width: 0.75,
-                        ),
-                        boxShadow: isDark
-                            ? null
-                            : const [
-                                BoxShadow(
-                                  color: Color(0x0D000000),
-                                  blurRadius: 8,
-                                  offset: Offset(0, 2),
-                                ),
-                              ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-              Row(
-                children: [
-                  _SegmentTabButton(
-                    label: widget.unpaidCount > 0
-                        ? 'Due (${widget.unpaidCount})'
-                        : 'Due',
-                    selected: widget.filter == CardsFilterMode.totalDue,
-                    onTap: () => widget.onChanged(CardsFilterMode.totalDue),
-                  ),
-                  _SegmentTabButton(
-                    label: widget.unbilledCount > 0
-                        ? 'Unbilled (${widget.unbilledCount})'
-                        : 'Unbilled',
-                    selected: widget.filter == CardsFilterMode.unbilledSpends,
-                    onTap: () =>
-                        widget.onChanged(CardsFilterMode.unbilledSpends),
-                  ),
-                  _SegmentTabButton(
-                    label: 'All',
-                    selected: widget.filter == CardsFilterMode.allAccounts,
-                    onTap: () => widget.onChanged(CardsFilterMode.allAccounts),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _SegmentTabButton extends StatelessWidget {
-  const _SegmentTabButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                label,
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  color: selected
-                      ? context.folioTextPrimary
-                      : context.folioTextMuted,
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ).tabular,
-              ),
-            ),
-          ),
-        ),
-      ),
+    const modes = [
+      CardsFilterMode.totalDue,
+      CardsFilterMode.unbilledSpends,
+      CardsFilterMode.allAccounts,
+    ];
+    return SlidingPillTrack(
+      labels: [
+        unpaidCount > 0 ? 'Due ($unpaidCount)' : 'Due',
+        unbilledCount > 0 ? 'Unbilled ($unbilledCount)' : 'Unbilled',
+        'All',
+      ],
+      selectedIndex: modes.indexOf(filter),
+      onChanged: (index) => onChanged(modes[index]),
+      trackColor: context.folioSurface2,
+      pillColor: context.folioPrimaryCta,
+      activeTextColor: context.folioOnPrimaryCta,
+      inactiveTextColor: context.folioTextPrimary,
     );
   }
 }
@@ -1194,9 +1031,7 @@ class _UnbilledCardTile extends StatelessWidget {
     final util = card.creditLimit > 0
         ? (blocked / card.creditLimit).clamp(0.0, 1.0)
         : 0.0;
-    final utilColor = util > 0.7
-        ? context.folioError
-        : (util >= 0.3 ? context.folioWarning : context.folioSuccess);
+    final utilColor = context.folioChampagne;
 
     return FolioBubbleTap(
       child: Material(

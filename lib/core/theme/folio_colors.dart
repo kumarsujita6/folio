@@ -4,9 +4,9 @@ import 'folio_tokens.dart';
 
 export 'folio_tokens.dart';
 
-/// Semantic color tokens for Obsidian & Liquid Titanium (Dark) and
-/// Porcelain & Ink (Light). Zero stray Material purple/indigo accents.
+/// Shared action, surface and status colors for both themes.
 abstract final class FolioColors {
+  static const Color vermilion = Color(0xFFFF5A1F);
   // Pitch-Black AMOLED Dark surfaces
   static const Color darkScaffold = FolioSurfaces.darkScaffold;
   static const Color darkSurface = FolioSurfaces.darkSurface1;
@@ -15,9 +15,9 @@ abstract final class FolioColors {
   static const Color darkBorder = FolioBorders.darkDefault;
   static const Color darkBorderFocused = FolioBorders.darkFocused;
   static const Color darkTextPrimary = Color(0xFFF5F5F7);
-  static const Color darkTextSecondary = Color(0xFFA0A0AB);
-  static const Color darkTextMuted = Color(0xFF838390);
-  static const Color darkPrimaryCta = Color(0xFFF5F5F7);
+  static const Color darkTextSecondary = Color(0xA6FFFFFF);
+  static const Color darkTextMuted = Color(0xFFAAAAAF);
+  static const Color darkPrimaryCta = vermilion;
   static const Color darkOnPrimaryCta = Color(0xFF09090B);
 
   // Porcelain & Ink Light surfaces
@@ -27,23 +27,23 @@ abstract final class FolioColors {
   static const Color lightSurfaceHighest = FolioSurfaces.lightSurface3;
   static const Color lightBorder = FolioBorders.lightDefault;
   static const Color lightBorderFocused = FolioBorders.lightFocused;
-  static const Color lightTextPrimary = Color(0xFF0E0E12);
+  static const Color lightTextPrimary = Color(0xFF111116);
   static const Color lightTextSecondary = Color(0xFF4F5360);
-  static const Color lightTextMuted = Color(0xFF6B7080);
-  static const Color lightPrimaryCta = Color(0xFF0E0E12);
-  static const Color lightOnPrimaryCta = Color(0xFFFFFFFF);
+  static const Color lightTextMuted = Color(0xFF575C69);
+  static const Color lightPrimaryCta = vermilion;
+  static const Color lightOnPrimaryCta = darkOnPrimaryCta;
 
   // Signature & semantic accents (refined, muted, disciplined)
-  static const Color champagneGold = Color(0xFFE8C97A);
-  static const Color champagneGoldDeep = Color(0xFF9C7A2C);
+  static const Color champagneGold = vermilion;
+  static const Color champagneGoldDeep = Color(0xFFAA3200);
   static const Color silverAccent = Color(0xFFD4D4DD);
 
-  static const Color emerald = Color(0xFF34D399);
-  static const Color emeraldLight = Color(0xFF059669);
+  static const Color emerald = Color(0xFF22C55E);
+  static const Color emeraldLight = Color(0xFF16A34A);
   static const Color emeraldSoft = Color(0xFF064E3B);
 
-  static const Color amber = Color(0xFFFBBF24);
-  static const Color amberLight = Color(0xFFB45309);
+  static const Color amber = vermilion;
+  static const Color amberLight = champagneGoldDeep;
   static const Color amberSoft = Color(0xFF78350F);
 
   /// Refined coral rose for shortfalls, overdue alerts, and destructive actions.

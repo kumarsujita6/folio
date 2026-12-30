@@ -35,9 +35,9 @@ class Plot extends StatelessWidget {
         ? 28.0
         : 146.0;
     final colors = [
-      context.folioChampagne,
-      context.folioSuccess,
-      context.folioError,
+      context.folioAccent,
+      ring ? const Color(0xFF728CA8) : context.folioAccent,
+      ring ? const Color(0xFF8979B1) : context.folioWarning,
       const Color(0xFF86ACBF),
       const Color(0xFFBA9881),
       context.folioTextSecondary,

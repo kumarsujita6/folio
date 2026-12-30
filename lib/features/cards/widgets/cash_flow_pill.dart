@@ -25,33 +25,33 @@ class CashFlowPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final (color, icon, label) = switch (summary.status) {
       CashFlowStatus.covered when summary.totalRemainingDue <= 0 => (
-          context.folioSuccess,
-          LucideIcons.badgeCheck,
-          compact
-              ? 'Covered \u00B7 ${CurrencyFormatter.formatCompact(summary.totalBankBalance)}'
-              : 'All dues cleared \u00B7 ${CurrencyFormatter.formatCompact(summary.totalBankBalance)} liquid',
-        ),
+        context.folioSuccess,
+        LucideIcons.badgeCheck,
+        compact
+            ? 'Covered \u00B7 ${CurrencyFormatter.formatCompact(summary.totalBankBalance)}'
+            : 'All dues cleared \u00B7 ${CurrencyFormatter.formatCompact(summary.totalBankBalance)} liquid',
+      ),
       CashFlowStatus.covered => (
-          context.folioSuccess,
-          LucideIcons.circleCheck,
-          compact
-              ? 'Covered \u00B7 +${CurrencyFormatter.formatCompact(summary.netAfterDues)}'
-              : 'Covered \u00B7 +${CurrencyFormatter.formatCompact(summary.netAfterDues)} buffer',
-        ),
+        context.folioTextPrimary,
+        LucideIcons.circleCheck,
+        compact
+            ? 'Covered \u00B7 +${CurrencyFormatter.formatCompact(summary.netAfterDues)}'
+            : 'Covered \u00B7 +${CurrencyFormatter.formatCompact(summary.netAfterDues)} buffer',
+      ),
       CashFlowStatus.tight => (
-          context.folioWarning,
-          LucideIcons.triangleAlert,
-          compact
-              ? 'Tight \u00B7 +${CurrencyFormatter.formatCompact(summary.netAfterDues)}'
-              : 'Tight buffer \u00B7 +${CurrencyFormatter.formatCompact(summary.netAfterDues)} left',
-        ),
+        context.folioWarning,
+        LucideIcons.triangleAlert,
+        compact
+            ? 'Tight \u00B7 +${CurrencyFormatter.formatCompact(summary.netAfterDues)}'
+            : 'Tight buffer \u00B7 +${CurrencyFormatter.formatCompact(summary.netAfterDues)} left',
+      ),
       CashFlowStatus.shortfall => (
-          context.folioError,
-          LucideIcons.circleAlert,
-          compact
-              ? 'Short ${CurrencyFormatter.formatCompact(summary.shortfallAmount)}'
-              : 'Short by ${CurrencyFormatter.formatCompact(summary.shortfallAmount)}',
-        ),
+        context.folioWarning,
+        LucideIcons.circleAlert,
+        compact
+            ? 'Short ${CurrencyFormatter.formatCompact(summary.shortfallAmount)}'
+            : 'Short by ${CurrencyFormatter.formatCompact(summary.shortfallAmount)}',
+      ),
     };
 
     return FolioBubbleTap(

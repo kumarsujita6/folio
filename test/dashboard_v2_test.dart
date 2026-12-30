@@ -177,18 +177,25 @@ void main() {
         ),
       );
       await tap('Min Due \u20B92410');
-      expect(find.text('\u20B92410.00'), findsOneWidget);
+      expect(find.bySemanticsLabel('\u20B92,410.00'), findsOneWidget);
       await tap('Custom');
-      await tester.enterText(find.byType(TextField).first, '34.56');
+      await tap('Use keypad');
+      for (final key in ['3', '4', '.', '5', '6']) {
+        await tester.ensureVisible(find.text(key).last);
+        await tap(key);
+      }
+      await tester.ensureVisible(find.text('Log Payment'));
+      await tester.pumpAndSettle();
       await tester.pump();
       expect(find.text('Pay \u20B934.56'), findsOneWidget);
       await tap('Log Payment');
-      expect(find.text('\u20B934.56'), findsOneWidget);
+      expect(find.bySemanticsLabel('\u20B934.56'), findsOneWidget);
       expect(find.text('Record payment'), findsOneWidget);
       await tester.ensureVisible(find.text('No bank deduction'));
       await tester.pumpAndSettle();
       await tap('No bank deduction');
       await tap('HDFC Bank \u2022\u2022 4821');
+      await tap('Use account');
       expect(find.byType(WalletPocketCarousel), findsOneWidget);
       await tester.ensureVisible(find.text('Record payment'));
       await tester.pumpAndSettle();
@@ -207,74 +214,93 @@ void main() {
     },
   );
 
-  testWidgets('Savings keypad and ruler update only the selected goal', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 720);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final db = AppDatabase.forTesting(NativeDatabase.memory());
-    await db
-        .into(db.standardRecords)
-        .insert(
-          StandardRecordsCompanion.insert(
-            kind: 'goal',
-            token: 'sample',
-            at: DateTime.now(),
-            payload: const Value('Test goal'),
-            owner: const Value('1000'),
-            paise: const Value(10000),
+  for (final width in [320.0, 360.0, 412.0]) {
+    testWidgets(
+      'Savings keypad and ruler update only the selected goal at $width',
+      (tester) async {
+        tester.view.physicalSize = Size(width, 720);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final db = AppDatabase.forTesting(NativeDatabase.memory());
+        await db
+            .into(db.standardRecords)
+            .insert(
+              StandardRecordsCompanion.insert(
+                kind: 'goal',
+                token: 'sample',
+                at: DateTime.now(),
+                payload: const Value('Test goal'),
+                owner: const Value('1000'),
+                paise: const Value(10000),
+              ),
+            );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [appDatabaseProvider.overrideWithValue(db)],
+            child: MaterialApp(
+              theme: width == 360 ? FolioTheme.dark() : FolioTheme.light(),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(disableAnimations: true),
+                child: child!,
+              ),
+              home: const Planning(),
+            ),
           ),
         );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [appDatabaseProvider.overrideWithValue(db)],
-        child: MaterialApp(theme: FolioTheme.light(), home: const Planning()),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.textContaining('Test goal'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(PopupMenuButton<String>));
-    await tester.pumpAndSettle();
-    Future<void> tap(String label) async {
-      await tester.tap(find.text(label));
-      await tester.pumpAndSettle();
-    }
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.textContaining('Test goal'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        Future<void> tap(String label) async {
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+        }
 
-    await tap('Contribute');
-    await tester.drag(
-      find.byType(HorizontalRulerSlider),
-      const Offset(-100, 0),
+        await tap('Contribute');
+        await tester.drag(
+          find.byType(HorizontalRulerSlider),
+          const Offset(-100, 0),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Save \u20B90'), findsNothing);
+        await tap('Use keypad');
+        final digits = tester
+            .widget<SplitDecimalAmount>(find.byType(SplitDecimalAmount))
+            .value
+            .toInt()
+            .toString();
+        for (int i = 0; i < digits.length; i++) {
+          await tester.tap(find.byIcon(Icons.backspace_outlined));
+          await tester.pumpAndSettle();
+        }
+        await tap('2');
+        await tap('5');
+        await tap('Save \u20B925');
+        expect(
+          tester
+              .widget<TransactionSuccessStage>(
+                find.byType(TransactionSuccessStage),
+              )
+              .progress,
+          .35,
+        );
+        await tap('Done');
+        expect((await db.select(db.standardRecords).getSingle()).owner, '3500');
+        expect(await db.select(db.bankTransactions).get(), isEmpty);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 100));
+        final closing = db.close();
+        await tester.pump(const Duration(milliseconds: 100));
+        await closing;
+      },
     );
-    await tester.pumpAndSettle();
-    expect(find.text('Save \u20B90'), findsNothing);
-    await tester.enterText(find.byType(TextField), '');
-    await tester.pump();
-    await tap('2');
-    await tap('5');
-    await tap('Save \u20B925');
-    expect(
-      tester
-          .widget<TransactionSuccessStage>(find.byType(TransactionSuccessStage))
-          .progress,
-      .35,
-    );
-    await tap('Done');
-    expect((await db.select(db.standardRecords).getSingle()).owner, '3500');
-    expect(await db.select(db.bankTransactions).get(), isEmpty);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(milliseconds: 100));
-    final closing = db.close();
-    await tester.pump(const Duration(milliseconds: 100));
-    await closing;
-  });
-
+  }
   for (final width in [320.0, 360.0, 412.0]) {
     for (final dark in [false, true]) {
       testWidgets(
@@ -316,7 +342,7 @@ void main() {
           expect(find.byType(SplitDecimalAmount), findsOneWidget);
           expect(find.byType(TactileActionTile), findsNWidgets(4));
           expect(find.byType(RadialTickGauge), findsOneWidget);
-          expect(find.byType(LiquidGlassSurface), findsWidgets);
+          expect(find.byType(PoppedBottomDock), findsOneWidget);
           expect(
             tester.getBottomLeft(find.byType(ListView).first).dy,
             lessThan(tester.getTopLeft(find.byType(FolioFloatingDock)).dy),

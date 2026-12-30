@@ -1,0 +1,25 @@
+name: flutter_motion_kit
+description: Physics-based motion primitives, rolling numeric counters, and frosted glass surfaces for Flutter.
+version: 0.3.0
+homepage: https://kumarsujita6.github.io/flutter_motion_kit/
+repository: https://github.com/kumarsujita6/flutter_motion_kit
+issue_tracker: https://github.com/kumarsujita6/flutter_motion_kit/issues
+topics:
+  - animation
+  - ui
+  - glassmorphism
+  - spring
+  - widgets
+
+environment:
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0

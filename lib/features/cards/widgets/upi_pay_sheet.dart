@@ -11,6 +11,7 @@ import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/ui/folio_toast.dart';
 import '../../../core/ui/money_controls.dart';
+import '../../../core/ui/account_picker.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/money.dart';
 import '../../../data/db/app_database.dart';
@@ -124,26 +125,26 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
     setState(() => busy = true);
     try {
       final service = ref.read(upiQuickPayServiceProvider);
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Review handoff'),
-          content: Text(
+      final confirmed = await showMoneySheet<bool>(
+        context,
+        'Review handoff',
+        (ctx) => [
+          Text(
             direct
-                ? 'Send \u20B9${Money.edit(amount)} and the payee $vpa to the app you choose. Verify the recipient there. The chosen app controls these details.'
+                ? 'Send ${CurrencyFormatter.formatInr(amount)} and the payee $vpa to the app you choose. Verify the recipient there. The chosen app controls these details.'
                 : 'Open ${package ?? "a payment app"} without sharing payment details. Check the bill there.',
+            style: Theme.of(ctx).textTheme.bodyMedium!.tabular,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Continue'),
-            ),
-          ],
-        ),
+          const SizedBox(height: FolioSpacing.md),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Continue'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+        ],
       );
       if (confirmed != true) return;
       if (!mounted) return;
@@ -194,30 +195,36 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
         )..where((b) => b.id.equals(bank!))).getSingle();
         if (!mounted) return;
         source = '\u2022\u2022 ${account.last4}';
-        final choice = await showDialog<int>(
-          context: context,
-          builder: (ctx) => SimpleDialog(
-            title: Text('Bill left \u20B9${Money.edit(full - amount)}'),
-            children: [
-              for (final row in rows)
-                SimpleDialogOption(
-                  onPressed: () => Navigator.pop(ctx, row.id),
-                  child: Text(
-                    'Link ${row.counterparty} on ${row.txDate.toString().split(" ").first}. Balance unchanged.',
-                  ),
+        final choice = await showMoneySheet<int>(
+          context,
+          'Bill left ${CurrencyFormatter.formatInr(full - amount)}',
+          (ctx) => [
+            for (final row in rows)
+              ListTile(
+                leading: const Icon(LucideIcons.link),
+                title: Text('Link ${row.counterparty}'),
+                subtitle: Text(
+                  '${MaterialLocalizations.of(ctx).formatMediumDate(row.txDate)}. Balance unchanged.',
+                  style: Theme.of(ctx).textTheme.bodySmall!.tabular,
                 ),
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, 0),
-                child: Text(
-                  'Record missing debit. ${account.balanceKnown == false ? "Balance unknown" : "New balance \u20B9${Money.edit(account.currentBalance - amount)}"}',
-                ),
+                onTap: () => Navigator.pop(ctx, row.id),
               ),
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancel'),
+            ListTile(
+              leading: const Icon(LucideIcons.plus),
+              title: const Text('Record missing debit'),
+              subtitle: Text(
+                account.balanceKnown == false
+                    ? 'Balance unknown'
+                    : 'New balance ${CurrencyFormatter.formatInr(account.currentBalance - amount)}',
+                style: Theme.of(ctx).textTheme.bodyMedium!.tabular,
               ),
-            ],
-          ),
+              onTap: () => Navigator.pop(ctx, 0),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+          ],
         );
         if (!mounted || choice == null) return;
         if (choice != 0) existing = choice;
@@ -327,27 +334,26 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                   : (v) => setState(() => logging = v.single),
             ),
             const SizedBox(height: 16),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                valid ? '\u20B9${amount.toStringAsFixed(2)}' : 'Enter amount',
-                style: type.displaySmall!.tabular,
-              ),
-            ),
+            AmountDisplay(amount),
             Wrap(
               spacing: 6,
               children: [
                 for (final i in [0, if (minimum > 0) 1, 2])
                   ChoiceChip(
                     showCheckmark: false,
+                    selectedColor: context.folioTextPrimary,
+                    backgroundColor: context.folioSurface2,
                     label: Text(
                       [
                         'Full Due \u20B9${Money.edit(full)}',
                         'Min Due \u20B9${Money.edit(minimum)}',
                         'Custom',
                       ][i],
-                      style: type.labelMedium!.tabular,
+                      style: type.labelMedium!.tabular.copyWith(
+                        color: selection == i
+                            ? context.folioScaffold
+                            : context.folioTextPrimary,
+                      ),
                     ),
                     selected: selection == i,
                     onSelected: busy
@@ -357,25 +363,19 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
               ],
             ),
             if (selection == 2) ...[
-              TextField(
-                controller: custom,
-                keyboardType: TextInputType.none,
-                enabled: !busy,
-                style: type.titleLarge!.tabular,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: 'Amount',
-                  prefixText: '\u20B9 ',
-                  errorText: valid
-                      ? null
-                      : 'Enter up to \u20B9${Money.edit(full)} with at most 2 decimals',
+              if (custom.text.isNotEmpty &&
+                  !valid &&
+                  !custom.text.endsWith('.'))
+                Text(
+                  'Enter up to ${CurrencyFormatter.formatInr(full)}',
+                  style: type.bodySmall,
                 ),
-              ),
               IgnorePointer(
                 ignoring: busy,
                 child: MoneyControls(
                   controller: custom,
                   limit: full,
+                  alreadyPaid: card.paidAmount,
                   onChanged: () => setState(() {}),
                 ),
               ),
@@ -384,7 +384,7 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
               if (!logging)
                 FilledButton(
                   onPressed: can ? () => launch(direct: vpa.isNotEmpty) : null,
-                  child: Text(payLabel, style: type.labelLarge!.tabular),
+                  child: Text(payLabel, style: const TextStyle().tabular),
                 ),
             ],
             const SizedBox(height: 16),
@@ -406,60 +406,41 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                       ),
                   ],
                 ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Paid from'),
+                subtitle: Text(
+                  selected < 0
+                      ? 'No bank deduction'
+                      : '${banks[selected].accountNickname} \u2022\u2022 ${banks[selected].last4}',
+                  style: type.bodyMedium!.tabular,
+                ),
+                trailing: const Icon(LucideIcons.chevronDown),
+                onTap: busy
+                    ? null
+                    : () async {
+                        final id = await pickAccount(
+                          context,
+                          banks,
+                          title: 'Paid from',
+                          linkedId: bank,
+                          emptyChoice: 'No bank deduction',
+                        );
+                        if (id != null && mounted) {
+                          setState(() => bank = id == 0 ? null : id);
+                        }
+                      },
+              ),
               if (selected >= 0)
                 IgnorePointer(
                   ignoring: busy,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: SizedBox(
-                      width: 330,
-                      child: WalletPocketCarousel(
-                        selectedIndex: selected,
-                        onSelected: (i) => setState(() => bank = banks[i].id),
-                        accentColor: context.folioAccent,
-                        cards: [
-                          for (final b in banks)
-                            WalletPocketCard(
-                              id: b.id.toString(),
-                              title: b.bankName,
-                              subtitle: b.accountNickname,
-                              last4: b.last4,
-                              gradientColors: const [
-                                FolioColors.darkTextMuted,
-                                FolioColors.darkSurfaceHighest,
-                              ],
-                              badgeLabel: 'Bank',
-                            ),
-                        ],
-                      ),
-                    ),
+                  child: AccountPocket(
+                    accounts: banks,
+                    index: selected,
+                    linked: true,
+                    onChanged: (i) => setState(() => bank = banks[i].id),
                   ),
                 ),
-              DropdownButtonFormField<int>(
-                key: ValueKey(bank),
-                isExpanded: true,
-                initialValue: bank != null && banks.any((b) => b.id == bank)
-                    ? bank
-                    : 0,
-                decoration: const InputDecoration(labelText: 'Paid from'),
-                items: [
-                  const DropdownMenuItem(
-                    value: 0,
-                    child: Text('No bank deduction'),
-                  ),
-                  for (final b in banks)
-                    DropdownMenuItem(
-                      value: b.id,
-                      child: Text(
-                        '${b.bankName} \u2022\u2022 ${b.last4}',
-                        style: type.bodyMedium!.tabular,
-                      ),
-                    ),
-                ],
-                onChanged: busy
-                    ? null
-                    : (id) => setState(() => bank = id == 0 ? null : id),
-              ),
               if (bank != null)
                 const Text(
                   'Only deduct if this debit is missing from your balance.',

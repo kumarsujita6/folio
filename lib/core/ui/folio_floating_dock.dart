@@ -1,9 +1,6 @@
-import 'package:flutter/physics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_motion_kit/flutter_motion_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../motion/folio_motion.dart';
 import '../theme/folio_colors.dart';
 import '../theme/folio_theme.dart';
 
@@ -22,9 +19,8 @@ class FolioDockItem {
   final int badgeCount;
 }
 
-/// Floating frosted-glass capsule navigation dock with a spring-gliding liquid
-/// active pill, bubbly icon pop on switch, and refined corner micro-badges.
-class FolioFloatingDock extends StatefulWidget {
+/// Fixed shell inset includes the dock and its bottom safe margin.
+class FolioFloatingDock extends StatelessWidget {
   const FolioFloatingDock({
     super.key,
     required this.items,
@@ -36,340 +32,67 @@ class FolioFloatingDock extends StatefulWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  static const double dockHeight = 64.0;
+  static const double dockHeight = 68.0;
   static const double bottomMargin = 14.0;
-  static const double horizontalMargin = 20.0;
+  static const double horizontalMargin = 12.0;
   static const double totalChromeHeight = dockHeight + bottomMargin + 10.0;
 
   /// Bottom scroll padding so list content glides cleanly behind the dock
   /// and scrolls completely above it.
   static double scrollBottomPadding(BuildContext context) {
-    return 104.0 + MediaQuery.viewPaddingOf(context).bottom;
-  }
-
-  @override
-  State<FolioFloatingDock> createState() => _FolioFloatingDockState();
-}
-
-class _FolioFloatingDockState extends State<FolioFloatingDock>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _slideCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _slideCtrl = AnimationController.unbounded(
-      vsync: this,
-      value: widget.selectedIndex.toDouble(),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant FolioFloatingDock oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.selectedIndex != widget.selectedIndex) {
-      final target = widget.selectedIndex.toDouble();
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _slideCtrl.value = target;
-      } else {
-        _slideCtrl.animateWith(
-          SpringSimulation(
-            FolioMotion.bubbleSpring,
-            _slideCtrl.value,
-            target,
-            0.0,
-          ),
-        );
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _slideCtrl.dispose();
-    super.dispose();
+    return totalChromeHeight +
+        FolioSpacing.md +
+        MediaQuery.viewPaddingOf(context).bottom;
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.isDark;
-    final count = widget.items.length;
-    if (count == 0) return const SizedBox.shrink();
-
-    final outerBorderColor = isDark
-        ? FolioBorders.darkGlass
-        : FolioBorders.lightGlass;
-    final activePillColor = Theme.of(context).colorScheme.secondary;
-    final activePillBorder = isDark
-        ? Colors.white.withValues(alpha: 0.10)
-        : Colors.black.withValues(alpha: 0.05);
-    final badgeCutoutColor = isDark
-        ? const Color(0xFF17171E)
-        : const Color(0xFFF6F7F9);
-
-    return Container(
-      height: FolioFloatingDock.dockHeight,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(FolioRadius.dock),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.10),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
-            spreadRadius: -4,
-          ),
-        ],
-      ),
-      child: LiquidGlassSurface(
-        borderRadius: BorderRadius.circular(FolioRadius.dock),
-        tintColor: context.folioDock,
-        tintOpacity: context.folioDock.a,
-        borderColor: outerBorderColor,
-        borderWidth: FolioBorders.hairline,
-        interactiveGlare: false,
-        shadows: const [],
-        child: Padding(
-          padding: const EdgeInsets.all(5.0),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final tabWidth = constraints.maxWidth / count;
-              final pillHeight = constraints.maxHeight;
-
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  // Spring-gliding liquid active pill behind active tab.
-                  AnimatedBuilder(
-                    animation: _slideCtrl,
-                    builder: (context, _) {
-                      final maxIdx = (count - 1).toDouble();
-                      final pos = _slideCtrl.value.clamp(-0.12, maxIdx + 0.12);
-                      return Positioned(
-                        left: pos * tabWidth,
-                        top: -3,
-                        width: tabWidth,
-                        height: pillHeight,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: activePillColor,
-                            boxShadow: [
-                              BoxShadow(
-                                color: activePillColor.withValues(alpha: .22),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                            borderRadius: BorderRadius.circular(
-                              FolioRadius.pill,
-                            ),
-                            border: Border.all(
-                              color: activePillBorder,
-                              width: 0.75,
-                            ),
-                          ),
+    if (items.isEmpty) return const SizedBox.shrink();
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: PoppedBottomDock(
+        selectedIndex: selectedIndex,
+        onChanged: onSelected,
+        accentColor: context.folioAccent,
+        backgroundColor: context.folioDock,
+        borderColor: context.isDark
+            ? Colors.white.withValues(alpha: .10)
+            : context.folioBorder,
+        inactiveColor: context.isDark
+            ? Colors.white.withValues(alpha: .72)
+            : FolioColors.lightTextPrimary.withValues(alpha: .58),
+        items: [
+          for (final (i, item) in items.indexed)
+            PoppedDockItem(
+              tabKey: ValueKey('dock_tab_$i'),
+              label: item.label,
+              icon: item.icon,
+              activeIcon: item.activeIcon,
+              badge: item.badgeCount == 0
+                  ? null
+                  : Semantics(
+                      label: '${item.badgeCount} unpaid',
+                      excludeSemantics: true,
+                      child: Container(
+                        width: 16,
+                        height: 16,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: context.folioTextPrimary,
+                          shape: BoxShape.circle,
                         ),
-                      );
-                    },
-                  ),
-                  // Tab buttons
-                  Row(
-                    children: [
-                      for (var i = 0; i < count; i++)
-                        Expanded(
-                          child: _DockTabButton(
-                            key: ValueKey('dock_tab_$i'),
-                            item: widget.items[i],
-                            selected: i == widget.selectedIndex,
-                            badgeCutoutColor: badgeCutoutColor,
-                            onTap: () {
-                              if (i != widget.selectedIndex) {
-                                HapticFeedback.lightImpact();
-                                widget.onSelected(i);
-                              }
-                            },
-                          ),
+                        child: Text(
+                          item.badgeCount > 9 ? '9+' : '${item.badgeCount}',
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: context.folioDock,
+                          ).tabular,
                         ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DockTabButton extends StatefulWidget {
-  const _DockTabButton({
-    super.key,
-    required this.item,
-    required this.selected,
-    required this.badgeCutoutColor,
-    required this.onTap,
-  });
-
-  final FolioDockItem item;
-  final bool selected;
-  final Color badgeCutoutColor;
-  final VoidCallback onTap;
-
-  @override
-  State<_DockTabButton> createState() => _DockTabButtonState();
-}
-
-class _DockTabButtonState extends State<_DockTabButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _popCtrl;
-  late final Animation<double> _popScale;
-
-  @override
-  void initState() {
-    super.initState();
-    _popCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-      value: 1.0,
-    );
-    _popScale = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(
-          begin: 0.85,
-          end: 1.12,
-        ).chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 48,
-      ),
-      TweenSequenceItem(
-        tween: Tween(
-          begin: 1.12,
-          end: 1.0,
-        ).chain(CurveTween(curve: Curves.easeOutCubic)),
-        weight: 52,
-      ),
-    ]).animate(_popCtrl);
-  }
-
-  @override
-  void didUpdateWidget(covariant _DockTabButton oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!oldWidget.selected && widget.selected) {
-      if (MediaQuery.disableAnimationsOf(context)) {
-        _popCtrl.value = 1.0;
-      } else {
-        _popCtrl.forward(from: 0.0);
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _popCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final activeColor = context.isDark
-        ? FolioColors.darkOnPrimaryCta
-        : FolioColors.lightOnPrimaryCta;
-    final inactiveColor = context.folioTextMuted;
-    final badgeColor = context.isDark
-        ? FolioColors.rose
-        : FolioColors.roseLight;
-    final iconColor = widget.selected ? activeColor : inactiveColor;
-    final badgeCount = widget.item.badgeCount;
-
-    return Semantics(
-      selected: widget.selected,
-      button: true,
-      label: badgeCount > 0
-          ? '${widget.item.label}, $badgeCount due'
-          : widget.item.label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Transform.translate(
-          offset: Offset(0, widget.selected ? -3 : 0),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ScaleTransition(
-                  scale: _popScale,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Icon(
-                        widget.selected
-                            ? widget.item.activeIcon
-                            : widget.item.icon,
-                        size: 20,
-                        color: iconColor,
                       ),
-                      if (badgeCount > 0)
-                        Positioned(
-                          right: -10,
-                          top: -5,
-                          child: Container(
-                            constraints: const BoxConstraints(
-                              minWidth: 16,
-                              minHeight: 16,
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 3.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: badgeColor,
-                              borderRadius: BorderRadius.circular(
-                                FolioRadius.pill,
-                              ),
-                              border: Border.all(
-                                color: widget.badgeCutoutColor,
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Center(
-                              child: Text(
-                                badgeCount > 9 ? '9+' : '$badgeCount',
-                                maxLines: 1,
-                                softWrap: false,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.0,
-                                ).tabular,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 3),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    widget.item.label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontFamily: FolioTypography.fontFamily,
-                      fontSize: 10.5,
-                      fontWeight: widget.selected
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      letterSpacing: 0.1,
-                      color: iconColor,
-                      height: 1.0,
                     ),
-                  ),
-                ),
-              ],
             ),
-          ),
-        ),
+        ],
       ),
     );
   }

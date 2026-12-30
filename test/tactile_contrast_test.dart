@@ -1,0 +1,225 @@
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:flutter_motion_kit/flutter_motion_kit.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:folio/core/theme/folio_theme.dart';
+import 'package:folio/data/db/app_database.dart';
+import 'package:folio/data/db/sample_data.dart';
+import 'package:folio/data/providers/folio_providers.dart';
+import 'package:folio/features/cards/widgets/upi_pay_sheet.dart';
+import 'package:folio/features/shell/home_shell.dart';
+
+class _Settings extends AppSettingsNotifier {
+  @override
+  AppSettingsState build() => const AppSettingsState(remindersEnabled: false);
+}
+
+double contrast(Color foreground, Color background) {
+  final a = Color.alphaBlend(foreground, background).computeLuminance() + .05;
+  final b = background.computeLuminance() + .05;
+  return a > b ? a / b : b / a;
+}
+
+void main() {
+  for (final dark in [true, false]) {
+    for (final width in [320.0, 360.0, 412.0]) {
+      testWidgets(
+        'Tactile controls and mixed cash coverage at $width dark=$dark',
+        (tester) async {
+          tester.view.physicalSize = Size(width, 760);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final db = AppDatabase.forTesting(NativeDatabase.memory());
+          await SampleData.seed(db);
+          await db
+              .into(db.bankAccounts)
+              .insert(
+                BankAccountsCompanion.insert(
+                  bankName: 'Example',
+                  accountNickname: 'Unknown',
+                  last4: '0008',
+                  balanceKnown: const Value(false),
+                  currentBalance: const Value(99999),
+                ),
+              );
+          final scope = ProviderContainer(
+            overrides: [
+              appDatabaseProvider.overrideWithValue(db),
+              appSettingsProvider.overrideWith(_Settings.new),
+            ],
+          );
+          Future<void> show(Widget widget) async {
+            await tester.pumpWidget(
+              UncontrolledProviderScope(
+                container: scope,
+                child: MaterialApp(
+                  theme: dark ? FolioTheme.dark() : FolioTheme.light(),
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(disableAnimations: true),
+                    child: child!,
+                  ),
+                  home: widget,
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
+
+          Future<void> tap(String label) async {
+            final target = find.text(label).last;
+            await tester.ensureVisible(target);
+            await tester.pumpAndSettle();
+            await tester.tap(target);
+            await tester.pumpAndSettle();
+          }
+
+          await show(const HomeShell());
+          final dock = find.byType(PoppedBottomDock);
+          final theme = Theme.of(tester.element(dock));
+          expect(theme.brightness, dark ? Brightness.dark : Brightness.light);
+          expect(theme.colorScheme.brightness, theme.brightness);
+          expect(theme.scaffoldBackgroundColor.a, 1);
+          const accent = Color(0xFFFF5A1F);
+          final nav = tester.widget<PoppedBottomDock>(dock);
+          expect(nav.accentColor, accent);
+          expect(
+            contrast(nav.inactiveColor!, nav.backgroundColor!),
+            greaterThanOrEqualTo(4.5),
+          );
+          final icon = tester.widget<Icon>(
+            find
+                .descendant(
+                  of: find.byKey(const ValueKey('dock_tab_0')),
+                  matching: find.byType(Icon),
+                )
+                .first,
+          );
+          expect(contrast(icon.color!, accent), greaterThanOrEqualTo(3));
+          final tiles = find.byType(TactileActionTile);
+          expect(tiles, findsNWidgets(4));
+          for (int i = 0; i < 4; i++) {
+            final tile = tiles.at(i);
+            final fill =
+                (tester
+                            .widget<Container>(
+                              find
+                                  .descendant(
+                                    of: tile,
+                                    matching: find.byType(Container),
+                                  )
+                                  .first,
+                            )
+                            .decoration!
+                        as BoxDecoration)
+                    .color!;
+            expect(
+              fill,
+              i == 0
+                  ? accent
+                  : dark
+                  ? const Color(0xFF1C1C24)
+                  : Colors.white,
+            );
+            final label = tester.widget<Text>(
+              find.descendant(of: tile, matching: find.byType(Text)),
+            );
+            final symbol = tester.widget<Icon>(
+              find.descendant(of: tile, matching: find.byType(Icon)),
+            );
+            expect(
+              contrast(label.style!.color!, fill),
+              greaterThanOrEqualTo(4.5),
+            );
+            expect(contrast(symbol.color!, fill), greaterThanOrEqualTo(3));
+          }
+          expect(find.text('Incomplete \u00B7 1 bank unknown'), findsOneWidget);
+          expect(
+            tester
+                .widget<RadialTickGauge>(find.byType(RadialTickGauge))
+                .activeColor,
+            accent,
+          );
+          await tap('Add Spend');
+          expect(find.byType(TactileNumericKeypad), findsOneWidget);
+          await tap('Food');
+          await tap('7');
+          await tap('Add \u20B97');
+          final cash = await (db.select(
+            db.standardRecords,
+          )..where((r) => r.kind.equals('cash'))).getSingle();
+          expect(cash.paise, -700);
+          expect(cash.status, 'Food');
+          await tap('Transfer');
+          expect(find.byType(WalletPocketCarousel), findsOneWidget);
+          await tap('Use account');
+          expect(find.text('To account'), findsOneWidget);
+          await tap('Use account');
+          await tap('2');
+          await tap('Preview \u20B92');
+          await tap('Record in ledger');
+          expect(find.byType(TransactionSuccessStage), findsOneWidget);
+          await tap('Done');
+          await tap('Wallet');
+          expect(find.byType(SlidingPillTrack), findsOneWidget);
+          await tester.ensureVisible(find.text('Pay Bill'));
+          await tester.pumpAndSettle();
+          expect(
+            tester.getBottomLeft(find.text('Pay Bill')).dy,
+            lessThan(tester.getTopLeft(dock).dy),
+          );
+          final card = (await db.select(db.creditCards).get()).first;
+          await show(
+            Scaffold(body: UpiPaySheet(card: card, remainingAmount: 48250)),
+          );
+          for (final mode in ['Pay Bill', 'Log Payment']) {
+            await tap(mode);
+            for (final choice in [
+              'Full Due \u20B948250',
+              'Min Due \u20B92410',
+              'Custom',
+            ]) {
+              await tap(choice);
+              expect(
+                tester
+                    .widget<ChoiceChip>(
+                      find.ancestor(
+                        of: find.text(choice),
+                        matching: find.byType(ChoiceChip),
+                      ),
+                    )
+                    .selected,
+                isTrue,
+              );
+              for (final chip in tester.widgetList<ChoiceChip>(
+                find.byType(ChoiceChip),
+              )) {
+                final color = (chip.label as Text).style!.color!;
+                expect(
+                  contrast(
+                    color,
+                    chip.selected ? chip.selectedColor! : chip.backgroundColor!,
+                  ),
+                  greaterThanOrEqualTo(4.5),
+                );
+              }
+            }
+            expect(find.byType(HorizontalRulerSlider), findsOneWidget);
+            expect(find.byType(RadialTickGauge), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+          scope.dispose();
+          await tester.pump(const Duration(milliseconds: 100));
+          final closing = db.close();
+          await tester.pump(const Duration(milliseconds: 100));
+          await closing;
+        },
+      );
+    }
+  }
+}

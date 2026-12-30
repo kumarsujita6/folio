@@ -1,5 +1,10 @@
 # Changes
 
+## 3.0.1+2021
+
+- Improved light and AMOLED contrast, navigation, card actions and cash coverage when balances are missing.
+- Added tactile spend and transfer sheets, bank selection, exact amount entry and progress receipts.
+
 ## 3.0.0+2020
 
 - Schema 10 stores money in integer paise and links statement categories, payment history and independent debits. Legacy backups retain their rupee representation at the import boundary.

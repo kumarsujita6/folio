@@ -326,11 +326,9 @@ packages:
   flutter_motion_kit:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "v0.3.0"
-      resolved-ref: "28f8384060302e2d48826746dfb1154ba3d7b336"
-      url: "https://github.com/kumarsujita6/flutter_motion_kit.git"
-    source: git
+      path: "packages/flutter_motion_kit"
+      relative: true
+    source: path
     version: "0.3.0"
   flutter_plugin_android_lifecycle:
     dependency: transitive

@@ -9,6 +9,7 @@ import '../../core/theme/folio_colors.dart';
 import '../../core/theme/folio_theme.dart';
 import '../../core/ui/folio_floating_dock.dart';
 import '../../core/ui/folio_toast.dart';
+import '../../core/ui/money_controls.dart';
 import '../../core/ui/privacy_curtain.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../data/db/app_database.dart';
@@ -61,8 +62,28 @@ class _DashboardState extends ConsumerState<Dashboard> {
     if (mounted) setState(() => runway = 0);
   }
 
-  void open(Widget screen) =>
-      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
+  void open(Widget screen) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
+    Navigator.push(
+      context,
+      PageRouteBuilder<void>(
+        transitionDuration: duration,
+        reverseTransitionDuration: duration,
+        pageBuilder: (_, _, _) => screen,
+        transitionsBuilder: (ctx, animation, _, child) => SlideTransition(
+          position: Tween(
+            begin: const Offset(1, 0),
+            end: Offset.zero,
+          ).animate(animation.drive(CurveTween(curve: Curves.easeOutCubic))),
+          textDirection: Directionality.of(ctx),
+          child: ColoredBox(color: ctx.folioScaffold, child: child),
+        ),
+      ),
+    );
+  }
+
   void go(int index, {bool spends = false}) {
     if (index == 1) {
       ref
@@ -124,12 +145,19 @@ class _DashboardState extends ConsumerState<Dashboard> {
                 Expanded(
                   child: Text(
                     widget.insights ? 'Insights' : 'Overview',
-                    style: type.headlineMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: type.headlineSmall,
                   ),
                 ),
+                IconButton.filledTonal(
+                  tooltip: 'Ask Folio',
+                  icon: const Icon(LucideIcons.messageCircle, size: 20),
+                  onPressed: () => open(const ActivityScreen(ask: true)),
+                ),
                 if (!widget.demo)
-                  IconButton(
-                    tooltip: 'Hide financial details',
+                  IconButton.filledTonal(
+                    tooltip: 'Hide amounts',
                     onPressed: () => hiddenVault.value = true,
                     icon: const Icon(LucideIcons.eyeOff),
                   ),
@@ -141,27 +169,37 @@ class _DashboardState extends ConsumerState<Dashboard> {
                   ),
               ],
             ),
-            Wrap(
-              spacing: 4,
-              children: [
-                TextButton(
-                  onPressed: () => open(const ActivityScreen()),
-                  child: const Text('Activity'),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: FolioSpacing.sm),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: context.folioSurface,
+                  borderRadius: BorderRadius.circular(FolioRadius.pill),
+                  border: Border.all(color: context.folioBorder),
+                  boxShadow: context.folioCardShadow,
                 ),
-                TextButton(
-                  onPressed: () => open(const ActivityScreen(ask: true)),
-                  child: const Text('Ask Folio'),
+                child: Row(
+                  children: [
+                    for (final entry in <String, Widget>{
+                      'Activity': const ActivityScreen(),
+                      'Plan': const Planning(),
+                      if (!widget.demo) 'Discover': const DiscoverScreen(),
+                    }.entries)
+                      Expanded(
+                        child: TextButton(
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                          ),
+                          onPressed: () => open(entry.value),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(entry.key),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                TextButton(
-                  onPressed: () => open(const Planning()),
-                  child: const Text('Plan'),
-                ),
-                if (!widget.demo)
-                  TextButton(
-                    onPressed: () => open(const DiscoverScreen()),
-                    child: const Text('Discover'),
-                  ),
-              ],
+              ),
             ),
             ...state.when(
               loading: () => [const LinearProgressIndicator()],
@@ -193,21 +231,25 @@ class _DashboardState extends ConsumerState<Dashboard> {
     }
     final card = bills.length == 1
         ? bills.keys.first
-        : await showDialog<CreditCardEntry>(
-            context: context,
-            builder: (ctx) => SimpleDialog(
-              title: const Text('Choose a bill'),
-              children: [
-                for (final bill in bills.entries)
-                  SimpleDialogOption(
-                    onPressed: () => Navigator.pop(ctx, bill.key),
-                    child: Text(
-                      '${bill.key.bankName} \u2022\u2022 ${bill.key.last4}\n${CurrencyFormatter.formatInr(bill.value)}',
-                      style: type.bodyMedium!.tabular,
-                    ),
+        : await showMoneySheet<CreditCardEntry>(
+            context,
+            'Choose a bill',
+            (ctx) => [
+              for (final bill in bills.entries)
+                ListTile(
+                  leading: const Icon(LucideIcons.creditCard),
+                  title: Text(
+                    '${bill.key.bankName} \u2022\u2022 ${bill.key.last4}',
+                    style: type.titleMedium!.tabular,
                   ),
-              ],
-            ),
+                  subtitle: Text(
+                    CurrencyFormatter.formatInr(bill.value),
+                    style: type.bodyMedium!.tabular,
+                  ),
+                  trailing: const Icon(LucideIcons.chevronRight),
+                  onTap: () => Navigator.pop(ctx, bill.key),
+                ),
+            ],
           );
     if (card != null && mounted) {
       await UpiPaySheet.show(
@@ -244,18 +286,20 @@ class _DashboardState extends ConsumerState<Dashboard> {
       VoidCallback action, {
       bool primary = false,
     }) => Expanded(
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: SizedBox(
-          width: 92,
-          child: TactileActionTile(
-            icon: icon,
-            label: label,
-            onTap: action,
-            isPrimary: primary,
-            accentColor: FolioColors.roseLight,
-          ),
-        ),
+      child: TactileActionTile(
+        icon: icon,
+        label: label,
+        onTap: action,
+        isPrimary: primary,
+        accentColor: context.folioAccent,
+        foregroundColor: primary
+            ? context.folioOnPrimaryCta
+            : context.folioTextPrimary,
+        surfaceColor: primary
+            ? null
+            : context.isDark
+            ? context.folioSurface2
+            : context.folioSurface,
       ),
     );
     return Row(
@@ -289,12 +333,12 @@ class _DashboardState extends ConsumerState<Dashboard> {
   List<Widget> overview(Portfolio p) {
     final pending = ref.watch(pendingSmsUpdatesProvider).updates;
     final buffer = p.buffer;
+    final unknown = p.banks.where((b) => b.balanceKnown == false).length;
+    final known = p.banks.length - unknown;
     final timeline = p.events;
     final color = buffer == null
         ? context.folioTextSecondary
-        : buffer < 0
-        ? context.folioError
-        : context.folioSuccess;
+        : context.folioTextPrimary;
     Widget metric(String name, String value, int tab) => Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -358,45 +402,46 @@ class _DashboardState extends ConsumerState<Dashboard> {
             ],
           ),
         ]),
-      Wrap(
-        spacing: 6,
-        children: [
-          for (final n in [14, 30])
-            ChoiceChip(
-              label: Text('$n days'),
-              selected: p.days == n,
-              onSelected: (_) => window(n),
-            ),
-          ActionChip(
-            label: const Text('Custom'),
-            onPressed: () async {
-              final date = await showDatePicker(
-                context: context,
-                firstDate: p.today.add(const Duration(days: 1)),
-                lastDate: p.today.add(const Duration(days: 366)),
-              );
-              if (date != null && mounted) {
-                await window(date.difference(p.today).inDays);
-              }
-            },
-          ),
-          if (p.plans.any((e) => e.kind == 'income' && e.at.isAfter(p.today)))
-            ActionChip(
-              label: const Text('Until payday'),
-              onPressed: () => window(
-                (p.plans
-                        .where(
-                          (e) => e.kind == 'income' && e.at.isAfter(p.today),
-                        )
-                        .map((e) => e.at.difference(p.today).inDays)
-                        .toList()
-                      ..sort())
-                    .first
-                    .clamp(1, 366),
-              ),
-            ),
-        ],
+      SlidingPillTrack(
+        labels: const ['14 days', '30 days', 'Custom'],
+        selectedIndex: p.days == 14
+            ? 0
+            : p.days == 30
+            ? 1
+            : 2,
+        allowReselect: true,
+        trackColor: context.folioSurface2,
+        pillColor: context.folioPrimaryCta,
+        activeTextColor: context.folioOnPrimaryCta,
+        inactiveTextColor: context.folioTextPrimary,
+        onChanged: (index) async {
+          if (index != 2) {
+            await window(index == 0 ? 14 : 30);
+            return;
+          }
+          final date = await showDatePicker(
+            context: context,
+            firstDate: p.today.add(const Duration(days: 1)),
+            lastDate: p.today.add(const Duration(days: 366)),
+          );
+          if (date != null && mounted) {
+            await window(date.difference(p.today).inDays);
+          }
+        },
       ),
+      if (p.plans.any((e) => e.kind == 'income' && e.at.isAfter(p.today)))
+        ActionChip(
+          label: const Text('Until payday'),
+          onPressed: () => window(
+            (p.plans
+                    .where((e) => e.kind == 'income' && e.at.isAfter(p.today))
+                    .map((e) => e.at.difference(p.today).inDays)
+                    .toList()
+                  ..sort())
+                .first
+                .clamp(1, 366),
+          ),
+        ),
       const SizedBox(height: 12),
       small(
         buffer == null
@@ -436,7 +481,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
         actions(p),
         const SizedBox(height: FolioSpacing.md),
       ],
-      if (buffer == null)
+      if (known == 0)
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
@@ -445,52 +490,63 @@ class _DashboardState extends ConsumerState<Dashboard> {
             label: const Text('Add an account to check coverage'),
           ),
         )
-      else ...[
-        Row(
-          spacing: FolioSpacing.sm,
-          children: [
-            if (p.due > 0)
+      else
+        panel([
+          Row(
+            spacing: FolioSpacing.sm,
+            children: [
               RadialTickGauge(
                 size: 68,
                 tickLength: 7,
                 tickWidth: 2,
                 tickCount: 36,
-                progress: (p.cash / p.due).clamp(0.0, 1.0),
-                activeColor: Theme.of(context).colorScheme.secondary,
+                progress: p.due == 0 ? 1.0 : (p.cash / p.due).clamp(0.0, 1.0),
+                activeColor: context.folioAccent,
                 centerBuilder: (_, v) => Text(
                   '${(100 * v).round()}%',
                   style: type.labelSmall!.tabular,
                 ),
               ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (p.due > 0) small('Bill coverage'),
-                  Text(
-                    p.firstGap != null
-                        ? 'First shortfall \u00B7 ${_day(p.firstGap!.date.isBefore(p.today) ? p.today : p.firstGap!.date)} \u00B7 ${p.label(p.firstGap!)}'
-                        : 'Committed  ${_money(p.due)}',
-                    style: type.titleMedium!.tabular.copyWith(color: color),
-                  ),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    small('Bill coverage \u00B7 ${_money(p.cash)} known'),
+                    if (unknown > 0)
+                      Container(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.folioSurface2,
+                          borderRadius: BorderRadius.circular(FolioRadius.pill),
+                        ),
+                        child: small(
+                          'Incomplete \u00B7 $unknown ${unknown == 1 ? "bank" : "banks"} unknown',
+                        ),
+                      ),
+                    Text(
+                      unknown == 0 && p.firstGap != null
+                          ? 'First shortfall \u00B7 ${_day(p.firstGap!.date.isBefore(p.today) ? p.today : p.firstGap!.date)} \u00B7 ${p.label(p.firstGap!)}'
+                          : 'Committed  ${_money(p.due)}',
+                      style: type.titleMedium!.tabular.copyWith(color: color),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
-        ),
-      ],
-      const SizedBox(height: 20),
+            ],
+          ),
+        ]),
+      const SizedBox(height: 12),
       Row(
         children: [
           metric('Utilization', _percent(p.utilization), 3),
           const SizedBox(width: 8),
           metric('Unbilled', _compact(p.unbilled), 1),
           const SizedBox(width: 8),
-          metric(
-            'Liquid cash',
-            buffer == null ? '\u2014' : _compact(p.cash),
-            2,
-          ),
+          metric('Liquid cash', known == 0 ? '\u2014' : _compact(p.cash), 2),
         ],
       ),
       const SizedBox(height: 16),

@@ -95,7 +95,8 @@ jobs:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          script: bash .github/android-smoke.sh
+          # Bounded adb wait-for-device retries for transport drops on relaunch.
+          script: bash .github/android-smoke.sh 3
 
   candidate:
     needs: checks
@@ -134,12 +135,12 @@ jobs:
           umask 077
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$FOLIO_KEYSTORE_PATH"
           unset KEYSTORE_BASE64
-          mkdir packages
+          mkdir signed-apks
           flutter build apk --release --target-platform android-arm,android-arm64
-          cp build/app/outputs/flutter-apk/app-release.apk packages/Folio-v3.0.0.apk
+          cp build/app/outputs/flutter-apk/app-release.apk signed-apks/Folio-v3.0.1.apk
           flutter build apk --release --target-platform android-arm,android-arm64 --split-per-abi
           for abi in arm64-v8a armeabi-v7a; do
-            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "packages/Folio-v3.0.0-$abi.apk"
+            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "signed-apks/Folio-v3.0.1-$abi.apk"
           done
       - name: Verify release manifest privacy guardrails
         run: |
@@ -182,9 +183,9 @@ jobs:
           BUILD_TOOLS="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
           echo "Using Android build-tools: $BUILD_TOOLS"
 
-          for file in packages/*.apk; do
+          for file in signed-apks/*.apk; do
             badging="$("$BUILD_TOOLS/aapt2" dump badging "$file")"
-            grep -E "^package: name='com.folio.finance' .*versionName='3.0.0'" <<< "$badging"
+            grep -E "^package: name='com.folio.finance' .*versionName='3.0.1'" <<< "$badging"
             code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
             [[ $code -gt 2017 ]]
             abi=$(grep '^native-code:' <<< "$badging" | xargs)
@@ -194,9 +195,9 @@ jobs:
               unzip -Z1 "$file" "lib/$arch/libapp.so" "lib/$arch/libflutter.so"
             done
             case "$file" in
-              *arm64-v8a.apk) [[ $code == 4020 && "$abi" == "native-code: arm64-v8a" ]] ;;
-              *armeabi-v7a.apk) [[ $code == 3020 && "$abi" == "native-code: armeabi-v7a" ]] ;;
-              *) [[ $code == 2020 ]] && [[ "$abi" == "native-code: arm64-v8a armeabi-v7a" || "$abi" == "native-code: armeabi-v7a arm64-v8a" ]] ;;
+              *arm64-v8a.apk) [[ $code == 4021 && "$abi" == "native-code: arm64-v8a" ]] ;;
+              *armeabi-v7a.apk) [[ $code == 3021 && "$abi" == "native-code: armeabi-v7a" ]] ;;
+              *) [[ $code == 2021 ]] && [[ "$abi" == "native-code: arm64-v8a armeabi-v7a" || "$abi" == "native-code: armeabi-v7a arm64-v8a" ]] ;;
             esac
             permissions=$("$BUILD_TOOLS/aapt2" dump permissions "$file")
             if grep -Eq 'READ_MEDIA_IMAGES|QUERY_ALL_PACKAGES|SEND_SMS|READ_CONTACTS|READ_CALL_LOG' <<< "$permissions"; then exit 1; fi
@@ -209,17 +210,17 @@ jobs:
             [[ "$actual" == 7825c6bad408d1dd4685514cb89bfe0c97104690cd10c656ccb7934a62a7503a ]]
             echo "$file verified, versionCode=$code, $abi, signing SHA-256 $actual"
           done
-          cd packages
+          cd signed-apks
           for file in *.apk; do sha256sum "$file" > "$file.sha256"; sha256sum -c "$file.sha256"; done
       - uses: actions/upload-artifact@v7
         with:
           name: Folio-Standard-${{ github.sha }}
-          path: packages/
+          path: signed-apks/
           if-no-files-found: error
           retention-days: 30
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v3.0.0'
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v3.0.1'
     needs: [candidate, integration]
     permissions:
       contents: write
@@ -232,4 +233,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for digest in *.sha256; do sha256sum -c "$digest"; done
-          gh release create v3.0.0 --verify-tag --repo "$GITHUB_REPOSITORY" --title "Folio Standard v3.0.0" --notes "Choose Folio-v3.0.0.apk for both ARM architectures. The two smaller APKs are for ABI-specific updates." *.apk *.sha256
+          gh release create v3.0.1 --verify-tag --repo "$GITHUB_REPOSITORY" --title "Folio Standard v3.0.1" --notes "Choose Folio-v3.0.1.apk for both ARM architectures. The two smaller APKs are for ABI-specific updates." *.apk *.sha256

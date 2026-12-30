@@ -35,6 +35,7 @@ abstract final class FolioTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      iconTheme: const IconThemeData(color: FolioColors.darkTextPrimary),
       fontFamily: FolioTypography.fontFamily,
       colorScheme: scheme,
       scaffoldBackgroundColor: FolioSurfaces.darkScaffold,
@@ -236,8 +237,8 @@ abstract final class FolioTheme {
       onPrimary: FolioColors.lightOnPrimaryCta,
       primaryContainer: FolioSurfaces.lightSurface2,
       onPrimaryContainer: FolioColors.lightTextPrimary,
-      secondary: FolioColors.champagneGoldDeep,
-      onSecondary: Colors.white,
+      secondary: FolioColors.vermilion,
+      onSecondary: FolioColors.lightOnPrimaryCta,
       secondaryContainer: FolioSurfaces.lightSurface2,
       onSecondaryContainer: FolioColors.lightTextPrimary,
       tertiary: FolioColors.lightTextSecondary,
@@ -261,6 +262,7 @@ abstract final class FolioTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
+      iconTheme: const IconThemeData(color: FolioColors.lightTextPrimary),
       fontFamily: FolioTypography.fontFamily,
       colorScheme: scheme,
       scaffoldBackgroundColor: FolioSurfaces.lightScaffold,
@@ -288,7 +290,9 @@ abstract final class FolioTheme {
       ),
       cardTheme: CardThemeData(
         color: FolioSurfaces.lightSurface1,
-        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: const Color(0x26000000),
+        elevation: 2,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(FolioRadius.card),
@@ -431,7 +435,10 @@ abstract final class FolioTheme {
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(FolioRadius.tile),
-          borderSide: const BorderSide(color: FolioColors.roseLight, width: 1.2),
+          borderSide: const BorderSide(
+            color: FolioColors.roseLight,
+            width: 1.2,
+          ),
         ),
         labelStyle: const TextStyle(color: FolioColors.lightTextSecondary),
         hintStyle: const TextStyle(color: FolioColors.lightTextMuted),
@@ -556,16 +563,13 @@ extension FolioThemeX on BuildContext {
       isDark ? FolioColors.darkPrimaryCta : FolioColors.lightPrimaryCta;
   Color get folioOnPrimaryCta =>
       isDark ? FolioColors.darkOnPrimaryCta : FolioColors.lightOnPrimaryCta;
-  Color get folioAccent =>
-      isDark ? FolioColors.champagneGold : FolioColors.lightPrimaryCta;
+  Color get folioAccent => FolioColors.vermilion;
   Color get folioChampagne =>
       isDark ? FolioColors.champagneGold : FolioColors.champagneGoldDeep;
   Color get folioSuccess =>
       isDark ? FolioColors.emerald : FolioColors.emeraldLight;
-  Color get folioWarning =>
-      isDark ? FolioColors.amber : FolioColors.amberLight;
-  Color get folioError =>
-      isDark ? FolioColors.rose : FolioColors.roseLight;
+  Color get folioWarning => isDark ? FolioColors.amber : FolioColors.amberLight;
+  Color get folioError => isDark ? FolioColors.rose : FolioColors.roseLight;
   List<BoxShadow>? get folioCardShadow =>
       FolioSurfaces.cardShadowOf(Theme.of(this).brightness);
 }

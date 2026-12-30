@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/theme/folio_tokens.dart';
 import '../../core/ui/folio_toast.dart';
 import '../../core/ui/money_controls.dart';
+import '../../core/ui/account_picker.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/money.dart';
 import '../../data/db/app_database.dart';
@@ -22,22 +23,11 @@ Future<int?> chooseBank(
   String title,
 ) async {
   final accounts = ref.read(bankAccountsProvider).value ?? [];
-  return showDialog<int>(
-    context: context,
-    builder: (c) => SimpleDialog(
-      title: Text(title),
-      children: [
-        for (final b in accounts)
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(c, b.id),
-            child: Text('${b.accountNickname} \u00B7 ${b.last4}'),
-          ),
-        SimpleDialogOption(
-          onPressed: () => Navigator.pop(c, 0),
-          child: const Text('Unassigned'),
-        ),
-      ],
-    ),
+  return pickAccount(
+    context,
+    accounts,
+    title: title,
+    emptyChoice: 'Unassigned',
   );
 }
 
@@ -46,13 +36,18 @@ Future<void> planTransfer(
   WidgetRef ref,
   Portfolio p,
 ) async {
-  final from = await chooseBank(context, ref, 'From account');
+  final from = await pickAccount(context, p.banks, title: 'From account');
   if (!context.mounted || from == null || from == 0) return;
-  final to = await chooseBank(context, ref, 'To account');
+  final to = await pickAccount(
+    context,
+    p.banks.where((b) => b.id != from).toList(),
+    title: 'To account',
+  );
   if (!context.mounted || to == null || to == 0 || from == to) return;
-  final f = await fields(context, 'Simulate a transfer', ['Amount (INR)']);
-  if (f == null || !context.mounted) return;
-  final amount = positive(f.first);
+  final amount = await enterTransferAmount(context);
+  if (amount == null || !context.mounted) return;
+  String tail(int id) =>
+      '\u2022\u2022 ${p.banks.firstWhere((b) => b.id == id).last4}';
   final gaps = p.gaps(simulation: {from: -amount, to: amount});
   final warnings = gaps.entries
       .map(
@@ -60,14 +55,51 @@ Future<void> planTransfer(
             '${p.banks.firstWhere((b) => b.id == g.key).accountNickname} short ${money(g.value.$2)} on ${day(g.value.$1.date)}',
       )
       .join('\n');
-  if (await agree(
-        context,
-        'Simulation only',
+  final confirmed = await showMoneySheet<bool>(
+    context,
+    'Simulation only',
+    (ctx) => [
+      AmountDisplay(amount / 100),
+      Text(
+        'From ${tail(from)} to ${tail(to)}',
+        textAlign: TextAlign.center,
+        style: Theme.of(ctx).textTheme.bodyMedium!.tabular,
+      ),
+      const SizedBox(height: FolioSpacing.md),
+      Text(
         '${warnings.isEmpty ? "No scheduled gap on known accounts" : warnings}\nUnassigned bills excluded. Record only if you already transferred this money.',
-        'Record in ledger',
-      ) &&
-      context.mounted) {
+        style: Theme.of(ctx).textTheme.bodyMedium!.tabular,
+      ),
+      const SizedBox(height: FolioSpacing.md),
+      FilledButton(
+        onPressed: () => Navigator.pop(ctx, true),
+        child: const Text('Record in ledger'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(ctx),
+        child: const Text('Cancel'),
+      ),
+    ],
+  );
+  if (confirmed == true && context.mounted) {
     await ref.read(folioRepositoryProvider).transfer(from, to, amount / 100);
+    if (!context.mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => MoneyReceipt(
+        title: 'Transfer recorded',
+        amount: amount / 100,
+        subtitle: 'Between your accounts',
+        progress: 1,
+        progressLabel: 'Recorded in Folio',
+        rows: [
+          ReceiptSummaryRow(label: 'From', value: tail(from)),
+          ReceiptSummaryRow(label: 'To', value: tail(to)),
+        ],
+      ),
+    );
   }
 }
 
@@ -570,23 +602,14 @@ class _GoalContributionState extends ConsumerState<_GoalContribution> {
               '${CurrencyFormatter.formatInr(left / 100)} left. Record money already saved. Bank balances stay unchanged.',
               style: type.bodyMedium!.tabular,
             ),
-            TextField(
-              controller: input,
-              keyboardType: TextInputType.none,
-              enabled: !busy,
-              style: type.titleLarge!.tabular,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                labelText: 'Contribution',
-                prefixText: '\u20B9 ',
-                errorText: amount > left ? 'Exceeds the remaining goal' : null,
-              ),
-            ),
+            AmountDisplay((double.tryParse(raw) ?? 0)),
+            if (amount > left) const Text('Exceeds the remaining goal'),
             IgnorePointer(
               ignoring: busy,
               child: MoneyControls(
                 controller: input,
                 limit: left / 100,
+                alreadyPaid: widget.saved / 100,
                 onChanged: () => setState(() {}),
               ),
             ),
@@ -596,7 +619,7 @@ class _GoalContributionState extends ConsumerState<_GoalContribution> {
                   : () => save(amount),
               child: Text(
                 'Save ${CurrencyFormatter.formatInr(amount / 100)}',
-                style: type.labelLarge!.tabular,
+                style: const TextStyle().tabular,
               ),
             ),
           ],

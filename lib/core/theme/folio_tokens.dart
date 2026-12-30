@@ -76,19 +76,19 @@ abstract final class FolioBorders {
 abstract final class FolioSurfaces {
   // Pure pitch-black AMOLED dark canvas with stepped elevated surfaces.
   static const Color darkScaffold = Color(0xFF000000);
-  static const Color darkSurface1 = Color(0xFF0B0B0F);
-  static const Color darkSurface2 = Color(0xFF13131A);
-  static const Color darkSurface3 = Color(0xFF1C1C26);
+  static const Color darkSurface1 = Color(0xFF121217);
+  static const Color darkSurface2 = Color(0xFF1C1C24);
+  static const Color darkSurface3 = Color(0xFF272731);
   static const Color darkGlass = Color(0x14FFFFFF);
-  static const Color darkDock = Color(0xCC121218);
+  static const Color darkDock = Color(0xFF14141A);
 
   // Porcelain & Ink light surfaces.
   static const Color lightScaffold = Color(0xFFF6F7F9);
   static const Color lightSurface1 = Color(0xFFFFFFFF);
-  static const Color lightSurface2 = Color(0xFFEEF0F4);
+  static const Color lightSurface2 = Color(0xFFF0F1F5);
   static const Color lightSurface3 = Color(0xFFE4E7EE);
   static const Color lightGlass = Color(0xB8FFFFFF);
-  static const Color lightDock = Color(0xD9FFFFFF);
+  static const Color lightDock = Color(0xFFFFFFFF);
 
   static Color scaffoldOf(Brightness brightness) =>
       brightness == Brightness.dark ? darkScaffold : lightScaffold;

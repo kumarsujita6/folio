@@ -10,6 +10,7 @@ import '../banks/screens/banks_screen.dart';
 import '../cards/screens/cards_home_screen.dart';
 import '../loans/screens/loans_screen.dart';
 import '../insights/dashboard.dart';
+import '../standard/planning.dart';
 import '../insights/portfolio.dart';
 
 import 'dart:async';
@@ -98,18 +99,37 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
                     children: [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: SegmentedButton<bool>(
-                            showSelectedIcon: false,
-                            segments: const [
-                              ButtonSegment(value: false, label: Text('Banks')),
-                              ButtonSegment(value: true, label: Text('Loans')),
-                            ],
-                            selected: {loans},
-                            onSelectionChanged: (v) =>
-                                setState(() => loans = v.single),
-                          ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: SegmentedButton<bool>(
+                                showSelectedIcon: false,
+                                segments: const [
+                                  ButtonSegment(
+                                    value: false,
+                                    label: Text('Banks'),
+                                  ),
+                                  ButtonSegment(
+                                    value: true,
+                                    label: Text('Loans'),
+                                  ),
+                                ],
+                                selected: {loans},
+                                onSelectionChanged: (v) =>
+                                    setState(() => loans = v.single),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Savings and goals',
+                              icon: const Icon(LucideIcons.piggyBank),
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const Planning(),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       Expanded(

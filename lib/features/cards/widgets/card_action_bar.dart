@@ -370,7 +370,7 @@ class _InlineStatementChip extends StatelessWidget {
       statement.billingMonth,
     );
     final hasFees = statement.totalFees > 0;
-    final accent = hasFees ? context.folioWarning : context.folioSuccess;
+    final accent = hasFees ? context.folioWarning : context.folioTextSecondary;
 
     return FolioBubbleTap(
       child: InkWell(

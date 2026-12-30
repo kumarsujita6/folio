@@ -65,6 +65,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final isDark = settings.themeMode == ThemeMode.dark;
 
     return Scaffold(
+      backgroundColor: context.folioScaffold,
       appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
         bottom: false,
@@ -557,7 +558,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               child: Text(
                 'Folio $_currentVersionLabel \u00B7 Offline First',
                 style: TextStyle(
-                  color: context.folioTextMuted,
+                  color: context.folioTextSecondary,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w500,
                 ).tabular,
@@ -995,7 +996,7 @@ class _SettingsSwitchRow extends StatelessWidget {
                   Text(
                     subtitle,
                     style: TextStyle(
-                      color: context.folioTextMuted,
+                      color: context.folioTextSecondary,
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
                       height: 1.3,
@@ -1068,7 +1069,7 @@ class _SettingsActionRow extends StatelessWidget {
                     Text(
                       subtitle,
                       style: TextStyle(
-                        color: context.folioTextMuted,
+                        color: context.folioTextSecondary,
                         fontSize: 12,
                         fontWeight: FontWeight.w400,
                         height: 1.3,
@@ -1084,7 +1085,7 @@ class _SettingsActionRow extends StatelessWidget {
                 Icon(
                   LucideIcons.chevronRight,
                   size: 16,
-                  color: context.folioTextMuted,
+                  color: context.folioTextSecondary,
                 ),
             ],
           ),
@@ -1119,7 +1120,7 @@ class _SectionHeader extends StatelessWidget {
       child: Text(
         title,
         style: TextStyle(
-          color: context.folioTextMuted,
+          color: context.folioTextSecondary,
           fontSize: 12,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.15,

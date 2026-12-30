@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/motion/folio_motion.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
 import '../../../core/ui/folio_toast.dart';
@@ -80,9 +79,7 @@ class CardDetailScreen extends ConsumerWidget {
     final utilization = card.creditLimit > 0
         ? (blockedLimit / card.creditLimit).clamp(0.0, 1.0)
         : 0.0;
-    final utilColor = utilization > 0.7
-        ? context.folioError
-        : (utilization >= 0.3 ? context.folioWarning : context.folioSuccess);
+    final utilColor = context.folioChampagne;
     final stmtDate = cycleStatus.statementDate;
     final dueDate = cycleStatus.dueDate;
     final sourcePill = switch (cycleStatus.billSource.toLowerCase()) {
@@ -310,198 +307,76 @@ class CardDetailScreen extends ConsumerWidget {
             const SizedBox(height: FolioSpacing.md),
           ],
 
-          // Primary Actions
           Row(
+            spacing: FolioSpacing.sm,
             children: [
               Expanded(
-                child: FolioBubbleTap(
-                  enabled: !card.isPaidThisCycle,
-                  child: OutlinedButton.icon(
-                    onPressed: remaining <= 0
-                        ? null
-                        : () => UpiPaySheet.show(
-                            context,
-                            card: card,
-                            remainingAmount: remaining,
-                            log: true,
-                          ),
-                    icon: const Icon(LucideIcons.banknote, size: 17),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Log Payment'),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: FolioSpacing.sm,
-                        horizontal: FolioSpacing.xs,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.pill),
-                      ),
-                    ),
+                child: FilledButton.icon(
+                  onPressed: remaining <= 0
+                      ? null
+                      : () => UpiPaySheet.show(
+                          context,
+                          card: card,
+                          remainingAmount: remaining,
+                        ),
+                  icon: const Icon(LucideIcons.creditCard, size: 17),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Pay Bill'),
                   ),
                 ),
               ),
-              const SizedBox(width: FolioSpacing.sm),
               Expanded(
-                child: FolioBubbleTap(
-                  child: FilledButton.icon(
-                    onPressed: remaining == 0 && !card.isPaidThisCycle
-                        ? null
-                        : () {
-                            HapticFeedback.mediumImpact();
-                            if (card.isPaidThisCycle) {
-                              chooseUndo(
-                                context,
-                                ref.read(folioRepositoryProvider),
-                                card,
-                                remindersEnabled,
-                              );
-                              return;
-                            }
-                            ref
-                                .read(folioRepositoryProvider)
-                                .toggleCardPaid(
-                                  card,
-                                  markPaid: !card.isPaidThisCycle,
-                                  remindersEnabled: remindersEnabled,
-                                );
-                          },
-                    style: FilledButton.styleFrom(
-                      backgroundColor: card.isPaidThisCycle
-                          ? context.folioSurface2
-                          : context.folioPrimaryCta,
-                      foregroundColor: card.isPaidThisCycle
-                          ? context.folioTextPrimary
-                          : context.folioOnPrimaryCta,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: FolioSpacing.sm,
-                        horizontal: FolioSpacing.xs,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.pill),
-                      ),
-                    ),
-                    icon: Icon(
-                      card.isPaidThisCycle
-                          ? LucideIcons.undo2
-                          : LucideIcons.circleCheck,
-                      size: 17,
-                    ),
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        card.isPaidThisCycle ? 'Mark Unpaid' : 'Mark Paid',
-                      ),
+                child: OutlinedButton(
+                  onPressed: remaining == 0 && !card.isPaidThisCycle
+                      ? null
+                      : () {
+                          HapticFeedback.mediumImpact();
+                          final repo = ref.read(folioRepositoryProvider);
+                          if (card.isPaidThisCycle) {
+                            chooseUndo(context, repo, card, remindersEnabled);
+                          } else {
+                            repo.toggleCardPaid(
+                              card,
+                              markPaid: true,
+                              remindersEnabled: remindersEnabled,
+                            );
+                          }
+                        },
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      card.isPaidThisCycle ? 'Mark Unpaid' : 'Mark Paid',
                     ),
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: FolioSpacing.sm),
-
-          // Log Spend, UPI Quick-Pay & Import Statement PDF quick actions
-          Row(
+          Wrap(
+            spacing: FolioSpacing.xs,
             children: [
-              Expanded(
-                child: FolioBubbleTap(
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      LogSpendSheet.show(context, card: card);
-                    },
-                    icon: const Icon(LucideIcons.plus, size: 16),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Log Spend'),
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.folioSurface2,
-                      foregroundColor: context.folioTextPrimary,
-                      side: BorderSide(
-                        color: context.folioGlassBorder,
-                        width: FolioBorders.hairline,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        vertical: FolioSpacing.sm,
-                        horizontal: FolioSpacing.xs,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.pill),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              if (!card.isPaidThisCycle && remaining > 0) ...[
-                const SizedBox(width: FolioSpacing.xs),
-                Expanded(
-                  child: FolioBubbleTap(
-                    child: FilledButton.icon(
-                      onPressed: () {
-                        HapticFeedback.lightImpact();
-                        UpiPaySheet.show(
-                          context,
-                          card: card,
-                          remainingAmount: remaining,
-                        );
-                      },
-                      icon: Icon(
-                        LucideIcons.zap,
-                        size: 16,
-                        color: context.folioChampagne,
-                      ),
-                      label: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text('Pay Bill'),
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: context.folioSurface2,
-                        foregroundColor: context.folioTextPrimary,
-                        side: BorderSide(
-                          color: context.folioGlassBorder,
-                          width: FolioBorders.hairline,
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          vertical: FolioSpacing.sm,
-                          horizontal: FolioSpacing.xs,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(FolioRadius.pill),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(width: FolioSpacing.xs),
-              Expanded(
-                child: FolioBubbleTap(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      StatementImportCoordinator.pickAndImport(
+              ActionChip(
+                label: const Text('Log Payment'),
+                onPressed: remaining <= 0
+                    ? null
+                    : () => UpiPaySheet.show(
                         context,
-                        ref,
-                        preselectedCard: card,
-                      );
-                    },
-                    icon: const Icon(LucideIcons.fileUp, size: 16),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('PDF'),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: FolioSpacing.sm,
-                        horizontal: FolioSpacing.xs,
+                        card: card,
+                        remainingAmount: remaining,
+                        log: true,
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(FolioRadius.pill),
-                      ),
-                    ),
-                  ),
+              ),
+              ActionChip(
+                label: const Text('+ Spend'),
+                onPressed: () => LogSpendSheet.show(context, card: card),
+              ),
+              ActionChip(
+                label: const Text('PDF'),
+                onPressed: () => StatementImportCoordinator.pickAndImport(
+                  context,
+                  ref,
+                  preselectedCard: card,
                 ),
               ),
             ],

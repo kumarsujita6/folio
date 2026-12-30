@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/theme/folio_tokens.dart';
 import '../../core/ui/folio_toast.dart';
+import '../../core/ui/money_controls.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/money.dart';
 import '../../data/providers/folio_providers.dart';
@@ -95,14 +96,12 @@ Future<void> addCashEntry(
   AppDatabase db,
   bool credit,
 ) async {
-  final f = await fields(context, credit ? 'Cash income' : 'Cash expense', [
-    'Merchant or source',
-    'Amount (INR)',
-    'Category',
-  ]);
-  if (f == null) return;
-  final label = safeParty(f.first), category = safeParty(f.last);
-  if (label == null || category == null) throw const FormatException();
+  final entry = await _enterCash(
+    context,
+    credit ? 'Cash income' : 'Add Spend',
+    credit: credit,
+  );
+  if (entry == null) return;
   final now = DateTime.now();
   await db
       .into(db.standardRecords)
@@ -112,11 +111,156 @@ Future<void> addCashEntry(
           token: now.microsecondsSinceEpoch.toString(),
           at: now,
           owner: const Value('Cash'),
-          paise: Value(positive(f[1]) * (credit ? 1 : -1)),
-          payload: Value(label),
-          status: Value(category),
+          paise: Value(entry.amount * (credit ? 1 : -1)),
+          payload: Value(entry.note),
+          status: Value(entry.category),
         ),
       );
+}
+
+typedef _CashInput = ({int amount, String note, String category});
+
+Future<int?> enterTransferAmount(BuildContext context) async =>
+    (await _enterCash(context, 'Simulate a transfer', transfer: true))?.amount;
+
+Future<_CashInput?> _enterCash(
+  BuildContext context,
+  String title, {
+  bool transfer = false,
+  bool credit = false,
+}) => showModalBottomSheet<_CashInput>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  showDragHandle: true,
+  builder: (_) => _CashSheet(title: title, transfer: transfer, credit: credit),
+);
+
+class _CashSheet extends StatefulWidget {
+  const _CashSheet({
+    required this.title,
+    required this.transfer,
+    required this.credit,
+  });
+  final String title;
+  final bool transfer, credit;
+  @override
+  State<_CashSheet> createState() => _CashSheetState();
+}
+
+class _CashSheetState extends State<_CashSheet> {
+  final amount = TextEditingController(),
+      note = TextEditingController(),
+      custom = TextEditingController();
+  bool showNote = false;
+  String category = 'Other';
+  @override
+  void dispose() {
+    amount.dispose();
+    note.dispose();
+    custom.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final type = Theme.of(context).textTheme;
+    final value = double.tryParse(amount.text) ?? 0;
+    final label = widget.transfer ? 'Preview' : 'Add';
+    final choices = widget.credit
+        ? ['Salary', 'Refund', 'Other', 'Custom']
+        : ['Food', 'Travel', 'Shopping', 'Bills', 'Other', 'Custom'];
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          16 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(widget.title, style: type.titleLarge),
+            const SizedBox(height: FolioSpacing.md),
+            AmountDisplay(value),
+            if (!widget.transfer) ...[
+              Wrap(
+                spacing: 6,
+                alignment: WrapAlignment.center,
+                children: [
+                  for (final choice in choices)
+                    ChoiceChip(
+                      showCheckmark: false,
+                      label: Text(choice),
+                      selected: category == choice,
+                      onSelected: (_) => setState(() => category = choice),
+                    ),
+                  FilterChip(
+                    label: const Text('Note'),
+                    selected: showNote,
+                    onSelected: (v) => setState(() => showNote = v),
+                  ),
+                ],
+              ),
+              if (category == 'Custom')
+                TextField(
+                  controller: custom,
+                  maxLength: 60,
+                  decoration: const InputDecoration(labelText: 'Category'),
+                ),
+              if (showNote)
+                TextField(
+                  controller: note,
+                  maxLength: 60,
+                  decoration: const InputDecoration(
+                    labelText: 'Merchant or note',
+                    helperText: 'Omit sensitive details.',
+                  ),
+                ),
+            ],
+            const SizedBox(height: FolioSpacing.sm),
+            MoneyControls(
+              controller: amount,
+              limit: 0,
+              onChanged: () => setState(() {}),
+            ),
+            const SizedBox(height: FolioSpacing.sm),
+            FilledButton(
+              onPressed: value <= 0 || amount.text.endsWith('.')
+                  ? null
+                  : () {
+                      final tag = category == 'Custom'
+                          ? safeParty(custom.text)
+                          : category;
+                      final description =
+                          showNote && note.text.trim().isNotEmpty
+                          ? safeParty(note.text)
+                          : tag;
+                      if (tag == null || description == null) {
+                        FolioToast.warning(
+                          context,
+                          'Check the category and note.',
+                        );
+                        return;
+                      }
+                      Navigator.pop(context, (
+                        amount: positive(amount.text),
+                        category: tag,
+                        note: description,
+                      ));
+                    },
+              child: Text(
+                '$label ${CurrencyFormatter.formatInr(value)}',
+                style: const TextStyle().tabular,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class ActivityScreen extends ConsumerStatefulWidget {

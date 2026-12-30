@@ -1,0 +1,1 @@
+Folio uses flutter_motion_kit v0.3.0 from [upstream](https://github.com/kumarsujita6/flutter_motion_kit/tree/28f8384060302e2d48826746dfb1154ba3d7b336), under the included MIT license. Local styling hooks support theme colors, accessible navigation badges and compact account selection. Keep these adjustments when updating the upstream source.
