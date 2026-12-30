@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/motion/folio_tactile_ui.dart';
+import '../../core/theme/folio_tactile_theme.dart';
 import '../../core/theme/folio_tokens.dart';
 import '../../core/ui/folio_toast.dart';
 import '../../core/ui/money_controls.dart';
@@ -244,7 +245,26 @@ class _PlanningState extends ConsumerState<Planning> {
   @override
   Widget build(BuildContext context) {
     final p = ref.watch(portfolioProvider).value;
-    final style = Theme.of(context).textTheme.bodyMedium!.tabular;
+    final palette = FolioTactilePalette.of(context);
+    final type = Theme.of(context).textTheme;
+    final style = type.bodyMedium!.tabular.copyWith(color: palette.textPrimary);
+    final muted = type.bodySmall!.copyWith(color: palette.textMuted);
+    Widget panel(Widget child) => Container(
+      margin: const EdgeInsets.only(bottom: FolioSpacing.sm),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border.all(color: palette.surfaceBorder),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: child,
+    );
+    Widget action(String label, VoidCallback onPressed) => ActionChip(
+      backgroundColor: palette.tile,
+      side: BorderSide(color: palette.surfaceBorder),
+      labelStyle: type.labelLarge!.copyWith(color: palette.textPrimary),
+      label: Text(label),
+      onPressed: onPressed,
+    );
     if (p == null) {
       return const Scaffold(
         body: Center(child: Text('Waiting for account data')),
@@ -270,78 +290,99 @@ class _PlanningState extends ConsumerState<Planning> {
             return ListView(
               padding: const EdgeInsets.all(FolioSpacing.md),
               children: [
-                Text(
-                  'Recorded net worth ${money(worth)}',
-                  style: Theme.of(context).textTheme.titleLarge!.tabular,
-                ),
-                const Text(
-                  'Known bank balances plus dated assets less entered liabilities. Record outstanding principal separately. Goals earmark existing cash.',
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: () => db
-                          .into(db.standardRecords)
-                          .insert(
-                            StandardRecordsCompanion.insert(
-                              kind: 'valuation',
-                              token: DateTime.now().microsecondsSinceEpoch
-                                  .toString(),
-                              at: DateTime.now(),
-                              paise: Value(worth),
-                              payload: const Value('Recorded net worth'),
-                            ),
+                panel(
+                  Padding(
+                    padding: const EdgeInsets.all(FolioSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Recorded net worth ${money(worth)}',
+                          style: type.titleLarge!.tabular.copyWith(
+                            color: palette.textPrimary,
                           ),
-                      child: const Text('Save valuation'),
+                        ),
+                        const SizedBox(height: FolioSpacing.sm),
+                        Text(
+                          'Known bank balances plus dated assets less entered liabilities. Record outstanding principal separately. Goals earmark existing cash.',
+                          style: muted,
+                        ),
+                        const SizedBox(height: FolioSpacing.sm),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            action(
+                              'Save valuation',
+                              () => db
+                                  .into(db.standardRecords)
+                                  .insert(
+                                    StandardRecordsCompanion.insert(
+                                      kind: 'valuation',
+                                      token: DateTime.now()
+                                          .microsecondsSinceEpoch
+                                          .toString(),
+                                      at: DateTime.now(),
+                                      paise: Value(worth),
+                                      payload: const Value(
+                                        'Recorded net worth',
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                            action('Loan simulator', () => run(loan)),
+                            action(
+                              'Simulate transfer',
+                              () => run(() => planTransfer(context, ref, p)),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                    TextButton(
-                      onPressed: () => run(loan),
-                      child: const Text('Loan simulator'),
-                    ),
-                    TextButton(
-                      onPressed: () => run(() => planTransfer(context, ref, p)),
-                      child: const Text('Simulate transfer'),
-                    ),
-                  ],
+                  ),
                 ),
                 for (final card in p.cards)
-                  ListTile(
-                    title: Text('Pay ${card.cardName} from'),
-                    subtitle: Text(
-                      p.banks
-                              .where((b) => b.id == card.fundingBankId)
-                              .firstOrNull
-                              ?.accountNickname ??
-                          'Unassigned',
-                    ),
-                    onTap: () async {
-                      final id = await chooseBank(
-                        context,
-                        ref,
-                        'Funding account',
-                      );
-                      if (id != null) {
-                        await (db.update(
-                          db.creditCards,
-                        )..where((c) => c.id.equals(card.id))).write(
-                          CreditCardsCompanion(
-                            fundingBankId: Value(id == 0 ? null : id),
-                          ),
+                  panel(
+                    ListTile(
+                      titleTextStyle: type.titleMedium!.copyWith(
+                        color: palette.textPrimary,
+                      ),
+                      subtitleTextStyle: muted,
+                      trailing: Icon(
+                        Icons.chevron_right,
+                        color: palette.textMuted,
+                      ),
+                      title: Text('Pay ${card.cardName} from'),
+                      subtitle: Text(
+                        p.banks
+                                .where((b) => b.id == card.fundingBankId)
+                                .firstOrNull
+                                ?.accountNickname ??
+                            'Unassigned',
+                      ),
+                      onTap: () async {
+                        final id = await chooseBank(
+                          context,
+                          ref,
+                          'Funding account',
                         );
-                      }
-                    },
+                        if (id != null) {
+                          await (db.update(
+                            db.creditCards,
+                          )..where((c) => c.id.equals(card.id))).write(
+                            CreditCardsCompanion(
+                              fundingBankId: Value(id == 0 ? null : id),
+                            ),
+                          );
+                        }
+                      },
+                    ),
                   ),
-                const Divider(),
                 Wrap(
                   spacing: 8,
                   children: [
                     for (final k in kinds.entries)
                       if (k.key != 'valuation')
-                        ActionChip(
-                          label: Text('+ ${k.value}'),
-                          onPressed: () => run(() => save(k.key)),
-                        ),
+                        action('+ ${k.value}', () => run(() => save(k.key))),
                   ],
                 ),
                 if (rows.isEmpty)

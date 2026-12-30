@@ -432,7 +432,7 @@ class TactileActivityRow extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: isCredit ? p.operatorText : p.textPrimary,
+                        color: isCredit ? p.success : p.textPrimary,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -1098,7 +1098,7 @@ enum PocketLinkPhase { idle, connecting, linked }
 
 /// Stitched leather wallet pocket selector: cards peek out the top, glide
 /// smoothly across bank chips, physically tuck deeper into the pocket while
-/// linking, and morph the clasp from `#FF5C1A` to emerald `#16A34A` checkmark.
+/// linking, and morph the clasp from `#FF5C1A` to an emerald checkmark.
 class TactileWalletPocketPicker extends StatelessWidget {
   const TactileWalletPocketPicker({
     super.key,
@@ -1129,6 +1129,8 @@ class TactileWalletPocketPicker extends StatelessWidget {
     final p = FolioTactilePalette.of(context);
     final activeIdx = selectedIndex.clamp(0, cards.length - 1);
     final active = cards[activeIdx];
+    final paintOrder = List.generate(cards.length, (i) => i)
+      ..sort((a, b) => (b - activeIdx).abs().compareTo((a - activeIdx).abs()));
     final disableAnim = MediaQuery.disableAnimationsOf(context);
     final dur = disableAnim ? Duration.zero : const Duration(milliseconds: 360);
     final tucked = phase != PocketLinkPhase.idle;
@@ -1150,101 +1152,104 @@ class TactileWalletPocketPicker extends StatelessWidget {
               onSelected(activeIdx - 1);
             }
           },
-          child: SizedBox(
-            height: 210,
-            width: double.infinity,
-            child: Stack(
-              alignment: Alignment.bottomCenter,
-              clipBehavior: Clip.none,
-              children: [
-                for (var i = 0; i < cards.length; i++)
-                  _PocketCardSlide(
-                    card: cards[i],
-                    offset: i - activeIdx,
-                    tucked: tucked && i == activeIdx,
-                    duration: dur,
-                  ),
-                Positioned(
-                  bottom: 0,
-                  child: Container(
-                    width: 280,
-                    height: 112,
-                    decoration: BoxDecoration(
-                      color: p.pocketLeather,
-                      borderRadius: BorderRadius.circular(26),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Color.lerp(p.pocketLeather, Colors.white, 0.08)!,
-                          p.pocketLeather,
-                          Color.lerp(p.pocketLeather, Colors.black, 0.22)!,
+          child: ClipRect(
+            child: SizedBox(
+              height: 210,
+              width: double.infinity,
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                clipBehavior: Clip.none,
+                children: [
+                  for (final i in paintOrder)
+                    _PocketCardSlide(
+                      key: ValueKey(cards[i].id),
+                      card: cards[i],
+                      offset: i - activeIdx,
+                      tucked: tucked && i == activeIdx,
+                      duration: dur,
+                    ),
+                  Positioned(
+                    bottom: 0,
+                    child: Container(
+                      width: 280,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        color: p.pocketLeather,
+                        borderRadius: BorderRadius.circular(26),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Color.lerp(p.pocketLeather, Colors.white, 0.08)!,
+                            p.pocketLeather,
+                            Color.lerp(p.pocketLeather, Colors.black, 0.22)!,
+                          ],
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.26),
+                            blurRadius: 22,
+                            offset: const Offset(0, 12),
+                          ),
                         ],
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.26),
-                          blurRadius: 22,
-                          offset: const Offset(0, 12),
+                      child: CustomPaint(
+                        painter: _StitchedEdgePainter(
+                          color: Colors.white.withValues(alpha: 0.14),
                         ),
-                      ],
-                    ),
-                    child: CustomPaint(
-                      painter: _StitchedEdgePainter(
-                        color: Colors.white.withValues(alpha: 0.14),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 22),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              brandLabel,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 19,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.5,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 22),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                brandLabel,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.5,
+                                ),
                               ),
-                            ),
-                            AnimatedContainer(
-                              duration: dur,
-                              curve: FolioTactileMotion.easeOutExpo,
-                              width: 54,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: linked ? p.success : p.accent,
-                                borderRadius: BorderRadius.circular(13),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: (linked ? p.success : p.accent)
-                                        .withValues(alpha: 0.42),
-                                    blurRadius: 12,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: Center(
-                                child: AnimatedSwitcher(
-                                  duration: dur,
-                                  child: Icon(
-                                    linked
-                                        ? Icons.check_rounded
-                                        : Icons.credit_card_rounded,
-                                    key: ValueKey<bool>(linked),
-                                    color: Colors.white,
-                                    size: 20,
+                              AnimatedContainer(
+                                duration: dur,
+                                curve: FolioTactileMotion.easeOutExpo,
+                                width: 54,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: linked ? p.success : p.accent,
+                                  borderRadius: BorderRadius.circular(13),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: (linked ? p.success : p.accent)
+                                          .withValues(alpha: 0.42),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Center(
+                                  child: AnimatedSwitcher(
+                                    duration: dur,
+                                    child: Icon(
+                                      linked
+                                          ? Icons.check_rounded
+                                          : Icons.credit_card_rounded,
+                                      key: ValueKey<bool>(linked),
+                                      color: Colors.white,
+                                      size: 20,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1384,6 +1389,7 @@ class TactileWalletPocketPicker extends StatelessWidget {
 
 class _PocketCardSlide extends StatelessWidget {
   const _PocketCardSlide({
+    super.key,
     required this.card,
     required this.offset,
     required this.tucked,
@@ -1398,10 +1404,10 @@ class _PocketCardSlide extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isCenter = offset == 0;
-    final dx = offset * 176.0;
+    final dx = offset * 236.0;
     final bottom = isCenter ? (tucked ? 44.0 : 66.0) : 50.0;
-    final scale = isCenter ? (tucked ? 0.96 : 1.0) : 0.88;
-    final opacity = offset.abs() > 1 ? 0.0 : (isCenter ? 1.0 : 0.72);
+    final scale = isCenter ? (tucked ? 0.96 : 1.0) : 0.84;
+    final opacity = offset.abs() > 1 ? 0.0 : (isCenter ? 1.0 : 0.45);
 
     return AnimatedPositioned(
       duration: duration,
@@ -1917,7 +1923,7 @@ class _TactileConfirmationViewState extends State<TactileConfirmationView>
           style: TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w700,
-            color: isWave ? p.textPrimary : p.accent,
+            color: p.textPrimary,
           ),
         ),
         const SizedBox(height: 6),

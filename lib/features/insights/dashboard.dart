@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/motion/folio_tactile_ui.dart';
 import '../../core/motion/folio_transitions.dart';
 import '../../core/theme/folio_colors.dart';
+import '../../core/theme/folio_tactile_theme.dart';
 import '../../core/theme/folio_theme.dart';
 import '../../core/ui/account_picker.dart';
 import '../../core/ui/folio_floating_dock.dart';
@@ -38,6 +39,15 @@ import 'plot.dart';
 import 'portfolio.dart';
 
 String _money(int paise) => CurrencyFormatter.formatInr(paise / 100);
+String _signedMoney(int paise) {
+  final sign = paise > 0
+      ? '+'
+      : paise < 0
+      ? '-'
+      : '';
+  return '$sign${_money(paise.abs())}';
+}
+
 String _compact(int paise) => CurrencyFormatter.formatCompact(paise / 100);
 String _day(DateTime day) => DateFormat('d MMM').format(day);
 String _percent(double? u) =>
@@ -108,6 +118,9 @@ class _DashboardState extends ConsumerState<Dashboard> {
   }
 
   TextTheme get type => Theme.of(context).textTheme;
+  FolioTactilePalette get palette => FolioTactilePalette.of(context);
+  TextStyle get figure =>
+      type.titleSmall!.tabular.copyWith(color: palette.textPrimary);
   Widget title(String text) => Padding(
     padding: const EdgeInsets.only(top: 20, bottom: 12),
     child: Text(text, style: type.titleLarge!.tabular),
@@ -401,7 +414,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
                 iconColor: context.folioTextPrimary,
                 title: entry.name,
                 subtitle: DateFormat('d MMM \u00B7 h:mm a').format(entry.at),
-                amountText: _money(entry.paise),
+                amountText: _signedMoney(entry.paise),
                 isCredit: entry.paise > 0,
                 onTap: viewAll,
               ),
@@ -427,14 +440,19 @@ class _DashboardState extends ConsumerState<Dashboard> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
           decoration: BoxDecoration(
-            color: context.folioSurface2,
+            color: palette.tile,
             borderRadius: BorderRadius.circular(16),
           ),
           child: Column(
             children: [
-              FittedBox(child: Text(value, style: type.titleSmall!.tabular)),
+              FittedBox(child: Text(value, style: figure)),
               const SizedBox(height: 5),
-              FittedBox(child: small(name)),
+              FittedBox(
+                child: Text(
+                  name,
+                  style: type.bodySmall!.copyWith(color: palette.textMuted),
+                ),
+              ),
             ],
           ),
         ),
@@ -513,7 +531,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
             return Center(
               child: Text(
                 '\u2022\u2022\u2022\u2022',
-                style: type.displayMedium,
+                style: type.displayMedium!.copyWith(color: palette.textPrimary),
               ),
             );
           }
@@ -734,7 +752,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
   Widget obligation(Obligation e, DateTime today) {
     if (e.plan != null) {
       return ListTile(
-        title: Text(e.plan!.payload),
+        title: Text(e.plan!.payload, style: figure),
         subtitle: Text(_day(e.date)),
         trailing: Text(_money(e.amount), style: type.bodyMedium!.tabular),
       );
@@ -764,7 +782,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: type.titleSmall!.tabular),
+                Text(label, style: figure),
                 const SizedBox(height: 4),
                 Text(
                   '${_day(e.date)} \u00B7 $status',
@@ -780,9 +798,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
         ),
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 104),
-          child: FittedBox(
-            child: Text(_money(e.amount), style: type.titleSmall!.tabular),
-          ),
+          child: FittedBox(child: Text(_money(e.amount), style: figure)),
         ),
         const SizedBox(width: 8),
         FilledButton(
@@ -928,7 +944,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
                   children: [
                     Text(
                       '${r.card.bankName} \u2022\u2022 ${r.card.last4}   \u00B7   ${_percent(r.used / r.limit)}',
-                      style: type.titleSmall!.tabular,
+                      style: figure,
                     ),
                     const SizedBox(height: 8),
                     LinearProgressIndicator(
@@ -1016,7 +1032,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
       ]),
       title('Spend and bills'),
       panel([
-        small('Gold shows spending. Green shows billed totals.'),
+        const SpendLegend(),
         const SizedBox(height: 12),
         if (p.periods.every((e) => e.billed == 0 && e.spend == 0))
           small('No bills or spending in the last six months.')

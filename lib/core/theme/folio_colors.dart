@@ -39,7 +39,7 @@ abstract final class FolioColors {
   static const Color silverAccent = Color(0xFFD4D4DD);
 
   static const Color emerald = Color(0xFF22C55E);
-  static const Color emeraldLight = Color(0xFF16A34A);
+  static const Color emeraldLight = Color(0xFF087444);
   static const Color emeraldSoft = Color(0xFF064E3B);
 
   static const Color amber = vermilion;

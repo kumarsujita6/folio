@@ -34,15 +34,18 @@ android {
     // compiles the Dart application for ARM only. Never advertise an ABI
     // without a matching app, runtime and SQLCipher library.
     val targets = providers.gradleProperty("target-platform").orNull?.split(",")?.toSet()
-    val armOnly = targets == setOf("android-arm", "android-arm64")
-    if (armOnly) {
+    val dualArm = targets == setOf("android-arm", "android-arm64")
+    val arm64Only = targets == setOf("android-arm64")
+    if (dualArm || arm64Only) {
         packaging {
+            if (arm64Only) jniLibs.excludes.add("**/armeabi-v7a/**")
             jniLibs.excludes.addAll(listOf("**/x86/**", "**/x86_64/**"))
         }
         if (providers.gradleProperty("split-per-abi").orNull != "true") {
             defaultConfig.ndk {
                 abiFilters.clear()
-                abiFilters.addAll(setOf("arm64-v8a", "armeabi-v7a"))
+                abiFilters.add("arm64-v8a")
+                if (dualArm) abiFilters.add("armeabi-v7a")
             }
         }
     }

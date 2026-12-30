@@ -222,9 +222,11 @@ abstract final class FolioTheme {
           side: FolioBorders.side(Brightness.dark, focused: true),
         ),
       ),
-      textTheme: _buildTextTheme(
-        FolioColors.darkTextPrimary,
-        FolioColors.darkTextSecondary,
+      textTheme: base.textTheme.merge(
+        _buildTextTheme(
+          FolioColors.darkTextPrimary,
+          FolioColors.darkTextSecondary,
+        ),
       ),
     );
   }
@@ -262,6 +264,7 @@ abstract final class FolioTheme {
       extensions: [
         FolioTactilePalette.light.copyWith(
           textMuted: FolioColors.lightTextMuted,
+          success: FolioColors.emeraldLight,
           textDecimal: FolioColors.lightTextMuted,
           operatorText: FolioColors.champagneGoldDeep,
         ),
@@ -442,9 +445,11 @@ abstract final class FolioTheme {
           borderRadius: BorderRadius.circular(FolioRadius.md),
         ),
       ),
-      textTheme: _buildTextTheme(
-        FolioColors.lightTextPrimary,
-        FolioColors.lightTextSecondary,
+      textTheme: base.textTheme.merge(
+        _buildTextTheme(
+          FolioColors.lightTextPrimary,
+          FolioColors.lightTextSecondary,
+        ),
       ),
     );
   }

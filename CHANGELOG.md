@@ -1,5 +1,11 @@
 # Changes
 
+## 3.0.3+2023
+
+- Improved light mode contrast, signed activity amounts, the spending legend and Planning cards.
+- Kept the selected wallet account above neighboring cards.
+- Reduced release size by targeting 64-bit ARM Android (arm64-v8a) only with one SMS-enabled APK.
+
 ## 3.0.2+2022
 
 - Added warm light and AMOLED themes, rolling INR balances, recent ledger activity, and overdue Wallet badges.

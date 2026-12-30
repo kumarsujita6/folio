@@ -136,8 +136,8 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$FOLIO_KEYSTORE_PATH"
           unset KEYSTORE_BASE64
           mkdir signed-apks
-          flutter build apk --release --target-platform android-arm,android-arm64
-          cp build/app/outputs/flutter-apk/app-release.apk signed-apks/Folio-v3.0.2.apk
+          flutter build apk --release --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-release.apk signed-apks/Folio-v3.0.3-arm64-v8a.apk
       - name: Verify release manifest privacy guardrails
         run: |
           MANIFESTS="$(find build/app/intermediates/merged_manifests/release -name AndroidManifest.xml 2>/dev/null | sort || true)"
@@ -168,7 +168,7 @@ jobs:
           done <<< "$MANIFESTS"
           echo "Privacy guardrail passed for all merged release manifests: zero READ_MEDIA_IMAGES or QUERY_ALL_PACKAGES, allowBackup=false."
 
-      - name: Verify universal ARM APK installability (aapt2, zipalign & apksigner)
+      - name: Verify arm64-v8a APK installability (aapt2, zipalign & apksigner)
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT/build-tools" ]; then
@@ -179,32 +179,36 @@ jobs:
           BUILD_TOOLS="$(ls -d "$SDK_ROOT"/build-tools/* | sort -V | tail -n 1)"
           echo "Using Android build-tools: $BUILD_TOOLS"
 
-          for file in signed-apks/*.apk; do
-            badging="$("$BUILD_TOOLS/aapt2" dump badging "$file")"
-            grep -E "^package: name='com.folio.finance' .*versionName='3.0.2'" <<< "$badging"
-            code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
-            [[ $code -gt 2021 ]]
-            abi=$(grep '^native-code:' <<< "$badging" | xargs)
-            echo "$file reports $abi"
-            unzip -Z1 "$file" | awk -F/ '/^lib\// {print $2}' | sort -u
-            for arch in ${abi#native-code: }; do
-              unzip -Z1 "$file" "lib/$arch/libapp.so" "lib/$arch/libflutter.so"
-            done
-            [[ $code == 2022 ]]
-            [[ "$abi" == "native-code: arm64-v8a armeabi-v7a" || "$abi" == "native-code: armeabi-v7a arm64-v8a" ]]
-            permissions=$("$BUILD_TOOLS/aapt2" dump permissions "$file")
-            if grep -Eq 'READ_MEDIA_IMAGES|QUERY_ALL_PACKAGES|SEND_SMS|READ_CONTACTS|READ_CALL_LOG' <<< "$permissions"; then exit 1; fi
-            for perm in INTERNET READ_SMS RECEIVE_SMS; do grep -q "android.permission.$perm'" <<< "$permissions"; done
-            "$BUILD_TOOLS/zipalign" -c -P 16 4 "$file"
-            cert=$("$BUILD_TOOLS/apksigner" verify -Werr --verbose --print-certs "$file")
-            for scheme in v2 v3; do grep -q "Verified using $scheme scheme .*: true" <<< "$cert"; done
-            if grep -qi 'Android Debug' <<< "$cert"; then exit 1; fi
-            actual=$(awk '/certificate SHA-256 digest:/ {print $NF}' <<< "$cert" | sort -u)
-            [[ "$actual" == 7825c6bad408d1dd4685514cb89bfe0c97104690cd10c656ccb7934a62a7503a ]]
-            echo "$file verified, versionCode=$code, $abi, signing SHA-256 $actual"
+          set -euo pipefail
+          apks=(signed-apks/*.apk)
+          file=signed-apks/Folio-v3.0.3-arm64-v8a.apk
+          [[ ${#apks[@]} == 1 && "${apks[0]}" == "$file" && -s "$file" ]]
+          badging="$("$BUILD_TOOLS/aapt2" dump badging "$file")"
+          grep -E "^package: name='com\.folio\.finance' .*versionName='3\.0\.3'" <<< "$badging"
+          code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
+          [[ $code == 2023 ]]
+          abi=$(grep '^native-code:' <<< "$badging" | xargs)
+          [[ "$abi" == "native-code: arm64-v8a" ]]
+          # Reject any additional ABI, including native libraries from dependencies.
+          entries=$(unzip -Z1 "$file")
+          [[ $(awk -F/ '/^lib\/[^/]+\// {print $2}' <<< "$entries" | sort -u) == arm64-v8a ]]
+          for lib in libapp.so libflutter.so; do
+            grep -Fxq "lib/arm64-v8a/$lib" <<< "$entries"
           done
+          permissions=$("$BUILD_TOOLS/aapt2" dump permissions "$file")
+          if grep -Eq 'READ_MEDIA_IMAGES|QUERY_ALL_PACKAGES|SEND_SMS|READ_CONTACTS|READ_CALL_LOG' <<< "$permissions"; then exit 1; fi
+          for perm in INTERNET READ_SMS RECEIVE_SMS; do grep -q "android.permission.$perm'" <<< "$permissions"; done
+          "$BUILD_TOOLS/zipalign" -c -P 16 4 "$file"
+          cert=$("$BUILD_TOOLS/apksigner" verify -Werr --verbose --print-certs "$file")
+          for scheme in v2 v3; do grep -q "Verified using $scheme scheme .*: true" <<< "$cert"; done
+          if grep -qi 'Android Debug' <<< "$cert"; then exit 1; fi
+          actual=$(awk '/certificate SHA-256 digest:/ {print $NF}' <<< "$cert" | sort -u)
+          [[ "$actual" == 7825c6bad408d1dd4685514cb89bfe0c97104690cd10c656ccb7934a62a7503a ]]
+          echo "$file verified, versionCode=$code, $abi, signing SHA-256 $actual"
           cd signed-apks
-          for file in *.apk; do sha256sum "$file" > "$file.sha256"; sha256sum -c "$file.sha256"; done
+          file=$(basename "$file")
+          sha256sum "$file" > "$file.sha256"
+          sha256sum -c "$file.sha256"
       - uses: actions/upload-artifact@v7
         with:
           name: Folio-${{ github.sha }}
@@ -213,7 +217,7 @@ jobs:
           retention-days: 30
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v3.0.2'
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v3.0.3'
     needs: [candidate, integration]
     permissions:
       contents: write
@@ -225,5 +229,6 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for digest in *.sha256; do sha256sum -c "$digest"; done
-          gh release create v3.0.2 --verify-tag --repo "$GITHUB_REPOSITORY" --title "Folio v3.0.2" --notes "One SMS-enabled APK for both ARM architectures. Includes the tactile dashboard, calculator, savings controls and new launcher icon. Build 2022 upgrades the v3.0.1 universal APK. If you installed a v3.0.x split APK, keep your current installation until a higher-code release is available. Uninstalling can erase your local ledger." *.apk *.sha256
+          file=Folio-v3.0.3-arm64-v8a.apk
+          sha256sum -c "$file.sha256"
+          gh release create v3.0.3 --verify-tag --repo "$GITHUB_REPOSITORY" --title "Folio v3.0.3" --notes "One SMS-enabled APK for 64-bit ARM Android (arm64-v8a) only. Improves light mode contrast, wallet selection, Planning and chart labels. Build 2023 upgrades v3.0.2 on compatible devices. If you installed a v3.0.x split APK, keep your current installation until a higher-code release is available. Uninstalling can erase your local ledger." "$file" "$file.sha256"

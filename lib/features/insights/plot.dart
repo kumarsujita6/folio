@@ -3,10 +3,37 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/folio_tactile_theme.dart';
 import '../../core/theme/folio_theme.dart';
 import '../../core/theme/folio_tokens.dart';
 
 enum PlotKind { coverage, runway, trend, categories, utilization }
+
+class SpendLegend extends StatelessWidget {
+  const SpendLegend({super.key});
+
+  static const spending = Color(0xFFFFB899);
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: FolioSpacing.md,
+    runSpacing: FolioSpacing.sm,
+    children: [
+      for (final (color, label) in [
+        (spending, 'Spending'),
+        (context.folioAccent, 'Billed totals'),
+      ])
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.circle, size: 12, color: color),
+            const SizedBox(width: FolioSpacing.xs),
+            Text(label, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+    ],
+  );
+}
 
 /// All plots have a keyboard/screen-reader equivalent to pointer selection.
 class Plot extends StatelessWidget {
@@ -35,7 +62,7 @@ class Plot extends StatelessWidget {
         ? 28.0
         : 146.0;
     final colors = [
-      context.folioAccent,
+      kind == PlotKind.trend ? SpendLegend.spending : context.folioAccent,
       ring ? const Color(0xFF728CA8) : context.folioAccent,
       ring ? const Color(0xFF8979B1) : context.folioWarning,
       const Color(0xFF86ACBF),
@@ -152,18 +179,23 @@ class _Readout extends StatelessWidget {
   const _Readout(this.label);
   final String label;
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-    decoration: BoxDecoration(
-      color: context.folioSurface2,
-      borderRadius: BorderRadius.circular(FolioRadius.sm),
-    ),
-    child: Text(
-      label,
-      textAlign: TextAlign.center,
-      style: Theme.of(context).textTheme.labelMedium!.tabular,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final p = FolioTactilePalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: p.tile,
+        border: Border.all(color: p.surfaceBorder),
+        borderRadius: BorderRadius.circular(FolioRadius.sm),
+      ),
+      child: Text(
+        label,
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.labelMedium!.tabular
+            .copyWith(color: p.textPrimary),
+      ),
+    );
+  }
 }
 
 class _PlotPainter extends CustomPainter {
