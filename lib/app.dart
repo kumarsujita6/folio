@@ -290,13 +290,16 @@ class _FolioAppState extends ConsumerState<FolioApp>
   Widget build(BuildContext context) {
     final settings = ref.watch(appSettingsProvider);
 
-    return MaterialApp(
+    return ValueListenableBuilder<bool>(
+      valueListenable:graphite4,
+      builder:(context,graphite,_)=>MaterialApp(
       navigatorKey: _navigatorKey,
       title: 'Folio',
       debugShowCheckedModeBanner: false,
       themeMode: settings.themeMode,
       theme: FolioTheme.light(),
-      darkTheme: FolioTheme.dark(),
+      darkTheme: graphite?FolioTheme.dark().copyWith(scaffoldBackgroundColor:const Color(0xFF101113),
+        canvasColor:const Color(0xFF101113),cardColor:const Color(0xFF1C1D21)):FolioTheme.dark(),
       builder: (context, child) => ValueListenableBuilder<bool>(
         valueListenable: hiddenVault,
         builder: (context, hidden, _) => Stack(
@@ -310,7 +313,11 @@ class _FolioAppState extends ConsumerState<FolioApp>
                   !_initialLockChecked,
               child: ExcludeFocus(
                 excluding: _isLocked,
-                child: TickerMode(enabled: !_isLocked, child: child!),
+                child:ValueListenableBuilder<bool>(valueListenable:reduceMotion4,builder:(ctx,reduce,_){
+                  final current=MediaQuery.of(ctx);
+                  return MediaQuery(data:current.copyWith(disableAnimations:reduce||current.disableAnimations),
+                    child:TickerMode(enabled:!_isLocked && !hidden,child:child!));
+                }),
               ),
             ),
             if (_backgroundedAt != null)
@@ -338,6 +345,6 @@ class _FolioAppState extends ConsumerState<FolioApp>
       home: !_initialLockChecked || _isLocked
           ? const SizedBox.shrink()
           : const HomeShell(),
-    );
+    ));
   }
 }

@@ -122,6 +122,7 @@ abstract final class BankBalanceEngine {
       'sbi': ['state bank', 'sbicard', 'sbi'],
       'bob': ['bank of baroda', 'bob'],
       'pnb': ['punjab national', 'pnb'],
+      'iob': ['indian overseas bank', 'iob'],
       'ippb': ['india post', 'ippb'],
       'idfc': ['idfc first', 'idfc'],
       'canara': ['canara'],

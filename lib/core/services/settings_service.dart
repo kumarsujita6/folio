@@ -94,10 +94,17 @@ class SettingsService {
     }
   }
 
+  Future<bool> readFlag4(String name) async => await _storage.read(key:'folio4_$name')=='true';
+  Future<void> saveFlag4(String name,bool enabled) =>
+      _storage.write(key:'folio4_$name',value:enabled.toString());
+  Future<String?> lastBackup4()=>_storage.read(key:'folio4_backup');
+  Future<void> rememberBackup4()=>_storage.write(key:'folio4_backup',value:DateTime.now().toIso8601String());
+
   Future<ThemeMode> readThemeMode() async {
     final value = await _storage.read(key: _kThemeMode);
     return switch (value) {
       'light' => ThemeMode.light,
+      'system' => ThemeMode.system,
       _ => ThemeMode.dark,
     };
   }
@@ -105,7 +112,11 @@ class SettingsService {
   Future<void> writeThemeMode(ThemeMode mode) async {
     await _storage.write(
       key: _kThemeMode,
-      value: mode == ThemeMode.light ? 'light' : 'dark',
+      value: switch (mode) {
+        ThemeMode.light => 'light',
+        ThemeMode.system => 'system',
+        ThemeMode.dark => 'dark',
+      },
     );
   }
 

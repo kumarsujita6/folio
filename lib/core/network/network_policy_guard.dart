@@ -3,6 +3,14 @@ import 'dart:io';
 
 /// Only explicit updater requests are permitted.
 class NetworkPolicyGuard {
+  static final _requests=<({DateTime at,String action,String host})>[];
+  static List<({DateTime at,String action,String host})> get recent=>List.unmodifiable(_requests);
+  static void clearRecent()=>_requests.clear();
+  static void _observe(String action,Uri uri){
+    _requests.insert(0,(at:DateTime.now(),action:action,host:uri.host));
+    if(_requests.length>20) _requests.removeLast();
+  }
+
   static const String allowedGithubApiHost = 'api.github.com';
   static const String allowedGithubLatestReleasePath =
       '/repos/kumarsujita6/folio/releases/latest';
@@ -74,6 +82,7 @@ class NetworkPolicyGuard {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 15);
     try {
+      _observe('Release check',uri);
       final req = await client.getUrl(uri);
       req.followRedirects = false;
       req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
@@ -161,6 +170,7 @@ class NetworkPolicyGuard {
     var current = initialUri;
     for (var hop = 0; hop <= maxRedirects; hop++) {
       validateGithubAssetEndpoint(current);
+      _observe('Release asset',current);
       final req = await client.getUrl(current);
       req.followRedirects = false;
       req.headers.set(HttpHeaders.userAgentHeader, 'Folio-Android');

@@ -526,9 +526,11 @@ abstract final class FolioTheme {
 extension FolioThemeX on BuildContext {
   bool get isDark => Theme.of(this).brightness == Brightness.dark;
   Color get folioScaffold =>
-      isDark ? FolioSurfaces.darkScaffold : FolioSurfaces.lightScaffold;
+      Theme.of(this).scaffoldBackgroundColor;
   Color get folioSurface =>
-      isDark ? FolioSurfaces.darkSurface1 : FolioSurfaces.lightSurface1;
+      isDark && Theme.of(this).scaffoldBackgroundColor==const Color(0xFF101113)
+        ? const Color(0xFF1C1D21)
+        : isDark ? FolioSurfaces.darkSurface1 : FolioSurfaces.lightSurface1;
   Color get folioSurface1 => folioSurface;
   Color get folioElevated =>
       isDark ? FolioSurfaces.darkSurface2 : FolioSurfaces.lightSurface2;

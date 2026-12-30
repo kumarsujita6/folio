@@ -25,7 +25,14 @@ class SmsParsedUpdate {
     this.minDue,
     this.dueDay,
     this.dueDate,
+    this.statementDate,
+    this.scheduledDebitDate,
+    this.reportedOutstanding,
+    this.autoDebitScheduled = false,
     this.availableBalance,
+    this.hasTransaction,
+    this.strongReference = false,
+    this.autoBillEligible = false,
     this.availableLimit,
     this.merchant,
     this.counterparty,
@@ -49,7 +56,15 @@ class SmsParsedUpdate {
     'min': minDue,
     'day': dueDay,
     'due': dueDate?.millisecondsSinceEpoch,
+    if (statementDate != null) 'stmtDate': statementDate!.millisecondsSinceEpoch,
+    if (scheduledDebitDate != null)
+      'schedDebit': scheduledDebitDate!.millisecondsSinceEpoch,
+    if (reportedOutstanding != null) 'outstanding': reportedOutstanding,
+    if (autoDebitScheduled) 'autoDebit': true,
     'balance': availableBalance,
+    'hasTx': hasTransaction,
+    'strongRef': strongReference,
+    'autoBill4': autoBillEligible,
     'limit': availableLimit,
     'mode': paymentMode,
     'ref': referenceId,
@@ -71,19 +86,26 @@ class SmsParsedUpdate {
       bankName: m['bank'],
       last4: m['last4'],
       accountTail: m['account'],
-      amount: m['amount'],
-      minDue: m['min'],
-      dueDay: m['day'],
+      amount: (m['amount'] as num).toDouble(),
+      minDue: (m['min'] as num?)?.toDouble(),
+      dueDay: m['day'] as int?,
       dueDate: date('due'),
-      availableBalance: m['balance'],
-      availableLimit: m['limit'],
-      paymentMode: m['mode'],
-      referenceId: m['ref'],
+      statementDate: date('stmtDate'),
+      scheduledDebitDate: date('schedDebit'),
+      reportedOutstanding: (m['outstanding'] as num?)?.toDouble(),
+      autoDebitScheduled: m['autoDebit'] == true,
+      availableBalance: (m['balance'] as num?)?.toDouble(),
+      hasTransaction: m['hasTx'] as bool?,
+      strongReference: m['strongRef'] == true,
+      autoBillEligible: m['autoBill4'] == true,
+      availableLimit: (m['limit'] as num?)?.toDouble(),
+      paymentMode: m['mode'] as String?,
+      referenceId: m['ref'] as String?,
       txDate: date('tx'),
-      isCredit: m['credit'],
-      source: m['source'],
-      merchant: m['merchant'],
-      counterparty: m['counterparty'],
+      isCredit: m['credit'] == true,
+      source: (m['source'] as String?) ?? 'sms',
+      merchant: m['merchant'] as String?,
+      counterparty: m['counterparty'] as String?,
       summary:
           "${m['bank']} \u2022\u2022 ${m['last4'] ?? m['account'] ?? ''}  \u20B9${m['amount']}",
     );
@@ -105,7 +127,14 @@ class SmsParsedUpdate {
   final double? minDue;
   final int? dueDay;
   final DateTime? dueDate;
+  final DateTime? statementDate;
+  final DateTime? scheduledDebitDate;
+  final double? reportedOutstanding;
+  final bool autoDebitScheduled;
   final double? availableBalance;
+  final bool? hasTransaction;
+  final bool strongReference;
+  final bool autoBillEligible;
   final double? availableLimit;
   final String? merchant;
   final String? counterparty;

@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/repositories/folio_repository.dart';
 import '../../banks/domain/bank_balance_engine.dart';
@@ -12,11 +13,13 @@ class SmsBatchApplyResult {
     required this.bankApplied,
     required this.cardApplied,
     required this.skippedCount,
+    this.applied = const [],
   });
 
   final int bankApplied;
   final int cardApplied;
   final int skippedCount;
+  final List<SmsParsedUpdate> applied;
 
   int get totalApplied => bankApplied + cardApplied;
 
@@ -62,6 +65,7 @@ abstract final class SmsApplyService {
     var bankApplied = 0;
     var cardApplied = 0;
     var skipped = 0;
+    final applied = <SmsParsedUpdate>[];
 
     // Keep live mutable snapshots of cards/banks inside this batch loop so
     // sequential alerts for the same account see previous updates immediately.
@@ -85,10 +89,10 @@ abstract final class SmsApplyService {
           final txDate =
               u.txDate ?? DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
           final direction = u.isCredit ? 'credit' : 'debit';
-          final hasTxAmount = u.availableBalance == null
+          final hasTxAmount = u.hasTransaction ?? (u.availableBalance == null
               ? u.amount > 0
               : (u.amount > 0 &&
-                    (u.amount - u.availableBalance!).abs() > 0.001);
+                    (u.amount - u.availableBalance!).abs() > 0.001));
           final outcome = await repo.applyBankSmsUpdate(
             accountId: bank.id,
             txDate: txDate,
@@ -104,14 +108,19 @@ abstract final class SmsApplyService {
           if (outcome.account != null) {
             bankMap[bank.id] = outcome.account!;
           }
-          if (outcome.outcome == BankApplyOutcome.appliedSnapshot ||
+          if (outcome.insertedId != null || outcome.outcome == BankApplyOutcome.appliedSnapshot ||
               outcome.outcome == BankApplyOutcome.appliedDelta) {
+            applied.add(u);
             bankApplied++;
           } else {
             skipped++;
           }
 
         case SmsUpdateType.cardBillDue:
+          if (u.dueDate == null) {
+            skipped++;
+            continue;
+          }
           final card = BankBalanceEngine.matchCreditCard(
             cardMap.values.toList(),
             bankName: u.bankName,
@@ -123,12 +132,22 @@ abstract final class SmsApplyService {
             continue;
           }
           final smsTime = DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
+          if (card.activeDueDate != null &&
+              BillingCycleUtils.dayOnly(card.activeDueDate!) ==
+                  BillingCycleUtils.dayOnly(u.dueDate!) &&
+              card.totalDue > 0 &&
+              card.paidAmount > 0 &&
+              Money.paise(card.totalDue) != Money.paise(u.amount)) {
+            skipped++;
+            continue;
+          }
           final updated = await repo.updateCardBillDueFromSms(
             cardId: card.id,
             totalDue: u.amount,
             minDue: u.minDue,
             dueDay: u.dueDay,
             dueDate: u.dueDate,
+            statementDate: u.statementDate,
             smsTimestamp: smsTime,
             remindersEnabled: remindersEnabled,
           );
@@ -141,7 +160,8 @@ abstract final class SmsApplyService {
           }
           final refreshed = await repo.getCardById(card.id);
           if (refreshed != null) cardMap[card.id] = refreshed;
-          if (updated || u.availableLimit != null) {
+          if (updated) {
+            applied.add(u);
             cardApplied++;
           } else {
             skipped++;
@@ -176,6 +196,7 @@ abstract final class SmsApplyService {
           if (recorded) {
             final refreshed = await repo.getCardById(card.id);
             if (refreshed != null) cardMap[card.id] = refreshed;
+            applied.add(u);
             cardApplied++;
           } else {
             skipped++;
@@ -224,7 +245,8 @@ abstract final class SmsApplyService {
               limitTimestamp: smsTime,
             );
             if (inserted) {
-              cardApplied++;
+              applied.add(u);
+            cardApplied++;
             } else {
               skipped++;
             }
@@ -234,6 +256,7 @@ abstract final class SmsApplyService {
               availableLimit: u.availableLimit!,
               updatedAt: smsTime,
             );
+            applied.add(u);
             cardApplied++;
           } else {
             skipped++;
@@ -250,6 +273,7 @@ abstract final class SmsApplyService {
             reminders: remindersEnabled,
           );
           if (posted) {
+            applied.add(u);
             bankApplied++;
           } else {
             skipped++;
@@ -261,6 +285,7 @@ abstract final class SmsApplyService {
       bankApplied: bankApplied,
       cardApplied: cardApplied,
       skippedCount: skipped,
+      applied: applied,
     );
   }
 }

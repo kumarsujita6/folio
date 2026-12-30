@@ -10,16 +10,16 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../core/utils/due_date_utils.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
-import '../../banks/domain/bank_balance_engine.dart';
-import '../../cards/domain/billing_cycle_utils.dart';
+import '../domain/discovery.dart';
+import '../domain/sms_decision.dart';
 import '../domain/sms_payment_guard.dart';
 import '../parser/sms_models.dart';
-import '../parser/sms_parser.dart';
 
 class _EvaluatedSmsItem {
   const _EvaluatedSmsItem({
     required this.diagnostic,
     required this.effectiveStatus,
+    required this.outcomeCode,
     required this.reason,
     required this.matchedTarget,
     required this.redactedSnippet,
@@ -27,13 +27,14 @@ class _EvaluatedSmsItem {
 
   final SmsParseDiagnostic diagnostic;
   final SmsDiagnosticStatus effectiveStatus;
+  final String outcomeCode;
   final String reason;
   final String? matchedTarget;
   final String redactedSnippet;
 }
 
 /// Strictly RAM-only diagnostic inspector reading the latest ~40 inbox SMS,
-/// running them through [BankSmsParser], and showing exact match/ignore reasons
+/// running them through [classifyPage], and showing exact match/ignore reasons
 /// plus a redacted clipboard debug log. Never persists raw SMS text.
 class SmsDebuggerScreen extends ConsumerStatefulWidget {
   const SmsDebuggerScreen({super.key});
@@ -84,13 +85,17 @@ class _SmsDebuggerScreenState extends ConsumerState<SmsDebuggerScreen> {
 
       final evaluated = <_EvaluatedSmsItem>[];
       for (final env in envelopes) {
-        final diag = BankSmsParser.parseDiagnostic(
-          id: env.id,
-          sender: env.sender,
-          body: env.body,
-          dateMs: env.dateMs,
+        final page = await classifyPage([env]);
+        final update = page.updates.firstOrNull;
+        final diag = SmsParseDiagnostic(
+          smsId: env.id, smsDateMs: env.dateMs, sender: env.sender,
+          status: update != null ? SmsDiagnosticStatus.matched :
+              page.suggestions.isNotEmpty ? SmsDiagnosticStatus.unmatched : SmsDiagnosticStatus.ignored,
+          update: update,
+          reason: page.suggestions.firstOrNull?.reason ??
+              (update == null ? 'Ignored or unsupported' : null),
         );
-        final redacted = SmsRedactor.redact(env.body);
+        final redacted = update?.displayTypeLabel ?? diag.reason ?? 'Ignored';
         final dedupeKey = diag.update?.type == SmsUpdateType.paymentConfirmation
             ? await SmsPaymentGuard.dedupeKeyForUpdate(diag.update!)
             : null;
@@ -128,198 +133,42 @@ class _SmsDebuggerScreenState extends ConsumerState<SmsDebuggerScreen> {
     String? dedupeKey,
     required String redactedSnippet,
   }) {
-    final u = diag.update;
-    if (u == null) {
-      return _EvaluatedSmsItem(
-        diagnostic: diag,
-        effectiveStatus: diag.status,
-        reason: diag.reason ?? 'Non-Financial',
-        matchedTarget: null,
-        redactedSnippet: redactedSnippet,
-      );
-    }
-
-    switch (u.type) {
-      case SmsUpdateType.bankDebit:
-      case SmsUpdateType.bankCredit:
-      case SmsUpdateType.bankBalance:
-        final bank = BankBalanceEngine.matchBankAccount(
-          banks,
-          bankName: u.bankName,
-          tailDigits: u.matchTail,
-        );
-        if (bank == null) {
-          return _EvaluatedSmsItem(
-            diagnostic: diag,
-            effectiveStatus: SmsDiagnosticStatus.unmatched,
-            reason: 'Account tail not found',
-            matchedTarget: null,
-            redactedSnippet: redactedSnippet,
-          );
-        }
-        final txTime = u.txDate ?? DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
-        if (u.availableBalance == null &&
-            !txTime.isAfter(bank.balanceUpdatedAt)) {
-          return _EvaluatedSmsItem(
-            diagnostic: diag,
-            effectiveStatus: SmsDiagnosticStatus.unmatched,
-            reason: 'Older than balanceUpdatedAt',
-            matchedTarget: '${bank.bankName} \u2022\u2022 ${bank.last4}',
-            redactedSnippet: redactedSnippet,
-          );
-        }
-        return _EvaluatedSmsItem(
-          diagnostic: diag,
-          effectiveStatus: SmsDiagnosticStatus.matched,
-          reason: u.displayTypeLabel,
-          matchedTarget: '${bank.bankName} \u2022\u2022 ${bank.last4}',
-          redactedSnippet: redactedSnippet,
-        );
-
-      case SmsUpdateType.paymentConfirmation:
-        final eval = SmsPaymentGuard.evaluatePayment(
-          update: u,
-          dedupeKey: dedupeKey ?? '',
-          cards: cards,
-          processedStatuses: processedStatuses,
-        );
-        final matchedTarget = eval.card != null
-            ? '${eval.card!.bankName} \u2022\u2022 ${eval.card!.last4}'
-            : null;
-        if (!eval.allowed) {
-          return _EvaluatedSmsItem(
-            diagnostic: diag,
-            effectiveStatus: eval.skipReason == SmsSkipReasons.missingExactCardLast4
-                ? SmsDiagnosticStatus.unmatched
-                : SmsDiagnosticStatus.ignored,
-            reason: eval.skipReason ?? SmsSkipReasons.accountTailNotFound,
-            matchedTarget: matchedTarget,
-            redactedSnippet: redactedSnippet,
-          );
-        }
-        return _EvaluatedSmsItem(
-          diagnostic: diag,
-          effectiveStatus: SmsDiagnosticStatus.matched,
-          reason: u.displayTypeLabel,
-          matchedTarget: matchedTarget,
-          redactedSnippet: redactedSnippet,
-        );
-
-      case SmsUpdateType.cardBillDue:
-      case SmsUpdateType.cardSpend:
-        final card = BankBalanceEngine.matchCreditCard(
-          cards,
-          bankName: u.bankName,
-          last4: u.last4,
-        );
-        if (card == null) {
-          return _EvaluatedSmsItem(
-            diagnostic: diag,
-            effectiveStatus: SmsDiagnosticStatus.unmatched,
-            reason: SmsSkipReasons.accountTailNotFound,
-            matchedTarget: null,
-            redactedSnippet: redactedSnippet,
-          );
-        }
-        if (u.type == SmsUpdateType.cardBillDue) {
-          final smsDate = DateTime.fromMillisecondsSinceEpoch(u.smsDateMs);
-          if (card.manualBillAnchorAt != null &&
-              !smsDate.isAfter(card.manualBillAnchorAt!)) {
-            return _EvaluatedSmsItem(
-              diagnostic: diag,
-              effectiveStatus: SmsDiagnosticStatus.ignored,
-              reason: SmsSkipReasons.beforeManualEdit,
-              matchedTarget: '${card.bankName} \u2022\u2022 ${card.last4}',
-              redactedSnippet: redactedSnippet,
-            );
-          }
-          final inferredStmt = u.dueDate != null
-              ? BillingCycleUtils.inferStatementDateFromDueDate(
-                  dueDate: u.dueDate!,
-                  statementDay: card.statementDay,
-                  dueDay: u.dueDay ?? card.dueDay,
-                )
-              : null;
-          final decision = BillingCycleUtils.evaluateBillUpdate(
-            currentActiveStatementDate: card.activeStatementDate,
-            currentBillSource: card.billSource,
-            currentIsPaid: card.isPaidThisCycle,
-            newStatementDate: inferredStmt,
-            incomingSource: 'sms',
-          );
-          if (decision == BillUpdateDecision.blockedOlderCycle) {
-            return _EvaluatedSmsItem(
-              diagnostic: diag,
-              effectiveStatus: SmsDiagnosticStatus.ignored,
-              reason: SmsSkipReasons.beforeStatementDate,
-              matchedTarget: '${card.bankName} \u2022\u2022 ${card.last4}',
-              redactedSnippet: redactedSnippet,
-            );
-          }
-          if (decision == BillUpdateDecision.blockedAlreadyPaid) {
-            return _EvaluatedSmsItem(
-              diagnostic: diag,
-              effectiveStatus: SmsDiagnosticStatus.ignored,
-              reason: SmsSkipReasons.cycleAlreadyPaid,
-              matchedTarget: '${card.bankName} \u2022\u2022 ${card.last4}',
-              redactedSnippet: redactedSnippet,
-            );
-          }
-          if (decision == BillUpdateDecision.blockedLowerPriority) {
-            return _EvaluatedSmsItem(
-              diagnostic: diag,
-              effectiveStatus: SmsDiagnosticStatus.unmatched,
-              reason: 'Blocked by higher-priority ${card.billSource.toUpperCase()}',
-              matchedTarget: '${card.bankName} \u2022\u2022 ${card.last4}',
-              redactedSnippet: redactedSnippet,
-            );
-          }
-        }
-        return _EvaluatedSmsItem(
-          diagnostic: diag,
-          effectiveStatus: SmsDiagnosticStatus.matched,
-          reason: u.displayTypeLabel,
-          matchedTarget: '${card.bankName} \u2022\u2022 ${card.last4}',
-          redactedSnippet: redactedSnippet,
-        );
-
-      case SmsUpdateType.loanEmiDue:
-        return _EvaluatedSmsItem(
-          diagnostic: diag,
-          effectiveStatus: SmsDiagnosticStatus.matched,
-          reason: u.displayTypeLabel,
-          matchedTarget: u.bankName,
-          redactedSnippet: redactedSnippet,
-        );
-    }
+    final decision = SmsDecisionEvaluator.evaluate(
+      diag: diag,
+      banks: banks,
+      cards: cards,
+      processedStatuses: processedStatuses,
+      dedupeKey: dedupeKey,
+    );
+    return _EvaluatedSmsItem(
+      diagnostic: diag,
+      effectiveStatus: decision.status,
+      outcomeCode: decision.outcomeCode,
+      reason: decision.reason,
+      matchedTarget: decision.matchedTarget,
+      redactedSnippet: redactedSnippet,
+    );
   }
 
   Future<void> _copyRedactedLog() async {
-    final buf = StringBuffer()
-      ..writeln('Folio SMS Debugger Report (Redacted, RAM Only)')
-      ..writeln('Inspected: ${_items.length} recent SMS')
-      ..writeln('---');
+    // Strictly version, status counts, and outcome code counts only.
+    // Zero senders, bodies, snippets, amounts, dates, identifiers, hashes or refs.
+    final buf = StringBuffer('Folio rules v4\n');
+    for (final type in SmsDiagnosticStatus.values) {
+      final count = _items.where((e) => e.effectiveStatus == type).length;
+      buf.writeln('${type.name}=$count');
+    }
+    final byCode = <String, int>{};
     for (final item in _items) {
-      final d = item.diagnostic;
-      final dt = DateTime.fromMillisecondsSinceEpoch(d.smsDateMs);
-      final status = item.effectiveStatus.name.toUpperCase();
-      buf.writeln('[${dt.toIso8601String()}] $status | Sender: ${d.sender}');
-      buf.writeln('  Reason/Type: ${item.reason}'
-          '${item.matchedTarget != null ? ' | Target: ${item.matchedTarget}' : ''}');
-      final u = d.update;
-      if (u != null) {
-        buf.writeln(
-          '  Parsed: bank=${u.bankName} amt=${u.amount}'
-          '${u.availableBalance != null ? ' bal=${u.availableBalance}' : ''}'
-          '${u.availableLimit != null ? ' avlLmt=${u.availableLimit}' : ''}'
-          '${u.dueDate != null ? ' due=${DueDateUtils.formatFull(u.dueDate!)}' : ''}',
-        );
-      }
-      buf.writeln('  Body: ${item.redactedSnippet.replaceAll('\n', ' ')}');
+      byCode.update(item.outcomeCode, (v) => v + 1, ifAbsent: () => 1);
+    }
+    for (final entry in byCode.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key))) {
+      buf.writeln('code.${entry.key}=${entry.value}');
     }
     await Clipboard.setData(ClipboardData(text: buf.toString()));
     if (mounted) {
-      FolioToast.success(context, 'Redacted debug log copied.');
+      FolioToast.success(context, 'Diagnostic counts copied.');
     }
   }
 

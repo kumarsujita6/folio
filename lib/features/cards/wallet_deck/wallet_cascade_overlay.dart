@@ -376,12 +376,12 @@ class _WalletCascadeOverlayState extends State<WalletCascadeOverlay> {
       }
     }
 
-    final rem = card.isPaidThisCycle
-        ? 0.0
-        : (card.totalDue - card.paidAmount).clamp(0.0, double.infinity);
-    final isPaid = card.isPaidThisCycle || rem <= 0;
-    final badge = _badgeFor(card, isPaid, rem);
-    final amountStr = isPaid ? 'PAID' : CurrencyFormatter.formatInr(rem);
+    final status = BillingCycleUtils.resolveCardCycle(card);
+    final rem=status.remainingDue;
+    final isPaid=status.isPaid;
+    final badge = _badgeFor(card,isPaid,rem);
+    final amountStr = card.totalDue<=0 ? (card.billSource=='none'?'NO BILL':'ZERO DUE') :
+        isPaid?'PAID':CurrencyFormatter.formatInr(rem);
 
     return Positioned(
       key: ValueKey('cascade_card_${card.id}'),

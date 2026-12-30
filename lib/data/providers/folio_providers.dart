@@ -341,6 +341,12 @@ class AppSettingsNotifier extends Notifier<AppSettingsState> {
   }
 
   Future<void> setSmsAutoApplyUpdates(bool enabled) async {
+    if(!enabled){
+      final service=Discovery(ref.read(appDatabaseProvider),ref.read(folioRepositoryProvider));
+      await service.setBillAutomation(false);
+      await service.setSettlement(false);
+      await service.setSettlement(false,emi:true);
+    }
     state = state.copyWith(smsAutoApplyUpdates: enabled);
     await ref.read(settingsServiceProvider).writeSmsAutoApplyUpdates(enabled);
   }
@@ -431,11 +437,11 @@ class PendingSmsUpdatesNotifier extends Notifier<PendingSmsUpdatesState> {
     final db = ref.read(appDatabaseProvider);
     final rows = await db.select(db.syncReviewItems).get();
     if (!ref.mounted || rows.isEmpty) return;
-    await queueExternalUpdates(
-      rows
-          .map((r) => SmsParsedUpdate.fromReview(jsonDecode(r.payload)))
-          .toList(),
-    );
+    final updates=await _dedupePending([
+      ...state.updates,
+      ...rows.map((r) => SmsParsedUpdate.fromReview(jsonDecode(r.payload))),
+    ]);
+    if(ref.mounted && !state.scanning) state=PendingSmsUpdatesState(updates:updates);
   }
 
   Future<void> _persist(List<SmsParsedUpdate> updates) async {

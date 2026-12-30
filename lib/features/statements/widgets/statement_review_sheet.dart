@@ -14,6 +14,7 @@ import '../../../core/utils/validators.dart';
 import '../../../data/db/app_database.dart';
 import '../../../data/providers/folio_providers.dart';
 import '../../cards/domain/billing_cycle_utils.dart';
+import '../domain/statement_reconciler.dart';
 import '../parser/card_matcher.dart';
 import '../parser/statement_models.dart';
 import '../parser/statement_text_utils.dart';
@@ -305,6 +306,17 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
 
     final isHistorical = _isSelectedCardHistorical(liveCards);
     final archiveOnlyMode = isHistorical && !_updateCurrentDueForHistorical;
+    final unbilledForCard = _selectedCardId == null
+        ? const <CardTransactionEntry>[]
+        : (ref.watch(unbilledTransactionsProvider).value ?? const [])
+              .where((t) => t.cardId == _selectedCardId)
+              .toList();
+    final possibleDuplicates = _selectedCardId == null
+        ? const <PossibleDuplicate>[]
+        : StatementReconciler.reconcile(
+            unbilledTransactions: unbilledForCard,
+            parsedPdfTransactions: result.transactions,
+          ).possibleDuplicates;
 
     return Padding(
       padding: EdgeInsets.only(bottom: insets.bottom),
@@ -414,6 +426,28 @@ class _StatementReviewSheetState extends ConsumerState<StatementReviewSheet> {
                     // Reconciliation badge against header PURCHASES/DEBIT
                     if (result.header.purchasesDebit != null) ...[
                       _ReconciliationBadge(result: result),
+                      const SizedBox(height: FolioSpacing.sm),
+                    ],
+                    if (possibleDuplicates.isNotEmpty) ...[
+                      Container(
+                        padding: const EdgeInsets.all(FolioSpacing.sm),
+                        decoration: BoxDecoration(
+                          color: context.folioWarning.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(FolioRadius.sm),
+                          border: Border.all(
+                            color: context.folioWarning.withValues(alpha: 0.35),
+                            width: FolioBorders.hairline,
+                          ),
+                        ),
+                        child: Text(
+                          '${possibleDuplicates.length} possible SMS/PDF overlap${possibleDuplicates.length == 1 ? '' : 's'} detected with adjacent dates or different merchant names. Both remain kept until you review them.',
+                          style: TextStyle(
+                            color: context.folioWarning,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                       const SizedBox(height: FolioSpacing.sm),
                     ],
 

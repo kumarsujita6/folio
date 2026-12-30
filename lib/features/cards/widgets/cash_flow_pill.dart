@@ -25,11 +25,9 @@ class CashFlowPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final (color, icon, label) = switch (summary.status) {
       CashFlowStatus.covered when summary.totalRemainingDue <= 0 => (
-        context.folioSuccess,
-        LucideIcons.badgeCheck,
-        compact
-            ? 'Covered \u00B7 ${CurrencyFormatter.formatCompact(summary.totalBankBalance)}'
-            : 'All dues cleared \u00B7 ${CurrencyFormatter.formatCompact(summary.totalBankBalance)} liquid',
+        context.folioTextSecondary,
+        LucideIcons.calendar,
+        'No recorded dues',
       ),
       CashFlowStatus.covered => (
         context.folioTextPrimary,

@@ -1,3 +1,4 @@
+import '../v4/obligations.dart';
 import 'package:drift/drift.dart'
     show BooleanExpressionOperators, ComparableExpr;
 
@@ -14,8 +15,7 @@ import '../statements/parser/statement_text_utils.dart';
 /// One consistent read across cards, loans, cash and both bill sources.
 final portfolioProvider = StreamProvider<Portfolio>((ref) {
   final db = ref.watch(appDatabaseProvider);
-  final now = DateTime.now(),
-      start = DateTime(DateTime.now().year, DateTime.now().month - 5);
+  final start = DateTime(DateTime.now().year, DateTime.now().month - 5);
   return db
       .customSelect(
         'SELECT 1',
@@ -34,7 +34,10 @@ final portfolioProvider = StreamProvider<Portfolio>((ref) {
       .asyncMap(
         (_) => db.transaction(
           () async => Portfolio(
-            today: now,
+            today: DateTime.now(),
+            suggestions: (await db.customSelect(
+              "SELECT count(*) AS n FROM standard_records WHERE kind='hint4' AND status='review'"
+            ).getSingle()).read<int>('n'),
             plans:
                 await (db.select(db.standardRecords)..where(
                       (r) =>
@@ -43,6 +46,12 @@ final portfolioProvider = StreamProvider<Portfolio>((ref) {
                             'reserve',
                             'income',
                             'recurring',
+                            'monthly4',
+                            'quarterly4',
+                            'annual4',
+                            'cleared4',
+                            'replaces4',
+                            'dismissedMissing4',
                           ]) &
                           r.status.equals('active'),
                     ))
@@ -54,6 +63,8 @@ final portfolioProvider = StreamProvider<Portfolio>((ref) {
                       (t) => t.entityType.equals('loan') & t.isReverted.not(),
                     ))
                     .get(),
+            cardPayments:await (db.select(db.paymentHistory)..where(
+              (h)=>h.entityType.equals('card') & h.isReverted.not())).get(),
             banks: await db.select(db.bankAccounts).get(),
             rows: await (db.select(
               db.cardTransactions,
@@ -82,16 +93,28 @@ typedef Obligation = ({
 });
 typedef Limit = ({CreditCardEntry card, int used, int limit, bool estimated});
 typedef Period = ({DateTime month, int spend, int billed});
+typedef MissingBill = ({
+  String key,
+  String label,
+  String category,
+  DateTime expectedDate,
+  DateTime? lastSeen,
+  int? estimatedPaise,
+  String source,
+  int? cardId,
+});
 
 /// All aggregates use INR paise. Foreign purchases require the posted INR amount.
 class Portfolio {
   Portfolio({
     required DateTime today,
+    this.suggestions=0,
     this.plans = const [],
     this.cards = const [],
     this.banks = const [],
     List<LoanEntry> loans = const [],
     List<PaymentHistoryEntry> instalments = const [],
+    List<PaymentHistoryEntry>? cardPayments,
     List<CardTransactionEntry> rows = const [],
     List<BillingEntry> cycles = const [],
     List<StatementEntry> statements = const [],
@@ -103,13 +126,57 @@ class Portfolio {
     reserve = plans
         .where((p) => p.kind == 'reserve')
         .fold(0, (n, p) => n + (p.paise ?? 0));
+    final cleared=plans.where((p)=>p.kind=='cleared4').map((p)=>p.token).toSet();
+    final dismissedMissing = plans
+        .where((p) => p.kind == 'dismissedMissing4')
+        .map((p) => p.token)
+        .toSet();
     for (final plan in plans) {
       final at = BillingCycleUtils.dayOnly(plan.at);
       if (at.isAfter(end)) continue;
       if (plan.kind == 'income' && !at.isBefore(day)) {
         income.add(plan);
       }
-      if (plan.kind == 'recurring') {
+      if (plan.kind == 'monthly4' ||
+          plan.kind == 'quarterly4' ||
+          plan.kind == 'annual4') {
+        final every = plan.kind == 'quarterly4'
+            ? 3
+            : plan.kind == 'annual4'
+                ? 12
+                : 1;
+        final rule = RepeatRule(plan.token, at, every);
+        for (final item in rule.between(at, end)) {
+          if (cleared.contains(item.id)) continue;
+          final d = item.due;
+          events.add((
+            date: DateTime(d.year, d.month, d.day),
+            amount: plan.paise!,
+            card: null,
+            loan: null,
+            plan: plan,
+          ));
+          // Flag missing utility/subscription/insurance/plan bill when an
+          // occurrence is past grace (3 days) without being cleared.
+          final dueLocal = DateTime(d.year, d.month, d.day);
+          final mKey = 'plan/${plan.token}/${d.year}/${d.month}';
+          if (!dismissedMissing.contains(mKey) &&
+              day.difference(dueLocal).inDays >= 3 &&
+              !dueLocal.isBefore(day.subtract(const Duration(days: 45)))) {
+            missingBills.add((
+              key: mKey,
+              label: plan.payload,
+              category: plan.status == 'active' ? 'Recurring bill' : plan.status,
+              expectedDate: dueLocal,
+              lastSeen: at,
+              estimatedPaise: plan.paise,
+              source: 'Confirmed schedule',
+              cardId: null,
+            ));
+          }
+        }
+      }
+      if (plan.kind == 'recurring' && !cleared.contains('single/${plan.token}')) {
         events.add((
           date: at,
           amount: plan.paise!,
@@ -171,9 +238,79 @@ class Portfolio {
           cycle.billedPaise;
       if (cycle.needsReview) review.add(cycle.cardId);
     }
+    final postings=<int,List<PaymentHistoryEntry>>{};
+    final usedDebits=<int,int>{};
+    for(final h in cardPayments??const <PaymentHistoryEntry>[]) {
+      if(h.entityType!='card'||h.isReverted)continue;
+      (postings[h.entityId]??=[]).add(h);
+      final debit=h.bankTxId;
+      if(debit!=null) {
+        final owner=usedDebits.putIfAbsent(debit,()=>h.entityId);
+        if(owner!=h.entityId)review.addAll([owner,h.entityId]);
+      }
+    }
     for (final card in cards) {
+      final cardStmts = statements.where((s) => s.cardId == card.id).toList()
+        ..sort((a, b) => a.statementDate.compareTo(b.statementDate));
+      final expected = missingStatement(
+        cardStmts.map((s) => s.statementDate),
+        day,
+      );
+      final cKey = expected == null
+          ? ''
+          : 'card/${card.id}/${expected.year}/${expected.month}';
+      if (expected != null &&
+          !dismissedMissing.contains(cKey) &&
+          (card.billSource == 'none' ||
+              card.activeStatementDate == null ||
+              civil(card.activeStatementDate!)
+                  .isBefore(expected.subtract(const Duration(days: 4))))) {
+        final expLocal = DateTime(expected.year, expected.month, expected.day);
+        missing[card.id] = expLocal;
+        missingBills.add((
+          key: cKey,
+          label: '${card.bankName} ${card.cardName}',
+          category: 'Card statement',
+          expectedDate: expLocal,
+          lastSeen: cardStmts.lastOrNull?.statementDate,
+          estimatedPaise: null,
+          source: '3+ statement history',
+          cardId: card.id,
+        ));
+      }
       final state = BillingCycleUtils.resolveCardCycle(card, now: day);
       final amount = Money.paise(state.remainingDue);
+      // Reconcile the stored projection with explicit cycle allocations.
+      // A discrepancy is a review request, never a silent ledger mutation.
+      if(cardPayments!=null && card.activeStatementDate!=null && card.totalDue>0) {
+        final key='card/${card.id}/${civil(card.activeStatementDate!).millisecondsSinceEpoch}';
+        final bills=[ObligationV4(key,'card/${card.id}',state.dueDate,
+          Money.paise(card.totalDue),minimum:Money.paise(card.minDue))];
+        final eventsForCycle=<Posting>[];
+        for(final h in postings[card.id]??const <PaymentHistoryEntry>[]) {
+          final cycle=h.cycleAt;
+          if(cycle==null) {
+            if (!civil(h.paidAt).isBefore(civil(card.activeStatementDate!))) {
+              review.add(card.id);
+            }
+            continue;
+          }
+          if(civil(cycle)!=civil(card.activeStatementDate!))continue;
+          eventsForCycle.add(Posting('payment/${h.id}',key,h.paidAt,
+              Money.paise(h.amount),Proof.confirmed,debitId:h.bankTxId?.toString()));
+        }
+        try {
+          final replay=projectBills(bills,eventsForCycle,today);
+          if (payable(bills, replay) != amount ||
+              replay[key]!.paid != Money.paise(card.paidAmount)) {
+            review.add(card.id);
+          }
+        } on FormatException {
+          review.add(card.id);
+        } on StateError {
+          review.add(card.id);
+        }
+      }
       if (card.totalDue > 0) {
         billing[(card.id, Money.month(state.statementDate))] = Money.paise(
           card.totalDue,
@@ -300,6 +437,9 @@ class Portfolio {
     return gaps;
   }
 
+  final int suggestions;
+  final missing=<int, DateTime>{};
+  final missingBills = <MissingBill>[];
   final DateTime today;
   final List<CreditCardEntry> cards;
   final List<BankAccountEntry> banks;

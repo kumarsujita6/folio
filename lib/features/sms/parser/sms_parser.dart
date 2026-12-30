@@ -1,3 +1,4 @@
+import '../../v4/alert_rules.dart';
 import '../../statements/parser/statement_text_utils.dart';
 import 'sms_models.dart';
 
@@ -24,12 +25,8 @@ abstract final class BankSmsParser {
     '(?:min(?:imum)?\\s*(?:amt\\.?|amount)?\\s*due|\\bmad\\b)[^0-9\\n]{0,16}(?:INR|Rs\\.?|\u20B9)?\\s*([0-9][0-9,]*(?:\\.\\d{1,2})?)',
     caseSensitive: false,
   );
-  static final RegExp _totalDuePattern = RegExp(
-    '(?:total\\s*(?:amt\\.?|amount)?\\s*due|\\btad\\b|bill\\s*(?:of|amt\\.?|amount)?)[^0-9\\n]{0,18}(?:INR|Rs\\.?|\u20B9)?\\s*([0-9][0-9,]*(?:\\.\\d{1,2})?)',
-    caseSensitive: false,
-  );
   static final RegExp _dueDatePattern = RegExp(
-    r'(?:due(?:\s+on|\s+date|\s+by)?|payable\s+by|\bby)\s*[:=-]?\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[\s-]+[A-Za-z]{3,9}(?:[\s-]+\d{2,4})?|\d{1,2}[A-Za-z]{3,9}\d{2,4})',
+    r'(?:due on|due by|due date)\s*[:=-]?\s*(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4})',
     caseSensitive: false,
   );
   static final RegExp _txDatePattern = RegExp(
@@ -153,7 +150,7 @@ abstract final class BankSmsParser {
     required int dateMs,
     String source = 'sms',
   }) {
-    final trimmed = body.trim();
+    final trimmed = body.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (trimmed.isEmpty) {
       return SmsParseDiagnostic(
         smsId: id,
@@ -167,7 +164,7 @@ abstract final class BankSmsParser {
     final lower = trimmed.toLowerCase();
 
     // 1. Strict Pre-Filter
-    if (_otpFilter.hasMatch(trimmed)) {
+    if (AlertRules.sensitive.hasMatch(trimmed) || _otpFilter.hasMatch(trimmed)) {
       return SmsParseDiagnostic(
         smsId: id,
         smsDateMs: dateMs,
@@ -177,7 +174,10 @@ abstract final class BankSmsParser {
       );
     }
 
-    if (_promoFilter.hasMatch(trimmed)) {
+    final looksLikeCardBill = AlertRules.bill(trimmed);
+    if (_promoFilter.hasMatch(looksLikeCardBill
+        ? trimmed.replaceAll(RegExp('click here', caseSensitive: false), '')
+        : trimmed)) {
       return SmsParseDiagnostic(
         smsId: id,
         smsDateMs: dateMs,
@@ -213,35 +213,10 @@ abstract final class BankSmsParser {
       );
     }
 
-    // Credit card statement alerts legitimately contain "due on <date>", so
-    // only treat "due on" as a future mandate notice for non-CC-bill alerts.
-    final looksLikeCardBill =
-        (lower.contains('credit card') ||
-            lower.contains('card ending') ||
-            lower.contains('card xx')) &&
-        (lower.contains('total amt due') ||
-            lower.contains('total amount due') ||
-            lower.contains('total due') ||
-            RegExp(r'\btad\b').hasMatch(lower) ||
-            lower.contains('min amt due') ||
-            lower.contains('min due') ||
-            RegExp(r'\bmad\b').hasMatch(lower) ||
-            lower.contains('bill of') ||
-            lower.contains('bill is generated') ||
-            lower.contains('statement is generated') ||
-            lower.contains('stmt generated'));
-
-    if (_futureMandateFilter.hasMatch(trimmed) ||
-        (!looksLikeCardBill &&
-            lower.contains('due on') &&
-            (lower.contains('emi') ||
-                lower.contains('nach') ||
-                lower.contains('ecs') ||
-                lower.contains('mandate') ||
-                lower.contains('auto-debit') ||
-                lower.contains('a/c') ||
-                lower.contains('acct') ||
-                lower.contains('account')))) {
+    if (!looksLikeCardBill && (_futureMandateFilter.hasMatch(trimmed) ||
+        RegExp(r'\b(?:pending|initiated|processing)\b').hasMatch(lower) ||
+        (lower.contains('due on') &&
+        RegExp(r'emi|nach|ecs|mandate|auto-debit|a/c|acct|account').hasMatch(lower)))) {
       return SmsParseDiagnostic(
         smsId: id,
         smsDateMs: dateMs,
@@ -251,6 +226,37 @@ abstract final class BankSmsParser {
       );
     }
 
+    if (!looksLikeCardBill &&
+        !isCreditKeyword &&
+        RegExp(
+          r'\b(?:not (?:yet )?(?:received|debited|credited|paid)|not been (?:received|debited|credited)|never received|payment awaited|awaiting payment|reversed)\b',
+        ).hasMatch(lower)) {
+      return SmsParseDiagnostic(
+        smsId: id,
+        smsDateMs: dateMs,
+        sender: sender,
+        status: SmsDiagnosticStatus.unmatched,
+        reason: 'Payment requires review',
+      );
+    }
+    final hasCardMention =
+        lower.contains('credit card') ||
+        lower.contains('card ending') ||
+        RegExp(r'\bcard\b').hasMatch(lower);
+    if (!looksLikeCardBill &&
+        isCreditKeyword &&
+        hasCardMention &&
+        RegExp(
+          r'\b(?:not (?:yet )?(?:received|credited|paid)|not been (?:received|credited)|never received|payment awaited|awaiting payment)\b',
+        ).hasMatch(lower)) {
+      return SmsParseDiagnostic(
+        smsId: id,
+        smsDateMs: dateMs,
+        sender: sender,
+        status: SmsDiagnosticStatus.unmatched,
+        reason: 'Payment requires review',
+      );
+    }
     final bank = _detectBankFromSenderOrBody(sender, trimmed);
     if (bank == null) {
       final looksFinancial =
@@ -295,9 +301,9 @@ abstract final class BankSmsParser {
         RegExp(r'\bemi\b', caseSensitive: false).hasMatch(trimmed) &&
         RegExp(r'\b(?:received|acknowledged)\b').hasMatch(lower) &&
         !RegExp(
-          r'\b(?:not|pending|initiated|awaiting|processing|reversed|refund|credited)\b',
+          r'\b(?:not|no|never|pending|initiated|awaiting|processing|reversed|refund|credited|if|yet)\b',
         ).hasMatch(lower)) {
-      final amount = _parseFirstAmount(_amountPattern, trimmed);
+      final amount = _amountPattern.allMatches(trimmed).length == 1 ? _parseFirstAmount(_amountPattern, trimmed) : null;
       if (amount != null && amount > 0) {
         final funding = RegExp(r'\bfrom\s+(?:your\s+)?(?:a/c|acct|account)\b')
             .hasMatch(lower);
@@ -328,12 +334,17 @@ abstract final class BankSmsParser {
     // card spends, vouchers, and scheduled mandates; require explicit bill
     // payment phrasing referencing a credit card.
     final isPaymentReceived =
+        !looksLikeCardBill &&
+        AlertRules.affirmative(trimmed) &&
         !_ccPaymentRejectPattern.hasMatch(trimmed) &&
         _ccBillPaymentPhrasePattern.hasMatch(trimmed);
     if (isPaymentReceived && !lower.contains('debit card')) {
-      final amt =
-          _parseFirstAmount(_amountPattern, trimmed) ??
-          _parseFirstAmount(_looseTxAmountPattern, trimmed);
+      final receiptPaise = AlertRules.receiptAmountPaise(trimmed);
+      final outstandingPaise = AlertRules.reportedOutstandingPaise(trimmed);
+      final amt = receiptPaise != null
+          ? receiptPaise / 100
+          : (_parseFirstAmount(_amountPattern, trimmed) ??
+                _parseFirstAmount(_looseTxAmountPattern, trimmed));
       if (amt == null || amt <= 0) {
         return SmsParseDiagnostic(
           smsId: id,
@@ -365,6 +376,8 @@ abstract final class BankSmsParser {
           last4: last4,
           accountTail: last4,
           amount: amt,
+          reportedOutstanding:
+              outstandingPaise == null ? null : outstandingPaise / 100,
           referenceId: refId,
           paymentMode: paymentMode,
           txDate: smsTime,
@@ -376,9 +389,16 @@ abstract final class BankSmsParser {
       );
     }
 
+    // Never fall through to the bank-credit branch for a negated card receipt.
+    if (hasCardWord && lower.contains('payment') && !looksLikeCardBill &&
+        RegExp(r'\b(?:not received|not credited|yet to receive|awaiting|unpaid)\b').hasMatch(lower)) {
+      return SmsParseDiagnostic(smsId: id, smsDateMs: dateMs, sender: sender,
+          status: SmsDiagnosticStatus.unmatched, reason: 'Payment unresolved');
+    }
+
     // 3. Credit card bill generated / reminder alert
     if (looksLikeCardBill) {
-      final totalDue = _extractCardTotalDue(trimmed);
+      final totalDue = AlertRules.total(trimmed);
       if (totalDue == null || totalDue <= 0) {
         return SmsParseDiagnostic(
           smsId: id,
@@ -390,14 +410,17 @@ abstract final class BankSmsParser {
       }
 
       final minDue = _parseFirstAmount(_minDuePattern, trimmed);
-      final dueDateRaw = _dueDatePattern.firstMatch(trimmed)?.group(1);
-      final parsedDue = StatementTextUtils.parseDate(
-        dueDateRaw,
-        fallbackYear: smsTime.year,
-      );
-      final validatedDue = _validateDueDate(parsedDue, smsTime);
+      final validatedDue = AlertRules.due(trimmed, smsTime);
+      final billDate = AlertRules.statementDate(trimmed, smsTime);
+      final schedDebit = AlertRules.scheduledDebitDate(trimmed, smsTime);
       final avlLimit = _parseFirstAmount(_avlLimitPattern, trimmed);
-      final last4 = _paymentCardTail.firstMatch(trimmed)?[1];
+      final tails = _paymentCardTail.allMatches(trimmed).map((m) => m[1]!).toSet();
+      final last4 = tails.length == 1 ? tails.single : null;
+      if ((minDue != null && minDue > totalDue) ||
+          RegExp(r'\b(?:remaining|outstanding|balance payable|not received|not credited|reversed|reversal)\b').hasMatch(lower)) {
+        return SmsParseDiagnostic(smsId: id, smsDateMs: dateMs, sender: sender,
+            status: SmsDiagnosticStatus.unmatched, reason: 'Bill requires reconciliation');
+      }
 
       return SmsParseDiagnostic(
         smsId: id,
@@ -415,6 +438,9 @@ abstract final class BankSmsParser {
           minDue: minDue,
           dueDay: validatedDue?.day,
           dueDate: validatedDue,
+          statementDate: billDate,
+          scheduledDebitDate: schedDebit,
+          autoDebitScheduled: schedDebit != null,
           availableLimit: avlLimit,
           source: source,
           summary:
@@ -460,6 +486,7 @@ abstract final class BankSmsParser {
                 last4: last4,
                 accountTail: tail,
                 amount: avlBal,
+                hasTransaction: false,
                 availableBalance: avlBal,
                 referenceId: refId,
                 paymentMode: paymentMode,
@@ -508,6 +535,7 @@ abstract final class BankSmsParser {
             last4: last4,
             accountTail: tail,
             amount: txAmt,
+            hasTransaction: true,
             availableBalance: avlBal,
             counterparty: counterparty,
             merchant: counterparty,
@@ -537,6 +565,7 @@ abstract final class BankSmsParser {
             last4: last4,
             accountTail: tail,
             amount: avlBal,
+                hasTransaction: false,
             availableBalance: avlBal,
             referenceId: refId,
             paymentMode: paymentMode,
@@ -741,26 +770,6 @@ abstract final class BankSmsParser {
     return null;
   }
 
-  static double? _extractCardTotalDue(String body) {
-    final explicit = _parseFirstAmount(_totalDuePattern, body);
-    if (explicit != null && explicit > 0) return explicit;
-
-    // Strip available-limit & min-due segments so we never confuse Avl Limit with Total Due.
-    final cleaned = body
-        .replaceAll(_avlLimitPattern, ' ')
-        .replaceAll(_minDuePattern, ' ');
-    return _parseFirstAmount(_amountPattern, cleaned);
-  }
-
-  static DateTime? _validateDueDate(DateTime? dueDate, DateTime smsTime) {
-    if (dueDate == null) return null;
-    final smsDay = DateTime(smsTime.year, smsTime.month, smsTime.day);
-    final dueDay = DateTime(dueDate.year, dueDate.month, dueDate.day);
-    final diff = dueDay.difference(smsDay).inDays;
-    if (diff > 60 || diff < -45) return null;
-    return dueDay;
-  }
-
   static String? _extractReferenceId(String body) {
     final axisMatch = _axisUpiPathPattern.firstMatch(body);
     if (axisMatch != null) return axisMatch.group(1);
@@ -894,6 +903,9 @@ abstract final class BankSmsParser {
         senderLower.contains('federal')) {
       return 'Federal';
     }
+    if (RegExp(r'^iob(?:bank|bnk|sms|txn|inb|net|cc)?$').hasMatch(senderLower)) {
+      return 'IOB';
+    }
     if (senderLower.contains('ippb')) {
       return 'IPPB';
     }
@@ -927,6 +939,7 @@ abstract final class BankSmsParser {
     if (bodyLower.contains('federal bank') || bodyLower.contains('fedbnk')) {
       return 'Federal';
     }
+    if (bodyLower.contains('indian overseas bank') || RegExp(r'\biob\b').hasMatch(bodyLower)) return 'IOB';
     if (bodyLower.contains('ippb') || bodyLower.contains('india post')) {
       return 'IPPB';
     }

@@ -74,6 +74,7 @@ class _TactileRollingAmountState extends State<TactileRollingAmount> {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final decStyle = wholeStyle.copyWith(
+      fontSize:widget.fontSize*.78,
       color: widget.decimalColor ?? p.textDecimal,
       fontWeight: FontWeight.w700,
     );

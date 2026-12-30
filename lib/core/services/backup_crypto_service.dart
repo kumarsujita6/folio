@@ -100,6 +100,9 @@ class BackupCryptoService {
     if (passphrase.isEmpty) {
       throw const BackupCryptoException('Enter your backup passphrase.');
     }
+    if (encryptedEnvelope.length > 50 * 1024 * 1024) {
+      throw const BackupCryptoException('Backup file exceeds maximum size.');
+    }
 
     final Object? decoded;
     try {

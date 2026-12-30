@@ -28,7 +28,13 @@ class BankCardTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDark;
-    final accent = CardSkins.byId(account.skinId).accentColor;
+    final accent = switch(account.bankName.trim().toLowerCase()) {
+      'iob' || 'indian overseas bank' => const Color(0xFF2674BC),
+      'ippb' || 'india post payments bank' => const Color(0xFFBD454D),
+      'sbi' || 'state bank of india' => const Color(0xFF259ED8),
+      'kotak' || 'kotak mahindra bank' => const Color(0xFF6E62BD),
+      _ => CardSkins.byId(account.skinId).accentColor,
+    };
     final initials = _monogram(account.bankName);
 
     return FolioBubbleTap(
@@ -146,7 +152,9 @@ class BankCardTile extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 1),
                                   Text(
-                                    '${account.bankName} \u00B7 ${account.accountType} \u00B7 \u2022\u2022 ${account.last4}',
+                                    [if(account.accountNickname!=account.bankName)account.bankName,
+                                      if(account.accountType.toLowerCase()!='unknown')account.accountType,
+                                      '\u2022\u2022 ${account.last4}'].join(' \u00B7 '),
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(

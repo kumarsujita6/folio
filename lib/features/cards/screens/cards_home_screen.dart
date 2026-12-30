@@ -53,6 +53,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
   bool _lastOverlayVisible = false;
   bool _lastDragging = false;
   bool _syncScheduled = false;
+  bool _compactCards=false;
   int _lastCardCount = -1;
 
   @override
@@ -317,6 +318,11 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                             ),
                             const SizedBox(height: FolioSpacing.sm),
 
+                            if(allCards.length>1 && filter!=CardsFilterMode.unbilledSpends)
+                              Align(alignment:Alignment.centerRight,child:TextButton.icon(
+                                onPressed:()=>setState(()=>_compactCards=!_compactCards),
+                                icon: Icon(_compactCards?Icons.credit_card:Icons.list),
+                                label:Text(_compactCards?'Card stack':'Compact list'))),
                             // Compact inline SMS alert pill (only when updates exist)
                             if (pendingSms.updates.isNotEmpty) ...[
                               _SmsUpdatesPill(
@@ -457,7 +463,9 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                     const SizedBox(width: FolioSpacing.xs),
                                     Expanded(
                                       child: Text(
-                                        'All card bills paid this cycle \u2014 showing all cards.',
+                                        allCards.every((c)=>c.totalDue>0 && c.isPaidThisCycle)
+                                            ? 'All tracked card bills paid.'
+                                            : 'No confirmed amount due. Showing all cards.',
                                         style: TextStyle(
                                           color: context.folioSuccess,
                                           fontSize: 12,
@@ -469,7 +477,19 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                 ),
                               ),
                             ),
-                          if (activeCard != null)
+                          if(_compactCards && allCards.length>1)
+                            for(final card in effectiveCards) Builder(builder:(ctx){
+                              final state=BillingCycleUtils.resolveCardCycle(card,
+                                  latestStatement:latestStatements[card.id]);
+                              return ListTile(contentPadding:EdgeInsets.zero,
+                                leading:Icon(Icons.credit_card,color:CardSkins.byId(card.skinId).accentColor),
+                                title:Text('${card.cardName} \u2022\u2022 ${card.last4}'),
+                                subtitle:Text(card.totalDue==0 && card.billSource!='none'?'Zero due':state.statusLabel),
+                                trailing:state.remainingDue>0?Text(CurrencyFormatter.formatInr(state.remainingDue),
+                                  style:Theme.of(ctx).textTheme.titleSmall!.tabular):null,
+                                onTap:()=>_openDetail(ctx,card));
+                            })
+                          else if (activeCard != null)
                             FolioWalletDeck(
                               controller: _deckCtrl,
                               allCards: allCards,

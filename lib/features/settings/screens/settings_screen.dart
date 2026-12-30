@@ -1,3 +1,4 @@
+import '../../v4/privacy_panel.dart';
 import 'package:folio/core/motion/folio_transitions.dart';
 import '../../shell/demo_vault.dart';
 import '../../standard/activity.dart' show fields;
@@ -36,7 +37,7 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _busy = false;
   bool _checkingUpdates = false;
-  String _currentVersionLabel = 'v2.0.0';
+  String _currentVersionLabel = 'Checking installed version';
   String? _deviceAbi;
   String? _upToDateMessage;
   String? _updateError;
@@ -88,7 +89,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   icon: isDark ? LucideIcons.moon : LucideIcons.sun,
                   title: 'Dark Mode',
                   subtitle: isDark
-                      ? 'Pure black OLED canvas'
+                      ? (graphite4.value
+                            ? 'Graphite dark canvas'
+                            : 'Pure black OLED canvas')
                       : 'Porcelain light canvas',
                   value: isDark,
                   onChanged: (dark) {
@@ -97,8 +100,50 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         .setThemeMode(dark ? ThemeMode.dark : ThemeMode.light);
                   },
                 ),
+                const _InsetDivider(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FolioSpacing.md,
+                    vertical: FolioSpacing.xs,
+                  ),
+                  child: SegmentedButton<ThemeMode>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        label: Text('System'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        label: Text('Light'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.dark,
+                        label: Text('Dark'),
+                      ),
+                    ],
+                    selected: {settings.themeMode},
+                    onSelectionChanged: (v) {
+                      ref
+                          .read(appSettingsProvider.notifier)
+                          .setThemeMode(v.single);
+                    },
+                  ),
+                ),
               ],
             ),
+            for(final flag in [
+              if(isDark)(graphite4,'graphite','Graphite surfaces (vs OLED black)'),
+              (reduceMotion4,'motion','Reduce motion'),
+            ]) ValueListenableBuilder<bool>(valueListenable:flag.$1,builder:(ctx,value,_)=>SwitchListTile(
+              title:Text(flag.$3),value:value,onChanged:(v) async{
+                try{
+                  await ref.read(settingsServiceProvider).saveFlag4(flag.$2,v);
+                  flag.$1.value=v;
+                }catch(_){
+                  if(ctx.mounted)FolioToast.error(ctx,'Could not save appearance.');
+                }
+              })),
             const SizedBox(height: FolioSpacing.lg),
 
             const _SectionHeader('Security'),
@@ -145,6 +190,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: FolioSpacing.lg),
 
             const _SectionHeader('Privacy centre'),
+            const PrivacyPanel(),
             _SettingsCard(
               children: [
                 _SettingsActionRow(
@@ -693,6 +739,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final encrypted = await ref
           .read(backupCryptoServiceProvider)
           .encryptPayload(payload: snapshot, passphrase: passphrase);
+      if(!context.mounted)return;
+      final verified=await ref.read(backupCryptoServiceProvider).decryptPayload(
+        encryptedEnvelope:encrypted,passphrase:passphrase);
+      SnapshotValidation.check(verified);
+      if(!context.mounted)return;
       final stamp = DateTime.now()
           .toIso8601String()
           .substring(0, 10)
@@ -705,7 +756,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           );
       if (!context.mounted) return;
       if (saved) {
-        FolioToast.success(context, 'Encrypted backup saved offline.');
+        FolioToast.success(context, 'Encrypted backup checked and exported.');
+        try{await ref.read(settingsServiceProvider).rememberBackup4();}catch(_){
+          // The export already succeeded.
+        }
       } else {
         FolioToast.info(context, 'Backup export cancelled.');
       }
@@ -713,9 +767,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (context.mounted) {
         FolioToast.warning(context, e.message ?? 'Unsupported platform.');
       }
-    } catch (e) {
+    } catch (_) {
       if (context.mounted) {
-        FolioToast.error(context, 'Export failed: $e');
+        FolioToast.error(context, 'Could not verify or save the encrypted backup.');
       }
     } finally {
       if (mounted) setState(() => _busy = false);

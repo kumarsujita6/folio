@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:folio/core/motion/folio_transitions.dart';
 import '../widgets/payment_undo.dart';
 
@@ -459,6 +460,89 @@ class CardDetailScreen extends ConsumerWidget {
           ],
 
           const SizedBox(height: FolioSpacing.lg),
+          StreamBuilder<List<BillingEntry>>(
+            stream: (ref.read(appDatabaseProvider).select(
+                  ref.read(appDatabaseProvider).cardBillingCycles,
+                )..where(
+                  (b) => b.cardId.equals(card.id) & b.needsReview,
+                ))
+                .watch(),
+            builder: (ctx, snap) {
+              final conflicts = snap.data ?? const <BillingEntry>[];
+              if (conflicts.isEmpty) return const SizedBox.shrink();
+              return Container(
+                margin: const EdgeInsets.only(bottom: FolioSpacing.md),
+                padding: const EdgeInsets.all(FolioSpacing.md),
+                decoration: BoxDecoration(
+                  color: context.folioWarning.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(FolioRadius.md),
+                  border: Border.all(
+                    color: context.folioWarning.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Newer statement requires carry-forward review',
+                      style: Theme.of(ctx).textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: FolioSpacing.xxs),
+                    for (final c in conflicts) ...[
+                      Text(
+                        '${DueDateUtils.formatFull(c.statementDate)}: ${CurrencyFormatter.formatInr(c.billedPaise / 100)} (${c.source.toUpperCase()}). Current bill shows ${CurrencyFormatter.formatInr(card.totalDue)}. Confirm whether this new statement already includes the unpaid earlier amount.',
+                        style: Theme.of(ctx).textTheme.bodySmall?.tabular,
+                      ),
+                      const SizedBox(height: FolioSpacing.xs),
+                      Wrap(
+                        spacing: FolioSpacing.xs,
+                        children: [
+                          FilledButton(
+                            onPressed: () async {
+                              await ref
+                                  .read(folioRepositoryProvider)
+                                  .reconcileCarryForward(
+                                    cardId: card.id,
+                                    newStatementDate: c.statementDate,
+                                    includesPrior: true,
+                                    remindersEnabled: remindersEnabled,
+                                  );
+                              if (ctx.mounted) {
+                                FolioToast.success(
+                                  ctx,
+                                  'Reconciled \u2014 counting new statement total once.',
+                                );
+                              }
+                            },
+                            child: const Text('Includes prior unpaid'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () async {
+                              await ref
+                                  .read(folioRepositoryProvider)
+                                  .reconcileCarryForward(
+                                    cardId: card.id,
+                                    newStatementDate: c.statementDate,
+                                    includesPrior: false,
+                                    remindersEnabled: remindersEnabled,
+                                  );
+                              if (ctx.mounted) {
+                                FolioToast.info(
+                                  ctx,
+                                  'Updated active cycle while preserving history.',
+                                );
+                              }
+                            },
+                            child: const Text('Keep separate'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
           Text(
             'PAYMENTS THIS CYCLE',
             style: Theme.of(context).textTheme.labelSmall,

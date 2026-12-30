@@ -117,7 +117,7 @@ class BankDetailScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${account.bankName.toUpperCase()} \u00B7 ${account.accountType.toUpperCase()}',
+                        [account.bankName.toUpperCase(),if(account.accountType.toLowerCase()!='unknown') account.accountType.toUpperCase()].join(' \u00B7 '),
                         style: TextStyle(
                           color: skin.subtleTextColor,
                           fontSize: 11,

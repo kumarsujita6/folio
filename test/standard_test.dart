@@ -502,6 +502,7 @@ void main() {
       last4: receipt ? '4821' : '0001',
       amount: 1000,
       referenceId: 'synthetic-reference-1',
+      strongReference: true,
       summary: 'Test',
     );
     final service = Discovery(db, repo);

@@ -48,10 +48,11 @@ class CardActionBar extends StatelessWidget {
       latestStatement: latestStatement,
     );
     final remaining = cycle.remainingDue;
-    final isEffectivelyPaid = cycle.isPaid;
+    final isEffectivelyPaid = cycle.isPaid && card.totalDue>0;
+    final empty = card.totalDue<=0;
     final dueDate = cycle.dueDate;
     final urgency = cycle.urgency;
-    final statusLabel = cycle.statusLabel;
+    final statusLabel = empty && card.billSource!='none' ? 'Zero due' : cycle.statusLabel;
 
     final urgencyColor = switch (urgency) {
       DueUrgency.paid => context.folioSuccess,
@@ -185,7 +186,7 @@ class CardActionBar extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      isEffectivelyPaid ? 'STATEMENT TOTAL' : 'REMAINING DUE',
+                      empty?'BILL STATUS':isEffectivelyPaid ? 'STATEMENT TOTAL' : 'REMAINING DUE',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         fontSize: 10,
                         color: context.folioTextMuted,
@@ -196,7 +197,7 @@ class CardActionBar extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        CurrencyFormatter.formatInr(
+                        empty ? (card.billSource=='none'?'Waiting':'Zero due') : CurrencyFormatter.formatInr(
                           isEffectivelyPaid ? card.totalDue : remaining,
                         ),
                         maxLines: 1,
@@ -214,7 +215,7 @@ class CardActionBar extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      isEffectivelyPaid
+                      empty || isEffectivelyPaid
                           ? cycle.nextBillLabel
                           : (card.minDue > 0
                                 ? 'Min ${CurrencyFormatter.formatInr(card.minDue)}'
@@ -237,7 +238,7 @@ class CardActionBar extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      'Due ${DueDateUtils.formatShort(dueDate)}',
+                      empty || isEffectivelyPaid ? 'Statement cycle' : 'Due ${DueDateUtils.formatShort(dueDate)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -322,6 +323,57 @@ class CardActionBar extends StatelessWidget {
           ),
           const SizedBox(height: FolioSpacing.md),
 
+          if(card.totalDue>0 && card.paidAmount>0 && remaining>0)...[
+            LinearProgressIndicator(value:(card.paidAmount/card.totalDue).clamp(0.0,1.0),
+              borderRadius:BorderRadius.circular(6),color:context.folioSuccess),
+            const SizedBox(height:6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${CurrencyFormatter.formatInr(card.paidAmount)} paid',
+                    style: Theme.of(context).textTheme.bodySmall!.tabular.copyWith(
+                      color: context.folioSuccess,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${CurrencyFormatter.formatInr(card.totalDue)} statement',
+                  style: Theme.of(context).textTheme.bodySmall!.tabular,
+                ),
+              ],
+            ),
+            if (card.minDue > 0 && card.paidAmount >= card.minDue) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Minimum ${CurrencyFormatter.formatInr(card.minDue)} covered \u00B7 ${CurrencyFormatter.formatInr(remaining)} remaining',
+                style: Theme.of(context).textTheme.bodySmall!.tabular.copyWith(
+                  color: context.folioTextSecondary,
+                ),
+              ),
+            ],
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(
+                  LucideIcons.circleCheck,
+                  size: 14,
+                  color: context.folioSuccess,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${CurrencyFormatter.formatInr(card.paidAmount)} payment recorded',
+                    style: Theme.of(context).textTheme.bodySmall!.tabular.copyWith(
+                      color: context.folioSuccess,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height:12),
+          ],
           if (remaining > 0 || isEffectivelyPaid)
             Row(
               children: [

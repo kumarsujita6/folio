@@ -1,3 +1,4 @@
+import '../v4/signals.dart';
 import 'package:drift/drift.dart'
     show Value, OrderingTerm, BooleanExpressionOperators;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -114,7 +115,10 @@ class _PlanningState extends ConsumerState<Planning> {
   late final db = ref.read(appDatabaseProvider);
   static const kinds = {
     'income': 'Expected income',
-    'recurring': 'Commitment',
+    'recurring': 'One time commitment',
+    'monthly4': 'Monthly commitment',
+    'quarterly4': 'Quarterly commitment',
+    'annual4': 'Annual commitment',
     'reserve': 'Cash reserve',
     'budget': 'Monthly budget',
     'goal': 'Savings goal',
@@ -180,7 +184,8 @@ class _PlanningState extends ConsumerState<Planning> {
     String owner = goal
         ? (double.parse(values.last) * 100).round().toString()
         : '';
-    if (['income', 'recurring'].contains(kind)) {
+    if (['income', 'recurring', 'monthly4', 'quarterly4', 'annual4']
+        .contains(kind)) {
       final id = await chooseBank(context, ref, 'Choose an account');
       if (id == null) return;
       owner = id.toString();
@@ -377,14 +382,31 @@ class _PlanningState extends ConsumerState<Planning> {
                       },
                     ),
                   ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final k in kinds.entries)
-                      if (k.key != 'valuation')
-                        action('+ ${k.value}', () => run(() => save(k.key))),
-                  ],
-                ),
+                FilledButton.icon(icon:const Icon(Icons.add),label:const Text('Add to plan'),
+                  onPressed:()async{
+                    final kind=await showModalBottomSheet<String>(context:context,useSafeArea:true,
+                      builder:(ctx)=>ListView(shrinkWrap:true,children:[
+                        for(final category in const <String,List<String>>{
+                          'Cash flow': [
+                            'income',
+                            'recurring',
+                            'monthly4',
+                            'quarterly4',
+                            'annual4',
+                            'reserve',
+                          ],
+                          'Budgets and savings':['budget','goal'],
+                          'Net worth':['asset','liability'],
+                          'Card benefits':['waiver','reward'],
+                        }.entries)...[
+                          Padding(padding:const EdgeInsets.all(16),child:Text(category.key,
+                            style:Theme.of(ctx).textTheme.titleMedium)),
+                          for(final key in category.value) ListTile(title:Text(kinds[key]!),
+                            onTap:()=>Navigator.pop(ctx,key)),
+                        ],
+                      ]));
+                    if(kind!=null && mounted) await run(()=>save(kind));
+                  }),
                 if (rows.isEmpty)
                   const Text(
                     'Enter upcoming commitments and expected income to compare scenarios on Overview.',
@@ -536,6 +558,9 @@ class _PlanningState extends ConsumerState<Planning> {
                               ),
                             ),
                           ),
+                        for(final hint in signals(tx,limit:6))
+                          ListTile(title:Text(hint.kind),subtitle:Text(
+                            '${hint.item.name} \u00B7 ${day(hint.item.at)} \u00B7 ${money(hint.item.paise.abs())}. Check Activity before changing records.')),
                         if (tx.length == 5000)
                           const Text(
                             'Based on 5,000 most recent entries. Budget coverage incomplete.',

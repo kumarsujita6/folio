@@ -15,24 +15,56 @@ class ReconciledMatch {
   final String preservedCategory;
 }
 
+class PossibleDuplicate {
+  const PossibleDuplicate({
+    required this.unbilledTxId,
+    required this.unbilledMerchant,
+    required this.unbilledDate,
+    required this.unbilledCategory,
+    required this.pdfTx,
+    required this.dayGap,
+  });
+
+  final int unbilledTxId;
+  final String unbilledMerchant;
+  final DateTime unbilledDate;
+  final String unbilledCategory;
+  final ParsedTransaction pdfTx;
+  final int dayGap;
+}
+
 class ReconciliationResult {
   const ReconciliationResult({
     required this.matched,
     required this.unmatchedPdfTransactions,
+    this.possibleDuplicates = const [],
   });
 
   final List<ReconciledMatch> matched;
   final List<ParsedTransaction> unmatchedPdfTransactions;
+  final List<PossibleDuplicate> possibleDuplicates;
 }
 
-/// Only unique, exact, same-day identities are eligible for reconciliation.
+/// Only unique, exact, same-day identities are eligible for automatic
+/// reconciliation. Adjacent-date, same-amount candidates with different
+/// merchant text are surfaced strictly as [PossibleDuplicate] suggestions for
+/// manual confirmation (preserving category once confirmed).
 abstract final class StatementReconciler {
   static ReconciliationResult reconcile({
     required List<CardTransactionEntry> unbilledTransactions,
     required List<ParsedTransaction> parsedPdfTransactions,
+    Map<String, String> merchantAliases = const {},
   }) {
+    String norm(String raw) {
+      final key = raw.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+      return (merchantAliases[key] ?? key)
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'\s+'), ' ');
+    }
+
     String identity(String name, DateTime at, double amount, bool credit) =>
-        '${name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ')}|${at.year}-${at.month}-${at.day}|${(amount * 100).round()}|$credit';
+        '${norm(name)}|${at.year}-${at.month}-${at.day}|${(amount * 100).round()}|$credit';
     String pdfKey(ParsedTransaction t) =>
         identity(t.merchant, t.date, t.amount, t.isCredit);
     final byKey = <String, List<CardTransactionEntry>>{};
@@ -47,6 +79,7 @@ abstract final class StatementReconciler {
     }
     final matched = <ReconciledMatch>[];
     final unmatched = <ParsedTransaction>[];
+    final usedUnbilled = <int>{};
     for (final pdfTx in parsedPdfTransactions) {
       final key = pdfKey(pdfTx);
       final candidates = byKey[key];
@@ -55,6 +88,7 @@ abstract final class StatementReconciler {
           candidates != null &&
           candidates.length == 1) {
         final best = candidates.single;
+        usedUnbilled.add(best.id);
         // Preserve manual/edited category when it isn't the generic "Other" fallback.
         final keepCategory = best.category != StatementCategories.other
             ? best.category
@@ -71,9 +105,51 @@ abstract final class StatementReconciler {
       }
     }
 
+    final remainingUnbilled = unbilledTransactions
+        .where((u) => !usedUnbilled.contains(u.id))
+        .toList();
+    final possible = findPossibleDuplicates(
+      unbilledTransactions: remainingUnbilled,
+      pdfTransactions: unmatched,
+    );
+
     return ReconciliationResult(
       matched: matched,
       unmatchedPdfTransactions: unmatched,
+      possibleDuplicates: possible,
     );
+  }
+
+  /// Finds likely SMS-vs-PDF overlaps with exact amount, same direction, and
+  /// posting dates within [maxDays] (even when merchant descriptors differ).
+  static List<PossibleDuplicate> findPossibleDuplicates({
+    required List<CardTransactionEntry> unbilledTransactions,
+    required List<ParsedTransaction> pdfTransactions,
+    int maxDays = 3,
+  }) {
+    final results = <PossibleDuplicate>[];
+    for (final pdf in pdfTransactions) {
+      final pdfPaise = (pdf.amount * 100).round();
+      final pdfDay = DateTime(pdf.date.year, pdf.date.month, pdf.date.day);
+      for (final u in unbilledTransactions) {
+        if (u.isCredit != pdf.isCredit) continue;
+        if ((u.amount * 100).round() != pdfPaise) continue;
+        final uDay = DateTime(u.txDate.year, u.txDate.month, u.txDate.day);
+        final gap = pdfDay.difference(uDay).inDays.abs();
+        if (gap <= maxDays) {
+          results.add(
+            PossibleDuplicate(
+              unbilledTxId: u.id,
+              unbilledMerchant: u.merchant,
+              unbilledDate: u.txDate,
+              unbilledCategory: u.category,
+              pdfTx: pdf,
+              dayGap: gap,
+            ),
+          );
+        }
+      }
+    }
+    return results;
   }
 }

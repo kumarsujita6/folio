@@ -26,7 +26,10 @@ class NotificationService {
   bool _initialized = false;
   final target = ValueNotifier<String?>(null);
   List<int> days = const [5, 2, 0];
+  final failedSlots = <int>{};
   final scheduled = <int, DateTime>{};
+  DateTime? lastScheduledAt;
+  int lastAttemptedSlots = 0;
   DateTime? get next =>
       (scheduled.values.where((t) => t.isAfter(DateTime.now())).toList()
             ..sort())
@@ -155,12 +158,16 @@ class NotificationService {
   Future<void> syncAll({
     required List<CreditCardEntry> cards,
     required List<LoanEntry> loans,
+    List<({String key, DateTime dueDate})> planned = const [],
     required bool enabled,
   }) async {
     await initialize();
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
       await _plugin.cancelAll();
+      scheduled.clear();
+      failedSlots.clear();
+      lastAttemptedSlots = 0;
       if (!enabled) return;
       for (final card in cards) {
         await scheduleCard(card, enabled: true);
@@ -168,8 +175,68 @@ class NotificationService {
       for (final loan in loans) {
         await scheduleLoan(loan, enabled: true);
       }
+      for (final item in planned) {
+        await schedulePlannedBill(
+          token: item.key,
+          dueDate: item.dueDate,
+          enabled: true,
+        );
+      }
+      lastScheduledAt = DateTime.now();
     } catch (_) {
       // Ignore on unsupported runtimes.
+    }
+  }
+
+  /// Deterministic notification ID space for recurring/planned obligations.
+  static int plannedNotificationId(String token, int slotIndex) {
+    var hash = 0;
+    for (final code in token.codeUnits) {
+      hash = (hash * 31 + code) & 0x0FFFFFFF;
+    }
+    return 300000 + (hash % 600000) * 3 + slotIndex.clamp(0, 2);
+  }
+
+  Future<void> schedulePlannedBill({
+    required String token,
+    required DateTime dueDate,
+    required bool enabled,
+  }) async {
+    await initialize();
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    for (var s = 0; s < 3; s++) {
+      final id = plannedNotificationId(token, s);
+      scheduled.remove(id);
+      try {
+        await _plugin.cancel(id: id);
+      } catch (_) {}
+    }
+    if (!enabled) return;
+    final now = DateTime.now();
+    final slots = DueDateUtils.buildReminderSlotsForDate(
+      days: days,
+      dueDate: dueDate,
+      now: now,
+    );
+    final details = _notificationDetails();
+    for (final slot in slots) {
+      final id = plannedNotificationId(token, slot.slotIndex);
+      lastAttemptedSlots++;
+      final localTime = tz.TZDateTime.from(slot.scheduledAt, tz.local);
+      try {
+        await _plugin.zonedSchedule(
+          id: id,
+          title: 'Folio reminder',
+          body: 'Open Folio to review an upcoming payment.',
+          scheduledDate: localTime,
+          notificationDetails: details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        );
+        scheduled[id] = slot.scheduledAt;
+        failedSlots.remove(id);
+      } catch (_) {
+        failedSlots.add(id);
+      }
     }
   }
 
@@ -218,7 +285,10 @@ class NotificationService {
               slotIndex: slot.slotIndex,
             )] =
             slot.scheduledAt;
-      } catch (_) {}
+        failedSlots.remove(notificationId(isLoan:false,entityId:card.id,slotIndex:slot.slotIndex));
+      } catch (_) {
+        failedSlots.add(notificationId(isLoan:false,entityId:card.id,slotIndex:slot.slotIndex));
+      }
     }
   }
 
@@ -268,7 +338,10 @@ class NotificationService {
               slotIndex: slot.slotIndex,
             )] =
             slot.scheduledAt;
-      } catch (_) {}
+        failedSlots.remove(notificationId(isLoan:true,entityId:loan.id,slotIndex:slot.slotIndex));
+      } catch (_) {
+        failedSlots.add(notificationId(isLoan:true,entityId:loan.id,slotIndex:slot.slotIndex));
+      }
     }
   }
 

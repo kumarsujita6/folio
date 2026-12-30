@@ -137,7 +137,7 @@ jobs:
           unset KEYSTORE_BASE64
           mkdir signed-apks
           flutter build apk --release --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/app-release.apk signed-apks/Folio-v3.0.4-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-release.apk signed-apks/Folio-v4.0.0-arm64-v8a.apk
       - name: Verify release manifest privacy guardrails
         run: |
           MANIFESTS="$(find build/app/intermediates/merged_manifests/release -name AndroidManifest.xml 2>/dev/null | sort || true)"
@@ -181,12 +181,12 @@ jobs:
 
           set -euo pipefail
           apks=(signed-apks/*.apk)
-          file=signed-apks/Folio-v3.0.4-arm64-v8a.apk
+          file=signed-apks/Folio-v4.0.0-arm64-v8a.apk
           [[ ${#apks[@]} == 1 && "${apks[0]}" == "$file" && -s "$file" ]]
           badging="$("$BUILD_TOOLS/aapt2" dump badging "$file")"
-          grep -E "^package: name='com\.folio\.finance' .*versionName='3\.0\.4'" <<< "$badging"
+          grep -E "^package: name='com\.folio\.finance' .*versionName='4\.0\.0'" <<< "$badging"
           code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
-          [[ $code == 2024 ]]
+          [[ $code == 5000 ]]
           abi=$(grep '^native-code:' <<< "$badging" | xargs)
           [[ "$abi" == "native-code: arm64-v8a" ]]
           # Reject any additional ABI, including native libraries from dependencies.
@@ -217,18 +217,21 @@ jobs:
           retention-days: 30
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v3.0.4'
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v4.0.0'
     needs: [candidate, integration]
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: Folio-${{ github.sha }}
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          file=Folio-v3.0.4-arm64-v8a.apk
+          file=Folio-v4.0.0-arm64-v8a.apk
           sha256sum -c "$file.sha256"
-          gh release create v3.0.4 --verify-tag --repo "$GITHUB_REPOSITORY" --title "Folio v3.0.4" --notes "One SMS-enabled APK for 64-bit ARM Android (arm64-v8a) only. Corrects multi-column PDF statement dates and dues and flags GST and fuel surcharges. Build 2024 upgrades v3.0.3 on compatible devices. If you installed a v3.0.x split APK, keep your current installation until a higher-code release is available. Uninstalling can erase your local ledger." "$file" "$file.sha256"
+          gh release create v4.0.0 --verify-tag --repo "$GITHUB_REPOSITORY" --title "Folio v4.0.0" --notes-file RELEASE.md "$file" "$file.sha256"

@@ -48,6 +48,7 @@ abstract final class SnapshotValidation {
         final seen = ids[name] = <int>{};
         for (final row in data[name]) {
           if (row is! Map) fail();
+          if (row.values.any((v) => v is String && v.length > 65536)) fail();
           if ((version >= 10 && amounts.containsKey(name)) ||
               row['id'] != null) {
             final id = row['id'] as int;
@@ -178,6 +179,10 @@ abstract final class SnapshotValidation {
               }
             }
           }
+        }
+        for (final r in data['billingCycles']) {
+          final bp = r['billedPaise'], mp = r['minimumPaise'];
+          if (bp is! int || mp is! int || bp < 0 || mp < 0 || mp > bp) fail();
         }
         for (final e in totals(data).entries) {
           if (data['totals'][e.key] != e.value) fail();

@@ -1,3 +1,4 @@
+import 'core/ui/privacy_curtain.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -34,6 +35,14 @@ Future<void> main() async {
 
   // One-time cleanup of obsolete BYOK Gemini credentials/preferences on upgrade.
   await SettingsService().cleanupLegacyAiSecrets();
+
+  try {
+    final flags=SettingsService();
+    reduceMotion4.value=await flags.readFlag4('motion');
+    graphite4.value=await flags.readFlag4('graphite');
+  } catch (_) {
+    // Optional visual preferences must not block opening the vault.
+  }
 
   // Open AES-256 SQLCipher encrypted local database using Keystore-managed key.
   final AppDatabase database;

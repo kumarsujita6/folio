@@ -1,3 +1,4 @@
+import '../../v4/review_panel.dart';
 import 'package:drift/drift.dart'
     show BooleanExpressionOperators, Value, OrderingTerm;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,7 @@ class DiscoverScreen extends ConsumerStatefulWidget {
 
 class _DiscoverState extends ConsumerState<DiscoverScreen> {
   int days = 90;
+  bool automaticBills=false;
   bool busy = false,
       cancel = false,
       live = false,
@@ -30,6 +32,7 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
       emi = false;
   String? message;
   int last = 0;
+  Map<String, dynamic>? scanMeta;
   final selected = <String>{};
   late final db = ref.read(appDatabaseProvider);
   late final service = Discovery(db, ref.read(folioRepositoryProvider));
@@ -47,18 +50,25 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
   }
 
   Future<void> refresh() async {
+    automaticBills=await service.billAutomation();
     settlement = await service.automaticSettlement();
     emi = await service.automaticSettlement(emi: true);
     if (!mounted) return;
     final time = await ref
         .read(settingsServiceProvider)
         .readLastSmsScanTimestamp();
+    final meta = await service.lastScanMeta('history-$days');
     try {
       live = await PlatformChannelService.live();
     } catch (_) {
       live = false;
     }
-    if (mounted) setState(() => last = time);
+    if (mounted) {
+      setState(() {
+        last = time;
+        scanMeta = meta;
+      });
+    }
   }
 
   Future<void> run(bool restart) async {
@@ -97,16 +107,27 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
           DateTime.now().millisecondsSinceEpoch,
         );
       }
+      await service.recordScanMeta(
+        scope: 'history-$days',
+        stats: stats,
+        rangeDays: days,
+      );
       message = stats.complete
           ? (stats.scanned == 0
                 ? 'No messages in this range after the checkpoint.'
                 : '${stats.scanned} scanned, ${stats.identified} identified, ${stats.scanned - stats.identified} ignored or unsupported.')
-          : 'Paused. Resume from the last completed page.';
+          : 'Partial scan paused. Resume from the last completed page.';
       if (mounted) {
         ref.invalidate(pendingSmsUpdatesProvider);
         await refresh();
       }
     } catch (_) {
+      await service.recordScanMeta(
+        scope: 'history-$days',
+        stats: (scanned: 0, identified: 0, complete: false),
+        rangeDays: days,
+        failureCode: 'scan_interrupted',
+      );
       message = 'Scan interrupted. Check SMS access and resume.';
     } finally {
       if (mounted) setState(() => busy = false);
@@ -192,6 +213,18 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
                   ? 'No completed scan'
                   : 'Last completed ${DateFormat.yMMMd().add_jm().format(DateTime.fromMillisecondsSinceEpoch(last))}',
             ),
+            if (scanMeta != null)
+              Padding(
+                padding: const EdgeInsets.only(top: FolioSpacing.xs),
+                child: Text(
+                  'Range: ${scanMeta!['rangeDays'] == 0 ? 'All history' : 'Last ${scanMeta!['rangeDays']}d'}'
+                  ' \u00B7 Status: ${scanMeta!['status'] == 'partial' ? 'Partial scan' : scanMeta!['status']}'
+                  ' \u00B7 Ignored: ${scanMeta!['ignored']}'
+                  ' \u00B7 Unresolved: ${scanMeta!['unresolved']}'
+                  '${scanMeta!['failure'] != null ? ' \u00B7 Last failure: ${scanMeta!['failure']}' : ''}',
+                  style: Theme.of(context).textTheme.bodySmall?.tabular,
+                ),
+              ),
             if (settings.smsSyncEnabled) ...[
               SwitchListTile(
                 title: const Text('Live tracking'),
@@ -227,6 +260,8 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
                 value: settings.smsAutoApplyUpdates,
                 onChanged: (v) async {
                   if (!v) {
+                    await service.setBillAutomation(false);
+                    automaticBills=false;
                     await service.setSettlement(false);
                     await service.setSettlement(false, emi: true);
                     emi = false;
@@ -236,6 +271,26 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
                 },
               ),
               if (settings.smsAutoApplyUpdates)
+                SwitchListTile(
+                  title:const Text('Fill missing card bills'),
+                  subtitle:const Text('Only for empty cards with a matching schedule. Never marks a payment paid.'),
+                  value:automaticBills,
+                  onChanged:(v)async{
+                    if (v &&
+                        !await agree(
+                          context,
+                          'Use matching statement alerts?',
+                          'A sender name can be imitated. Check new bills before paying. Auto fill can change a forecast, never a bank balance.',
+                          'Allow bill updates',
+                        )) {
+                      return;
+                    }
+                    if(!mounted)return;
+                    await service.setBillAutomation(v);
+                    if(mounted)setState(()=>automaticBills=v);
+                  },
+                ),
+              if(settings.smsAutoApplyUpdates)
                 SwitchListTile(
                   title: const Text('Settle matched repayments'),
                   subtitle: const Text(
@@ -287,6 +342,7 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
                 child: const Text('Stop all SMS collection'),
               ),
             ],
+            const ReviewPanel(),
             Text(
               'Review inbox \u00B7 ${ref.watch(pendingSmsUpdatesProvider).updates.length} pending',
               style: Theme.of(context).textTheme.titleMedium,
@@ -435,7 +491,7 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
                                                   if (!await agree(
                                                     context,
                                                     'Check this instalment?',
-                                                    'Match an existing EMI debit by account, lender, reference, date and amount. A unique match will mark this instalment paid without deducting again.',
+                                                    'Match an existing EMI debit by account, lender, reference, date and amount. A unique match may close a previous month. No second debit will be created.',
                                                     'Check and link',
                                                   )) {
                                                     return;
@@ -453,7 +509,7 @@ class _DiscoverState extends ConsumerState<DiscoverScreen> {
                                                         context,
                                                         linked == 1
                                                             ? 'Linked existing EMI debit'
-                                                            : 'No unique current EMI match',
+                                                            : 'No unique instalment match',
                                                       );
                                                     }
                                                   } catch (_) {
