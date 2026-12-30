@@ -1,10 +1,11 @@
 # Changes
 
-## Unreleased since 3.0.1+2021
+## 3.0.2+2022
 
 - Added warm light and AMOLED themes, rolling INR balances, recent ledger activity, and overdue Wallet badges.
 - Added calculator operations, savings withdrawals, account selection feedback and payment, transfer and goal receipts.
 - Replaced the Android launcher artwork and consolidated both ARM architectures into one SMS-enabled APK. The emulator retries interrupted ADB connections on relaunch.
+- Build 2022 supports in-place updates from the v3.0.1 universal APK. Earlier v3.0.x split APKs have higher version codes and cannot update in place to this build.
 
 ## 3.0.1+2021
 

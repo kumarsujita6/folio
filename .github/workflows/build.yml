@@ -121,7 +121,7 @@ jobs:
           cache: true
       - uses: gradle/actions/setup-gradle@v5
       - run: flutter pub get
-      - name: Build signed Standard APK
+      - name: Build signed Folio APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           FOLIO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -137,7 +137,7 @@ jobs:
           unset KEYSTORE_BASE64
           mkdir signed-apks
           flutter build apk --release --target-platform android-arm,android-arm64
-          cp build/app/outputs/flutter-apk/app-release.apk signed-apks/Folio-v3.0.1.apk
+          cp build/app/outputs/flutter-apk/app-release.apk signed-apks/Folio-v3.0.2.apk
       - name: Verify release manifest privacy guardrails
         run: |
           MANIFESTS="$(find build/app/intermediates/merged_manifests/release -name AndroidManifest.xml 2>/dev/null | sort || true)"
@@ -181,16 +181,16 @@ jobs:
 
           for file in signed-apks/*.apk; do
             badging="$("$BUILD_TOOLS/aapt2" dump badging "$file")"
-            grep -E "^package: name='com.folio.finance' .*versionName='3.0.1'" <<< "$badging"
+            grep -E "^package: name='com.folio.finance' .*versionName='3.0.2'" <<< "$badging"
             code=$(sed -n "s/^package: .*versionCode='\([0-9]*\)'.*/\1/p" <<< "$badging")
-            [[ $code -gt 2017 ]]
+            [[ $code -gt 2021 ]]
             abi=$(grep '^native-code:' <<< "$badging" | xargs)
             echo "$file reports $abi"
             unzip -Z1 "$file" | awk -F/ '/^lib\// {print $2}' | sort -u
             for arch in ${abi#native-code: }; do
               unzip -Z1 "$file" "lib/$arch/libapp.so" "lib/$arch/libflutter.so"
             done
-            [[ $code == 2021 ]]
+            [[ $code == 2022 ]]
             [[ "$abi" == "native-code: arm64-v8a armeabi-v7a" || "$abi" == "native-code: armeabi-v7a arm64-v8a" ]]
             permissions=$("$BUILD_TOOLS/aapt2" dump permissions "$file")
             if grep -Eq 'READ_MEDIA_IMAGES|QUERY_ALL_PACKAGES|SEND_SMS|READ_CONTACTS|READ_CALL_LOG' <<< "$permissions"; then exit 1; fi
@@ -207,13 +207,13 @@ jobs:
           for file in *.apk; do sha256sum "$file" > "$file.sha256"; sha256sum -c "$file.sha256"; done
       - uses: actions/upload-artifact@v7
         with:
-          name: Folio-Standard-${{ github.sha }}
+          name: Folio-${{ github.sha }}
           path: signed-apks/
           if-no-files-found: error
           retention-days: 30
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/tags/v3.0.1'
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v3.0.2'
     needs: [candidate, integration]
     permissions:
       contents: write
@@ -221,9 +221,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: Folio-Standard-${{ github.sha }}
+          name: Folio-${{ github.sha }}
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
           for digest in *.sha256; do sha256sum -c "$digest"; done
-          gh release create v3.0.1 --verify-tag --repo "$GITHUB_REPOSITORY" --title "Folio Standard v3.0.1" --notes "One SMS-enabled Standard APK for both ARM architectures. Includes the tactile dashboard, quick actions and new launcher icon." *.apk *.sha256
+          gh release create v3.0.2 --verify-tag --repo "$GITHUB_REPOSITORY" --title "Folio v3.0.2" --notes "One SMS-enabled APK for both ARM architectures. Includes the tactile dashboard, calculator, savings controls and new launcher icon. Build 2022 upgrades the v3.0.1 universal APK. If you installed a v3.0.x split APK, keep your current installation until a higher-code release is available. Uninstalling can erase your local ledger." *.apk *.sha256
