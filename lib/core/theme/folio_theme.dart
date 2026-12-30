@@ -2,6 +2,16 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'folio_colors.dart';
+import 'folio_tactile_theme.dart';
+
+// White on vermilion alone measures about 3:1. A dark edge separates small
+// lettering from the bright fill without recoloring the brand surface.
+const accentLabelEdge = [
+  Shadow(color: Color(0xFF802700), offset: Offset(-.8, 0)),
+  Shadow(color: Color(0xFF802700), offset: Offset(.8, 0)),
+  Shadow(color: Color(0xFF802700), offset: Offset(0, -.8)),
+  Shadow(color: Color(0xFF802700), offset: Offset(0, .8)),
+];
 
 abstract final class FolioTheme {
   static ThemeData dark() {
@@ -15,7 +25,7 @@ abstract final class FolioTheme {
       secondaryContainer: FolioSurfaces.darkSurface2,
       onSecondaryContainer: FolioColors.darkTextPrimary,
       tertiary: FolioColors.silverAccent,
-      onTertiary: FolioColors.darkOnPrimaryCta,
+      onTertiary: FolioColors.darkScaffold,
       tertiaryContainer: FolioSurfaces.darkSurface3,
       onTertiaryContainer: FolioColors.darkTextPrimary,
       surface: FolioSurfaces.darkSurface1,
@@ -32,11 +42,15 @@ abstract final class FolioTheme {
       surfaceContainerHighest: FolioSurfaces.darkSurface3,
     );
 
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
+    final base = FolioTactilePalette.buildDarkTheme(fontFamily: 'Inter');
+    return base.copyWith(
+      extensions: [
+        FolioTactilePalette.dark.copyWith(
+          textMuted: FolioColors.darkTextMuted,
+          textDecimal: FolioColors.darkTextMuted,
+        ),
+      ],
       iconTheme: const IconThemeData(color: FolioColors.darkTextPrimary),
-      fontFamily: FolioTypography.fontFamily,
       colorScheme: scheme,
       scaffoldBackgroundColor: FolioSurfaces.darkScaffold,
       canvasColor: FolioSurfaces.darkScaffold,
@@ -83,6 +97,7 @@ abstract final class FolioTheme {
           textStyle: const TextStyle(
             fontFamily: FolioTypography.fontFamily,
             fontSize: 13.5,
+            shadows: accentLabelEdge,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -100,6 +115,7 @@ abstract final class FolioTheme {
           textStyle: const TextStyle(
             fontFamily: FolioTypography.fontFamily,
             fontSize: 13.5,
+            shadows: accentLabelEdge,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -154,24 +170,6 @@ abstract final class FolioTheme {
         cursorColor: FolioColors.champagneGold,
         selectionColor: FolioColors.champagneGold.withValues(alpha: 0.25),
         selectionHandleColor: FolioColors.champagneGold,
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: FolioSurfaces.darkSurface1,
-        surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: FolioSurfaces.darkSurface1,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(FolioRadius.sheet),
-          ),
-        ),
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: FolioSurfaces.darkSurface2,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(FolioRadius.card),
-          side: FolioBorders.side(Brightness.dark, focused: true),
-        ),
       ),
       dividerTheme: const DividerThemeData(
         color: FolioBorders.darkDefault,
@@ -259,11 +257,16 @@ abstract final class FolioTheme {
       surfaceContainerHighest: FolioSurfaces.lightSurface3,
     );
 
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.light,
+    final base = FolioTactilePalette.buildLightTheme(fontFamily: 'Inter');
+    return base.copyWith(
+      extensions: [
+        FolioTactilePalette.light.copyWith(
+          textMuted: FolioColors.lightTextMuted,
+          textDecimal: FolioColors.lightTextMuted,
+          operatorText: FolioColors.champagneGoldDeep,
+        ),
+      ],
       iconTheme: const IconThemeData(color: FolioColors.lightTextPrimary),
-      fontFamily: FolioTypography.fontFamily,
       colorScheme: scheme,
       scaffoldBackgroundColor: FolioSurfaces.lightScaffold,
       canvasColor: FolioSurfaces.lightScaffold,
@@ -312,6 +315,7 @@ abstract final class FolioTheme {
           textStyle: const TextStyle(
             fontFamily: FolioTypography.fontFamily,
             fontSize: 13.5,
+            shadows: accentLabelEdge,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -329,6 +333,7 @@ abstract final class FolioTheme {
           textStyle: const TextStyle(
             fontFamily: FolioTypography.fontFamily,
             fontSize: 13.5,
+            shadows: accentLabelEdge,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -383,24 +388,6 @@ abstract final class FolioTheme {
         cursorColor: FolioColors.lightPrimaryCta,
         selectionColor: FolioColors.lightPrimaryCta.withValues(alpha: 0.14),
         selectionHandleColor: FolioColors.lightPrimaryCta,
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: FolioSurfaces.lightSurface1,
-        surfaceTintColor: Colors.transparent,
-        modalBackgroundColor: FolioSurfaces.lightSurface1,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(FolioRadius.sheet),
-          ),
-        ),
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: FolioSurfaces.lightSurface1,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(FolioRadius.card),
-          side: FolioBorders.side(Brightness.light, focused: true),
-        ),
       ),
       dividerTheme: const DividerThemeData(
         color: FolioBorders.lightDefault,

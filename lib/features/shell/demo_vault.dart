@@ -1,3 +1,4 @@
+import 'package:folio/core/motion/folio_transitions.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,13 +44,13 @@ class DemoVault extends StatefulWidget {
     }
     await Navigator.push(
       context,
-      MaterialPageRoute<void>(builder: (_) => _Profile(vault, profile)),
+      FolioSmoothRoute<void>(builder: (_) => _Profile(vault, profile)),
     );
   }
 
   static Future<void> show(BuildContext context) => Navigator.push(
     context,
-    MaterialPageRoute<void>(builder: (_) => const DemoVault()),
+    FolioSmoothRoute<void>(builder: (_) => const DemoVault()),
   );
   @override
   State<DemoVault> createState() => _DemoState();
@@ -104,7 +105,7 @@ class _DemoState extends State<DemoVault> {
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: Theme.of(context),
-            home: const HomeShell(demo: true),
+            home: HomeShell(demo: true, profile: widget.profile ?? "Demo"),
           ),
         );
       },

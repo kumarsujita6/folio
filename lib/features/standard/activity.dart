@@ -133,7 +133,9 @@ Future<_CashInput?> _enterCash(
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (_) => _CashSheet(title: title, transfer: transfer, credit: credit),
+  builder: (_) => SizedBox.expand(
+    child: _CashSheet(title: title, transfer: transfer, credit: credit),
+  ),
 );
 
 class _CashSheet extends StatefulWidget {
@@ -228,6 +230,9 @@ class _CashSheetState extends State<_CashSheet> {
             ),
             const SizedBox(height: FolioSpacing.sm),
             FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+              ),
               onPressed: value <= 0 || amount.text.endsWith('.')
                   ? null
                   : () {

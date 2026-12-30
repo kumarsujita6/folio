@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
-import 'package:flutter_motion_kit/flutter_motion_kit.dart';
+import 'package:folio/core/motion/folio_tactile_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:folio/core/theme/folio_theme.dart';
@@ -142,6 +142,11 @@ void main() {
       }
 
       await show(const HomeShell());
+      await tester.scrollUntilVisible(
+        find.text('Next 30 days'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Next 30 days'), findsOneWidget);
       await tap('Insights');
       expect(find.text('30-day runway'), findsOneWidget);
@@ -194,15 +199,16 @@ void main() {
       await tester.ensureVisible(find.text('No bank deduction'));
       await tester.pumpAndSettle();
       await tap('No bank deduction');
-      await tap('HDFC Bank \u2022\u2022 4821');
+      await tester.tap(find.bySemanticsLabel(RegExp(r'HDFC Bank 4821')));
+      await tester.pumpAndSettle();
       await tap('Use account');
-      expect(find.byType(WalletPocketCarousel), findsOneWidget);
+      expect(find.textContaining('4821'), findsWidgets);
       await tester.ensureVisible(find.text('Record payment'));
       await tester.pumpAndSettle();
       await tap('Record payment');
       await tester.tap(find.textContaining('Record missing debit'));
       await tester.pumpAndSettle();
-      expect(find.byType(TransactionSuccessStage), findsOneWidget);
+      expect(find.byType(TactileConfirmationView), findsOneWidget);
       expect(find.text('\u20B934.56'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -258,23 +264,27 @@ void main() {
         await tester.tap(find.byType(PopupMenuButton<String>));
         await tester.pumpAndSettle();
         Future<void> tap(String label) async {
+          await tester.ensureVisible(find.text(label));
+          await tester.pumpAndSettle();
           await tester.tap(find.text(label));
           await tester.pumpAndSettle();
         }
 
         await tap('Contribute');
         await tester.drag(
-          find.byType(HorizontalRulerSlider),
+          find.byType(TactileRulerSlider),
           const Offset(-100, 0),
         );
         await tester.pumpAndSettle();
         expect(find.text('Save \u20B90'), findsNothing);
         await tap('Use keypad');
         final digits = tester
-            .widget<SplitDecimalAmount>(find.byType(SplitDecimalAmount))
+            .widget<TactileRollingAmount>(find.byType(TactileRollingAmount))
             .value
             .toInt()
             .toString();
+        await tester.ensureVisible(find.byIcon(Icons.backspace_outlined));
+        await tester.pumpAndSettle();
         for (int i = 0; i < digits.length; i++) {
           await tester.tap(find.byIcon(Icons.backspace_outlined));
           await tester.pumpAndSettle();
@@ -284,14 +294,41 @@ void main() {
         await tap('Save \u20B925');
         expect(
           tester
-              .widget<TransactionSuccessStage>(
-                find.byType(TransactionSuccessStage),
+              .widget<TactileConfirmationView>(
+                find.byType(TactileConfirmationView),
               )
               .progress,
           .35,
         );
         await tap('Done');
         expect((await db.select(db.standardRecords).getSingle()).owner, '3500');
+        await tester.tap(find.byType(PopupMenuButton<String>));
+        await tester.pumpAndSettle();
+        await tap('Contribute');
+        await tap('Withdraw');
+        await tap('Use keypad');
+        await tap('4');
+        await tap('0');
+        expect(find.text('Exceeds your savings'), findsOneWidget);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Withdraw \u20B940'),
+              )
+              .onPressed,
+          isNull,
+        );
+        await tester.ensureVisible(find.byIcon(Icons.backspace_outlined));
+        await tester.tap(find.byIcon(Icons.backspace_outlined));
+        await tester.pumpAndSettle();
+        await tap('Withdraw \u20B94');
+        final receipt = tester.widget<TactileConfirmationView>(
+          find.byType(TactileConfirmationView),
+        );
+        expect(receipt.style, ConfirmationStyle.savingsCoins);
+        expect(receipt.progress, .31);
+        await tap('Done');
+        expect((await db.select(db.standardRecords).getSingle()).owner, '3100');
         expect(await db.select(db.bankTransactions).get(), isEmpty);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(milliseconds: 100));
@@ -339,23 +376,28 @@ void main() {
           await SampleData.seed(db);
           await tester.pump(const Duration(milliseconds: 200));
           await tester.pumpAndSettle();
-          expect(find.byType(SplitDecimalAmount), findsOneWidget);
-          expect(find.byType(TactileActionTile), findsNWidgets(4));
-          expect(find.byType(RadialTickGauge), findsOneWidget);
-          expect(find.byType(PoppedBottomDock), findsOneWidget);
+          expect(find.byType(TactileRollingAmount), findsOneWidget);
+          expect(find.byType(TactileSquircleActionRow), findsOneWidget);
+          expect(find.byType(TactileRadialTickGauge), findsOneWidget);
+          expect(find.byType(TactilePoppedDock), findsOneWidget);
           expect(
             tester.getBottomLeft(find.byType(ListView).first).dy,
             lessThan(tester.getTopLeft(find.byType(FolioFloatingDock)).dy),
           );
           hiddenVault.value = true;
           await tester.pump();
-          expect(find.byType(SplitDecimalAmount), findsNothing);
+          expect(find.byType(TactileRollingAmount), findsNothing);
           expect(find.text('\u2022\u2022\u2022\u2022'), findsOneWidget);
           hiddenVault.value = false;
           await tester.pump();
           await tester.drag(find.byType(ListView).first, const Offset(0, -480));
           await tester.pumpAndSettle();
           expect(find.text('Try demo'), findsNothing);
+          await tester.scrollUntilVisible(
+            find.text('See calculation'),
+            160,
+            scrollable: find.byType(Scrollable).first,
+          );
           expect(find.text('See calculation'), findsOneWidget);
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);

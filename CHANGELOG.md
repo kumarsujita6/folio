@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased since 3.0.1+2021
+
+- Added warm light and AMOLED themes, rolling INR balances, recent ledger activity, and overdue Wallet badges.
+- Added calculator operations, savings withdrawals, account selection feedback and payment, transfer and goal receipts.
+- Replaced the Android launcher artwork and consolidated both ARM architectures into one SMS-enabled APK. The emulator retries interrupted ADB connections on relaunch.
+
 ## 3.0.1+2021
 
 - Improved light and AMOLED contrast, navigation, card actions and cash coverage when balances are missing.

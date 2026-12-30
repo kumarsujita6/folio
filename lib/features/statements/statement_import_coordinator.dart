@@ -1,3 +1,4 @@
+import 'package:folio/core/motion/folio_transitions.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -242,7 +243,7 @@ abstract final class StatementImportCoordinator {
           );
         }
         Navigator.of(context).push(
-          MaterialPageRoute<void>(
+          FolioSmoothRoute<void>(
             builder: (_) => StatementOverviewScreen(
               statementId: savedStatementId,
               cardId: targetCardId,

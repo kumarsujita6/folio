@@ -1,3 +1,4 @@
+import 'package:folio/core/motion/folio_transitions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:lucide_icons_flutter/lucide_icons_500.dart';
@@ -16,8 +17,9 @@ import '../insights/portfolio.dart';
 import 'dart:async';
 
 class HomeShell extends ConsumerStatefulWidget {
-  const HomeShell({super.key, this.demo = false});
+  const HomeShell({super.key, this.demo = false, this.profile = 'Personal'});
   final bool demo;
+  final String profile;
   @override
   ConsumerState<HomeShell> createState() => _HomeState();
 }
@@ -72,7 +74,16 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final tabIndex = ref.watch(selectedTabProvider);
-    final summary = ref.watch(cashFlowSummaryProvider);
+    final overdue = ref.watch(
+      portfolioProvider.select((state) {
+        final p = state.value;
+        return p == null
+            ? 0
+            : p.events
+                  .where((e) => e.card != null && e.date.isBefore(p.today))
+                  .length;
+      }),
+    );
     final cascadeProgress = ref.watch(walletCascadeProgressProvider);
     final dockOpacity = tabIndex == 1
         ? (1.0 - (cascadeProgress / 0.35)).clamp(0.0, 1.0)
@@ -124,7 +135,7 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
                               icon: const Icon(LucideIcons.piggyBank),
                               onPressed: () => Navigator.push(
                                 context,
-                                MaterialPageRoute<void>(
+                                FolioSmoothRoute<void>(
                                   builder: (_) => const Planning(),
                                 ),
                               ),
@@ -144,10 +155,12 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
                   key: const ValueKey('insights'),
                   insights: true,
                   demo: widget.demo,
+                  profile: widget.profile,
                 ),
                 _ => Dashboard(
                   key: const ValueKey('overview'),
                   demo: widget.demo,
+                  profile: widget.profile,
                 ),
               },
             ),
@@ -176,13 +189,12 @@ class _HomeState extends ConsumerState<HomeShell> with WidgetsBindingObserver {
                           icon: LucideIcons.creditCard,
                           activeIcon: LucideIcons500.creditCard,
                           label: 'Wallet',
-                          badgeCount: summary.unpaidCardCount,
+                          badgeCount: overdue,
                         ),
-                        FolioDockItem(
+                        const FolioDockItem(
                           icon: LucideIcons.landmark,
                           activeIcon: LucideIcons500.landmark,
                           label: 'Money',
-                          badgeCount: summary.unpaidLoanCount,
                         ),
                         const FolioDockItem(
                           icon: LucideIcons.chartNoAxesCombined,

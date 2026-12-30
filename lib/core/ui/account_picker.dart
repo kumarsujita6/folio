@@ -1,9 +1,8 @@
-import 'package:flutter_motion_kit/flutter_motion_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../motion/folio_tactile_ui.dart';
 import '../../data/db/app_database.dart';
 import '../theme/folio_colors.dart';
-import '../theme/folio_theme.dart';
 
 Future<int?> pickAccount(
   BuildContext context,
@@ -14,6 +13,14 @@ Future<int?> pickAccount(
 }) {
   var index = accounts.indexWhere((b) => b.id == linkedId);
   if (index < 0) index = 0;
+  var phase = PocketLinkPhase.idle;
+  const palettes = [
+    [Color(0xFF305BB0), Color(0xFF17326A)],
+    [Color(0xFF427B9F), Color(0xFF16385E)],
+    [Color(0xFF755093), Color(0xFF34254F)],
+    [Color(0xFF316784), Color(0xFF122345)],
+  ];
+
   return showModalBottomSheet<int>(
     context: context,
     isScrollControlled: true,
@@ -39,41 +46,64 @@ Future<int?> pickAccount(
                   )
                 else ...[
                   const SizedBox(height: FolioSpacing.sm),
-                  AccountPocket(
-                    accounts: accounts,
-                    index: index,
-                    linked: linkedId == accounts[index].id,
-                    onChanged: (i) => refresh(() => index = i),
-                  ),
-                  const SizedBox(height: FolioSpacing.sm),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: FolioSpacing.xs,
-                    children: [
-                      for (final (i, b) in accounts.indexed)
-                        ChoiceChip(
-                          showCheckmark: false,
-                          selected: index == i,
-                          label: Text(
-                            '${b.bankName} \u2022\u2022 ${b.last4}',
-                            style: type.labelMedium!.tabular.copyWith(
-                              color: index == i
-                                  ? context.folioOnPrimaryCta
-                                  : context.folioTextPrimary,
+                  ClipRect(
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.25,
+                      child: TactileWalletPocketPicker(
+                        selectedIndex: index,
+                        phase: phase,
+                        cards: [
+                          for (final (i, b) in accounts.indexed)
+                            PocketAccountCard(
+                              id: b.id.toString(),
+                              title: b.bankName,
+                              subtitle: b.accountNickname,
+                              last4: b.last4,
+                              colors: palettes[i % palettes.length],
                             ),
-                          ),
-                          onSelected: (_) => refresh(() => index = i),
-                        ),
-                    ],
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(context, accounts[index].id),
-                    child: const Text('Use account'),
+                        ],
+                        onSelected: (i) {
+                          if (phase == PocketLinkPhase.idle) {
+                            refresh(() => index = i);
+                          }
+                        },
+                        primaryActionLabel: switch (phase) {
+                          PocketLinkPhase.idle => 'Use account',
+                          PocketLinkPhase.connecting => 'Selecting\u2026',
+                          PocketLinkPhase.linked => 'Selected',
+                        },
+                        onPrimaryAction: () async {
+                          if (phase != PocketLinkPhase.idle) return;
+                          final id = accounts[index].id;
+                          if (!MediaQuery.disableAnimationsOf(context)) {
+                            refresh(() => phase = PocketLinkPhase.connecting);
+                            await Future<void>.delayed(
+                              const Duration(milliseconds: 360),
+                            );
+                            if (!context.mounted ||
+                                ModalRoute.of(context)?.isCurrent != true) {
+                              return;
+                            }
+                            refresh(() => phase = PocketLinkPhase.linked);
+                            await Future<void>.delayed(
+                              const Duration(milliseconds: 420),
+                            );
+                            if (!context.mounted ||
+                                ModalRoute.of(context)?.isCurrent != true) {
+                              return;
+                            }
+                          }
+                          Navigator.pop(context, id);
+                        },
+                      ),
+                    ),
                   ),
                 ],
                 if (emptyChoice != null)
                   TextButton(
-                    onPressed: () => Navigator.pop(context, 0),
+                    onPressed: phase == PocketLinkPhase.idle
+                        ? () => Navigator.pop(context, 0)
+                        : null,
                     child: Text(emptyChoice),
                   ),
               ],
@@ -81,65 +111,6 @@ Future<int?> pickAccount(
           ),
         );
       },
-    ),
-  );
-}
-
-class AccountPocket extends StatelessWidget {
-  const AccountPocket({
-    super.key,
-    required this.accounts,
-    required this.index,
-    required this.onChanged,
-    this.linked = false,
-  });
-  final List<BankAccountEntry> accounts;
-  final int index;
-  final ValueChanged<int> onChanged;
-  final bool linked;
-
-  static const palettes = [
-    [Color(0xFF305BB0), Color(0xFF17326A)],
-    [Color(0xFF427B9F), Color(0xFF16385E)],
-    [Color(0xFF755093), Color(0xFF34254F)],
-    [Color(0xFF316784), Color(0xFF122345)],
-  ];
-
-  @override
-  Widget build(BuildContext context) => ClipRect(
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: SizedBox(
-        width: 330,
-        child: MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.25,
-          child: WalletPocketCarousel(
-            selectedIndex: index,
-            onSelected: onChanged,
-            isLinked: linked,
-            accentColor: context.folioAccent,
-            linkedColor: context.folioSuccess,
-            pocketColor: const Color(0xFF1A2234),
-            cards: [
-              for (final b in accounts)
-                WalletPocketCard(
-                  id: b.id.toString(),
-                  title: b.bankName,
-                  subtitle: b.accountNickname,
-                  last4: b.last4,
-                  gradientColors:
-                      palettes[b.bankName.codeUnits.fold<int>(
-                            0,
-                            (n, c) => n + c,
-                          ) %
-                          palettes.length],
-                  badgeColor: context.folioTextPrimary,
-                  badgeLabel: '${b.bankName} \u2022\u2022 ${b.last4}',
-                ),
-            ],
-          ),
-        ),
-      ),
     ),
   );
 }

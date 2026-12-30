@@ -6,7 +6,7 @@ export 'folio_tokens.dart';
 
 /// Shared action, surface and status colors for both themes.
 abstract final class FolioColors {
-  static const Color vermilion = Color(0xFFFF5A1F);
+  static const Color vermilion = Color(0xFFFF5C1A);
   // Pitch-Black AMOLED Dark surfaces
   static const Color darkScaffold = FolioSurfaces.darkScaffold;
   static const Color darkSurface = FolioSurfaces.darkSurface1;
@@ -14,11 +14,11 @@ abstract final class FolioColors {
   static const Color darkSurfaceHighest = FolioSurfaces.darkSurface3;
   static const Color darkBorder = FolioBorders.darkDefault;
   static const Color darkBorderFocused = FolioBorders.darkFocused;
-  static const Color darkTextPrimary = Color(0xFFF5F5F7);
-  static const Color darkTextSecondary = Color(0xA6FFFFFF);
-  static const Color darkTextMuted = Color(0xFFAAAAAF);
+  static const Color darkTextPrimary = Color(0xFFF7F5F2);
+  static const Color darkTextSecondary = Color(0xFFBCB6B0);
+  static const Color darkTextMuted = Color(0xFF9C9690);
   static const Color darkPrimaryCta = vermilion;
-  static const Color darkOnPrimaryCta = Color(0xFF09090B);
+  static const Color darkOnPrimaryCta = Color(0xFFFFFFFF);
 
   // Porcelain & Ink Light surfaces
   static const Color lightScaffold = FolioSurfaces.lightScaffold;
@@ -27,9 +27,9 @@ abstract final class FolioColors {
   static const Color lightSurfaceHighest = FolioSurfaces.lightSurface3;
   static const Color lightBorder = FolioBorders.lightDefault;
   static const Color lightBorderFocused = FolioBorders.lightFocused;
-  static const Color lightTextPrimary = Color(0xFF111116);
-  static const Color lightTextSecondary = Color(0xFF4F5360);
-  static const Color lightTextMuted = Color(0xFF575C69);
+  static const Color lightTextPrimary = Color(0xFF161618);
+  static const Color lightTextSecondary = Color(0xFF534D48);
+  static const Color lightTextMuted = Color(0xFF69645E);
   static const Color lightPrimaryCta = vermilion;
   static const Color lightOnPrimaryCta = darkOnPrimaryCta;
 
@@ -44,11 +44,11 @@ abstract final class FolioColors {
 
   static const Color amber = vermilion;
   static const Color amberLight = champagneGoldDeep;
-  static const Color amberSoft = Color(0xFF78350F);
+  static const Color amberSoft = Color(0xFF4D2415);
 
   /// Refined coral rose for shortfalls, overdue alerts, and destructive actions.
-  static const Color rose = Color(0xFFFB7185);
-  static const Color roseLight = Color(0xFFE11D48);
+  static const Color rose = Color(0xFFF87171);
+  static const Color roseLight = Color(0xFFDC2626);
   static const Color crimson = rose;
-  static const Color crimsonSoft = Color(0xFF7F1D1D);
+  static const Color crimsonSoft = Color(0xFF2B1A13);
 }

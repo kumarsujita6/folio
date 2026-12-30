@@ -1,3 +1,4 @@
+import 'package:folio/core/motion/folio_transitions.dart';
 import '../../../core/utils/money.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -153,7 +154,7 @@ class BanksScreen extends ConsumerWidget {
                       account: banks[i],
                       onTap: () {
                         Navigator.of(context).push(
-                          MaterialPageRoute<void>(
+                          FolioSmoothRoute<void>(
                             builder: (_) =>
                                 BankDetailScreen(accountId: banks[i].id),
                           ),

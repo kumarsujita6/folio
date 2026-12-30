@@ -54,26 +54,26 @@ abstract final class CardSkins {
 
   static const CardSkin crimsonSilk = CardSkin(
     id: 'crimson_silk',
-    name: 'Crimson Silk',
-    subtitle: 'Maroon \u00B7 Ribbon',
-    gradientColors: [Color(0xFF7C1732), Color(0xFF3E091A), Color(0xFF120408)],
-    accentColor: Color(0xFFF28AA4),
-    textColor: Color(0xFFFFF4F6),
-    subtleTextColor: Color(0xFFE4B4C1),
+    name: 'Copper Silk',
+    subtitle: 'Copper \u00B7 Ribbon',
+    gradientColors: [Color(0xFF80361C), Color(0xFF402119), Color(0xFF19100F)],
+    accentColor: Color(0xFFFF985E),
+    textColor: Color(0xFFF7F5F2),
+    subtleTextColor: Color(0xFFF2CDBA),
     chipColors: [Color(0xFFEAD19A), Color(0xFFAD8742)],
-    rimColor: Color(0x40FF9CB5),
+    rimColor: Color(0x40FFB390),
   );
 
   static const CardSkin brushedObsidian = CardSkin(
     id: 'brushed_obsidian',
     name: 'Brushed Obsidian',
-    subtitle: 'Metal \u00B7 Champagne',
+    subtitle: 'Metal \u00B7 Ember',
     gradientColors: [Color(0xFF282A30), Color(0xFF141519), Color(0xFF0A0A0D)],
-    accentColor: Color(0xFFD9B878),
-    textColor: Color(0xFFEBCA8B),
-    subtleTextColor: Color(0xFFB7A27A),
+    accentColor: Color(0xFFFF935B),
+    textColor: Color(0xFFF7F5F2),
+    subtleTextColor: Color(0xFFC6C0BA),
     chipColors: [Color(0xFFECDCAD), Color(0xFFA88644)],
-    rimColor: Color(0x38D9B878),
+    rimColor: Color(0x38FF935B),
   );
 
   static const CardSkin oceanicSlate = CardSkin(
@@ -193,7 +193,7 @@ abstract final class CardSkins {
       return royalSapphire.id;
     }
 
-    // Axis / Kotak -> Crimson Silk
+    // Axis / Kotak -> Copper Silk
     if (hay.contains('axis') ||
         hay.contains('kotak') ||
         hay.contains('burgundy') ||

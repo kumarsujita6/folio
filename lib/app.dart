@@ -1,3 +1,4 @@
+import 'package:folio/core/motion/folio_transitions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -80,7 +81,7 @@ class _FolioAppState extends ConsumerState<FolioApp>
       target.value = null;
       if (id != null) {
         _navigatorKey.currentState?.push(
-          MaterialPageRoute<void>(
+          FolioSmoothRoute<void>(
             builder: (_) => value.startsWith('card:')
                 ? CardDetailScreen(cardId: id)
                 : LoanDetailScreen(loanId: id),

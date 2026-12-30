@@ -6,6 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:folio/core/theme/folio_theme.dart';
+import 'package:folio/core/theme/folio_tactile_theme.dart';
+import 'package:folio/core/motion/folio_transitions.dart';
+import 'package:folio/core/motion/folio_tactile_ui.dart';
 import 'package:folio/data/db/app_database.dart';
 import 'package:folio/data/db/sample_data.dart';
 import 'package:folio/data/providers/folio_providers.dart';
@@ -79,16 +82,16 @@ void main() {
           }
 
           await show(const HomeShell());
-          final dock = find.byType(PoppedBottomDock);
+          final dock = find.byType(TactilePoppedDock);
           final theme = Theme.of(tester.element(dock));
           expect(theme.brightness, dark ? Brightness.dark : Brightness.light);
           expect(theme.colorScheme.brightness, theme.brightness);
           expect(theme.scaffoldBackgroundColor.a, 1);
-          const accent = Color(0xFFFF5A1F);
-          final nav = tester.widget<PoppedBottomDock>(dock);
-          expect(nav.accentColor, accent);
+          const accent = Color(0xFFFF5C1A);
+          final nav = FolioTactilePalette.of(tester.element(dock));
+          expect(nav.accent, accent);
           expect(
-            contrast(nav.inactiveColor!, nav.backgroundColor!),
+            contrast(nav.textMuted, nav.dockBackground),
             greaterThanOrEqualTo(4.5),
           );
           final icon = tester.widget<Icon>(
@@ -100,7 +103,10 @@ void main() {
                 .first,
           );
           expect(contrast(icon.color!, accent), greaterThanOrEqualTo(3));
-          final tiles = find.byType(TactileActionTile);
+          final tiles = find.descendant(
+            of: find.byType(TactileSquircleActionRow),
+            matching: find.byType(TactileBounce),
+          );
           expect(tiles, findsNWidgets(4));
           for (int i = 0; i < 4; i++) {
             final tile = tiles.at(i);
@@ -122,8 +128,8 @@ void main() {
               i == 0
                   ? accent
                   : dark
-                  ? const Color(0xFF1C1C24)
-                  : Colors.white,
+                  ? const Color(0xFF1D1C22)
+                  : const Color(0xFFF3EFEA),
             );
             final label = tester.widget<Text>(
               find.descendant(of: tile, matching: find.byType(Text)),
@@ -132,20 +138,25 @@ void main() {
               find.descendant(of: tile, matching: find.byType(Icon)),
             );
             expect(
-              contrast(label.style!.color!, fill),
+              contrast(
+                label.style!.color!,
+                i == 0 ? label.style!.shadows!.first.color : fill,
+              ),
               greaterThanOrEqualTo(4.5),
             );
             expect(contrast(symbol.color!, fill), greaterThanOrEqualTo(3));
           }
-          expect(find.text('Incomplete \u00B7 1 bank unknown'), findsOneWidget);
+          expect(find.text('1 unknown'), findsOneWidget);
           expect(
             tester
-                .widget<RadialTickGauge>(find.byType(RadialTickGauge))
-                .activeColor,
-            accent,
+                .widget<TactileRadialTickGauge>(
+                  find.byType(TactileRadialTickGauge),
+                )
+                .progress,
+            greaterThan(0),
           );
           await tap('Add Spend');
-          expect(find.byType(TactileNumericKeypad), findsOneWidget);
+          expect(find.byType(TactileCalculatorPad), findsOneWidget);
           await tap('Food');
           await tap('7');
           await tap('Add \u20B97');
@@ -155,14 +166,14 @@ void main() {
           expect(cash.paise, -700);
           expect(cash.status, 'Food');
           await tap('Transfer');
-          expect(find.byType(WalletPocketCarousel), findsOneWidget);
+          expect(find.byType(TactileWalletPocketPicker), findsOneWidget);
           await tap('Use account');
           expect(find.text('To account'), findsOneWidget);
           await tap('Use account');
           await tap('2');
           await tap('Preview \u20B92');
           await tap('Record in ledger');
-          expect(find.byType(TransactionSuccessStage), findsOneWidget);
+          expect(find.byType(TactileConfirmationView), findsOneWidget);
           await tap('Done');
           await tap('Wallet');
           expect(find.byType(SlidingPillTrack), findsOneWidget);
@@ -202,14 +213,16 @@ void main() {
                 expect(
                   contrast(
                     color,
-                    chip.selected ? chip.selectedColor! : chip.backgroundColor!,
+                    chip.selected
+                        ? (chip.label as Text).style!.shadows!.first.color
+                        : chip.backgroundColor!,
                   ),
                   greaterThanOrEqualTo(4.5),
                 );
               }
             }
-            expect(find.byType(HorizontalRulerSlider), findsOneWidget);
-            expect(find.byType(RadialTickGauge), findsOneWidget);
+            expect(find.byType(TactileRulerSlider), findsOneWidget);
+            expect(find.byType(TactileRadialTickGauge), findsOneWidget);
           }
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());

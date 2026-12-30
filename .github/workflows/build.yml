@@ -95,8 +95,8 @@ jobs:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          # Bounded adb wait-for-device retries for transport drops on relaunch.
-          script: bash .github/android-smoke.sh 3
+          # Pass a bounded retry count to the second cold start only.
+          script: bash .github/android-smoke.sh 4
 
   candidate:
     needs: checks
@@ -121,7 +121,7 @@ jobs:
           cache: true
       - uses: gradle/actions/setup-gradle@v5
       - run: flutter pub get
-      - name: Build signed Standard packages
+      - name: Build signed Standard APK
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           FOLIO_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -138,10 +138,6 @@ jobs:
           mkdir signed-apks
           flutter build apk --release --target-platform android-arm,android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk signed-apks/Folio-v3.0.1.apk
-          flutter build apk --release --target-platform android-arm,android-arm64 --split-per-abi
-          for abi in arm64-v8a armeabi-v7a; do
-            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "signed-apks/Folio-v3.0.1-$abi.apk"
-          done
       - name: Verify release manifest privacy guardrails
         run: |
           MANIFESTS="$(find build/app/intermediates/merged_manifests/release -name AndroidManifest.xml 2>/dev/null | sort || true)"
@@ -172,7 +168,7 @@ jobs:
           done <<< "$MANIFESTS"
           echo "Privacy guardrail passed for all merged release manifests: zero READ_MEDIA_IMAGES or QUERY_ALL_PACKAGES, allowBackup=false."
 
-      - name: Verify split APKs installability (aapt2, zipalign & apksigner)
+      - name: Verify universal ARM APK installability (aapt2, zipalign & apksigner)
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT/build-tools" ]; then
@@ -194,11 +190,8 @@ jobs:
             for arch in ${abi#native-code: }; do
               unzip -Z1 "$file" "lib/$arch/libapp.so" "lib/$arch/libflutter.so"
             done
-            case "$file" in
-              *arm64-v8a.apk) [[ $code == 4021 && "$abi" == "native-code: arm64-v8a" ]] ;;
-              *armeabi-v7a.apk) [[ $code == 3021 && "$abi" == "native-code: armeabi-v7a" ]] ;;
-              *) [[ $code == 2021 ]] && [[ "$abi" == "native-code: arm64-v8a armeabi-v7a" || "$abi" == "native-code: armeabi-v7a arm64-v8a" ]] ;;
-            esac
+            [[ $code == 2021 ]]
+            [[ "$abi" == "native-code: arm64-v8a armeabi-v7a" || "$abi" == "native-code: armeabi-v7a arm64-v8a" ]]
             permissions=$("$BUILD_TOOLS/aapt2" dump permissions "$file")
             if grep -Eq 'READ_MEDIA_IMAGES|QUERY_ALL_PACKAGES|SEND_SMS|READ_CONTACTS|READ_CALL_LOG' <<< "$permissions"; then exit 1; fi
             for perm in INTERNET READ_SMS RECEIVE_SMS; do grep -q "android.permission.$perm'" <<< "$permissions"; done
@@ -233,4 +226,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for digest in *.sha256; do sha256sum -c "$digest"; done
-          gh release create v3.0.1 --verify-tag --repo "$GITHUB_REPOSITORY" --title "Folio Standard v3.0.1" --notes "Choose Folio-v3.0.1.apk for both ARM architectures. The two smaller APKs are for ABI-specific updates." *.apk *.sha256
+          gh release create v3.0.1 --verify-tag --repo "$GITHUB_REPOSITORY" --title "Folio Standard v3.0.1" --notes "One SMS-enabled Standard APK for both ARM architectures. Includes the tactile dashboard, quick actions and new launcher icon." *.apk *.sha256

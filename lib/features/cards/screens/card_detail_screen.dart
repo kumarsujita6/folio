@@ -1,3 +1,4 @@
+import 'package:folio/core/motion/folio_transitions.dart';
 import '../widgets/payment_undo.dart';
 
 import 'package:flutter/services.dart';
@@ -585,7 +586,7 @@ class CardDetailScreen extends ConsumerWidget {
                         onTap: () {
                           HapticFeedback.selectionClick();
                           Navigator.of(context).push(
-                            MaterialPageRoute<void>(
+                            FolioSmoothRoute<void>(
                               builder: (_) => StatementOverviewScreen(
                                 statementId: stmt.id,
                                 cardId: card.id,

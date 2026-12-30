@@ -26,6 +26,8 @@ Although v2 used Flutter build number 17, its Android splits shipped as 1017 and
 
 ## Maintainers
 
-An owner push to main builds signed artifacts. Pushing the annotated v3.0.1 tag as the repository owner triggers publication after the verification, signing and emulator jobs pass. The workflow verifies checksums again before attaching all three APKs and their checksum files to the public release.
+The package choices above describe the published v3.0.1 release. The next release workflow builds one signed SMS-enabled APK for both ARM architectures and a matching SHA-256 file. Use a new tag and a version code above 4021 so users of either split can update in place. Keep the workflow version checks, artifact name and publication tag in sync with pubspec.yaml.
+
+An owner push to main builds the signed artifact. The annotated release tag triggers publication after verification, signing and emulator checks pass. The workflow verifies the checksum again before attaching both files.
 
 Keep signing credentials and generated keystores out of source control. Follow [AGENTS.md](AGENTS.md) and stop after pushing the annotated tag. Never replace an existing release or tag.

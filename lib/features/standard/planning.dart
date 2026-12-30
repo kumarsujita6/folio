@@ -1,9 +1,9 @@
 import 'package:drift/drift.dart'
     show Value, OrderingTerm, BooleanExpressionOperators;
-import 'package:flutter_motion_kit/flutter_motion_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/motion/folio_tactile_ui.dart';
 import '../../core/theme/folio_tokens.dart';
 import '../../core/ui/folio_toast.dart';
 import '../../core/ui/money_controls.dart';
@@ -95,8 +95,8 @@ Future<void> planTransfer(
         progress: 1,
         progressLabel: 'Recorded in Folio',
         rows: [
-          ReceiptSummaryRow(label: 'From', value: tail(from)),
-          ReceiptSummaryRow(label: 'To', value: tail(to)),
+          ConfirmationMetric(label: 'From', value: tail(from)),
+          ConfirmationMetric(label: 'To', value: tail(to)),
         ],
       ),
     );
@@ -383,6 +383,13 @@ class _PlanningState extends ConsumerState<Planning> {
                                   ? categories[r.payload] ?? 0
                                   : int.tryParse(r.owner) ?? 0;
                               return ListTile(
+                                leading: r.kind == 'goal' && r.paise! > 0
+                                    ? TactileRadialTickGauge(
+                                        size: 54,
+                                        tickCount: 24,
+                                        progress: used / r.paise!,
+                                      )
+                                    : null,
                                 contentPadding: EdgeInsets.zero,
                                 title: Text(
                                   '${r.payload}  ${money(r.paise!)}',
@@ -400,7 +407,8 @@ class _PlanningState extends ConsumerState<Planning> {
                                       if (r.kind == 'goal' &&
                                           r.status == 'active' &&
                                           used >= 0 &&
-                                          used < r.paise!)
+                                          r.paise! > 0 &&
+                                          used <= r.paise!)
                                         'Contribute',
                                       'Pause',
                                       'Resume',
@@ -516,6 +524,7 @@ class _GoalContributionState extends ConsumerState<_GoalContribution> {
   final input = TextEditingController();
   bool busy = false;
   int? recorded;
+  late bool withdraw = widget.saved == widget.goal.paise;
   @override
   void dispose() {
     input.dispose();
@@ -523,12 +532,17 @@ class _GoalContributionState extends ConsumerState<_GoalContribution> {
   }
 
   Future<void> save(int amount) async {
-    if (busy) return;
+    if (busy ||
+        amount == 0 ||
+        widget.saved + amount < 0 ||
+        widget.saved + amount > widget.goal.paise!) {
+      return;
+    }
     setState(() => busy = true);
     final db = ref.read(appDatabaseProvider);
     final goal = widget.goal;
     try {
-      // Only advance the exact active goal reviewed in this sheet.
+      // Only change the exact active goal reviewed in this sheet.
       final count =
           await (db.update(db.standardRecords)..where(
                 (r) =>
@@ -568,23 +582,26 @@ class _GoalContributionState extends ConsumerState<_GoalContribution> {
     final paid = recorded;
     if (paid != null) {
       return MoneyReceipt(
-        title: 'Savings recorded',
-        amount: paid / 100,
+        style: ConfirmationStyle.savingsCoins,
+        title: paid < 0 ? 'Withdrawal recorded' : 'Savings recorded',
+        amount: paid.abs() / 100,
         subtitle: goal.payload,
         progressLabel: 'Goal progress',
         progress: (widget.saved + paid) / target,
         rows: [
-          ReceiptSummaryRow(
+          ConfirmationMetric(
             label: 'Saved',
             value: CurrencyFormatter.formatInr((widget.saved + paid) / 100),
           ),
-          ReceiptSummaryRow(
+          ConfirmationMetric(
             label: 'Remaining',
             value: CurrencyFormatter.formatInr((left - paid) / 100),
           ),
         ],
       );
     }
+    final limit = withdraw ? widget.saved : left;
+    final verb = withdraw ? 'Withdraw' : 'Save';
     final raw = input.text;
     final amount = RegExp(r'^\d{1,10}(?:\.\d{1,2})?$').hasMatch(raw)
         ? Money.paise(double.parse(raw))
@@ -599,26 +616,56 @@ class _GoalContributionState extends ConsumerState<_GoalContribution> {
           children: [
             Text(goal.payload, style: type.titleLarge),
             Text(
-              '${CurrencyFormatter.formatInr(left / 100)} left. Record money already saved. Bank balances stay unchanged.',
+              '${CurrencyFormatter.formatInr(left / 100)} left. Record a change to savings. Bank balances stay unchanged.',
               style: type.bodyMedium!.tabular,
             ),
-            AmountDisplay((double.tryParse(raw) ?? 0)),
-            if (amount > left) const Text('Exceeds the remaining goal'),
+            if (amount > limit)
+              Text(
+                withdraw
+                    ? 'Exceeds your savings'
+                    : 'Exceeds the remaining goal',
+              ),
             IgnorePointer(
               ignoring: busy,
               child: MoneyControls(
                 controller: input,
-                limit: left / 100,
+                key: ValueKey(withdraw),
+                goalTarget: target / 100,
+                withdraw: withdraw,
+                limit: limit / 100,
+                toggle: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: false,
+                      label: const Text('Save'),
+                      enabled: left > 0,
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      label: const Text('Withdraw'),
+                      enabled: widget.saved > 0,
+                    ),
+                  ],
+                  selected: {withdraw},
+                  onSelectionChanged: (v) => setState(() {
+                    withdraw = v.single;
+                    input.clear();
+                  }),
+                ),
                 alreadyPaid: widget.saved / 100,
                 onChanged: () => setState(() {}),
               ),
             ),
             FilledButton(
-              onPressed: busy || amount <= 0 || amount > left
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
+              ),
+              onPressed: busy || amount <= 0 || amount > limit
                   ? null
-                  : () => save(amount),
+                  : () => save(withdraw ? -amount : amount),
               child: Text(
-                'Save ${CurrencyFormatter.formatInr(amount / 100)}',
+                '$verb ${CurrencyFormatter.formatInr(amount / 100)}',
                 style: const TextStyle().tabular,
               ),
             ),

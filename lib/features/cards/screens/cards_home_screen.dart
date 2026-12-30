@@ -1,3 +1,4 @@
+import 'package:folio/core/motion/folio_transitions.dart';
 import '../widgets/payment_undo.dart';
 import '../../shell/demo_vault.dart';
 
@@ -530,7 +531,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
                                       final stmt =
                                           latestStatements[activeCard.id]!;
                                       Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
+                                        FolioSmoothRoute<void>(
                                           builder: (_) =>
                                               StatementOverviewScreen(
                                                 statementId: stmt.id,
@@ -594,7 +595,7 @@ class _CardsHomeScreenState extends ConsumerState<CardsHomeScreen>
 
   void _openDetail(BuildContext context, CreditCardEntry card) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      FolioSmoothRoute<void>(
         builder: (_) => CardDetailScreen(cardId: card.id),
       ),
     );

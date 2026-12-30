@@ -1,11 +1,11 @@
 import 'package:drift/drift.dart'
     show BooleanExpressionOperators, ComparableExpr;
 import 'package:flutter/services.dart';
-import 'package:flutter_motion_kit/flutter_motion_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/motion/folio_tactile_ui.dart';
 import '../../../core/services/platform_channel_service.dart';
 import '../../../core/theme/folio_colors.dart';
 import '../../../core/theme/folio_theme.dart';
@@ -39,8 +39,13 @@ class UpiPaySheet extends ConsumerStatefulWidget {
     useSafeArea: true,
     showDragHandle: true,
     backgroundColor: context.folioSurface,
-    builder: (_) =>
-        UpiPaySheet(card: card, remainingAmount: remainingAmount, log: log),
+    builder: (_) => SizedBox.expand(
+      child: UpiPaySheet(
+        card: card,
+        remainingAmount: remainingAmount,
+        log: log,
+      ),
+    ),
   );
 
   @override
@@ -257,12 +262,12 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
           progressLabel: 'Cycle paid',
           progress: (card.paidAmount + amount) / (card.paidAmount + full),
           rows: [
-            ReceiptSummaryRow(
+            ConfirmationMetric(
               label: 'Card',
               value: '\u2022\u2022 ${card.last4}',
             ),
-            ReceiptSummaryRow(label: 'Bank', value: source),
-            ReceiptSummaryRow(
+            ConfirmationMetric(label: 'Bank', value: source),
+            ConfirmationMetric(
               label: 'Bill left',
               value: CurrencyFormatter.formatInr(Money.remaining(full, amount)),
             ),
@@ -334,14 +339,14 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                   : (v) => setState(() => logging = v.single),
             ),
             const SizedBox(height: 16),
-            AmountDisplay(amount),
+            if (selection != 2) AmountDisplay(amount),
             Wrap(
               spacing: 6,
               children: [
                 for (final i in [0, if (minimum > 0) 1, 2])
                   ChoiceChip(
                     showCheckmark: false,
-                    selectedColor: context.folioTextPrimary,
+                    selectedColor: context.folioAccent,
                     backgroundColor: context.folioSurface2,
                     label: Text(
                       [
@@ -350,15 +355,21 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                         'Custom',
                       ][i],
                       style: type.labelMedium!.tabular.copyWith(
+                        shadows: selection == i ? accentLabelEdge : null,
                         color: selection == i
-                            ? context.folioScaffold
+                            ? Colors.white
                             : context.folioTextPrimary,
                       ),
                     ),
                     selected: selection == i,
                     onSelected: busy
                         ? null
-                        : (_) => setState(() => selection = i),
+                        : (_) => setState(() {
+                            if (selection == 2 && selection != i) {
+                              custom.clear();
+                            }
+                            selection = i;
+                          }),
                   ),
               ],
             ),
@@ -383,6 +394,9 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                 Text('Verify $vpa and the recipient in your UPI app.'),
               if (!logging)
                 FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52),
+                  ),
                   onPressed: can ? () => launch(direct: vpa.isNotEmpty) : null,
                   child: Text(payLabel, style: const TextStyle().tabular),
                 ),
@@ -431,16 +445,6 @@ class _PayState extends ConsumerState<UpiPaySheet> with WidgetsBindingObserver {
                         }
                       },
               ),
-              if (selected >= 0)
-                IgnorePointer(
-                  ignoring: busy,
-                  child: AccountPocket(
-                    accounts: banks,
-                    index: selected,
-                    linked: true,
-                    onChanged: (i) => setState(() => bank = banks[i].id),
-                  ),
-                ),
               if (bank != null)
                 const Text(
                   'Only deduct if this debit is missing from your balance.',

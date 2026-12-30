@@ -1,3 +1,4 @@
+import 'package:folio/core/motion/folio_transitions.dart';
 import '../../shell/demo_vault.dart';
 import '../../standard/activity.dart' show fields;
 import '../../../core/ui/privacy_curtain.dart';
@@ -152,7 +153,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   subtitle: 'Check consent, pause or resume. Only structured alerts stay on this device.',
                   onTap: () => Navigator.push(
                     context,
-                    MaterialPageRoute<void>(
+                    FolioSmoothRoute<void>(
                       builder: (_) => const DiscoverScreen(),
                     ),
                   ),
@@ -250,7 +251,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onTap: () {
                     HapticFeedback.lightImpact();
                     Navigator.of(context).push(
-                      MaterialPageRoute<void>(
+                      FolioSmoothRoute<void>(
                         builder: (_) => const SmsDebuggerScreen(),
                       ),
                     );

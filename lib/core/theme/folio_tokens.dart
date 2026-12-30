@@ -29,8 +29,8 @@ abstract final class FolioRadius {
 abstract final class FolioBorders {
   static const double hairline = 1.0;
 
-  /// Subtle white alpha (`0.09`) on pure `#000000` AMOLED dark surfaces.
-  static const Color darkDefault = Color(0x17FFFFFF);
+  /// Graphite hairline on pure `#000000` AMOLED dark surfaces.
+  static const Color darkDefault = Color(0xFF25242B);
 
   /// Elevated/focused white alpha (`0.16`) for active pills, toasts, and rings.
   static const Color darkFocused = Color(0x29FFFFFF);
@@ -41,8 +41,8 @@ abstract final class FolioBorders {
   /// Luminous top-edge rim for floating frosted dock (`0.13` white).
   static const Color darkDockRim = Color(0x22FFFFFF);
 
-  /// Subtle dark alpha (`0.06`) in Porcelain Light mode.
-  static const Color lightDefault = Color(0x0F000000);
+  /// Warm hairline in Porcelain Light mode.
+  static const Color lightDefault = Color(0xFFECE7E0);
 
   /// Elevated/focused dark alpha (`0.12`) in Light mode.
   static const Color lightFocused = Color(0x1F000000);
@@ -76,19 +76,19 @@ abstract final class FolioBorders {
 abstract final class FolioSurfaces {
   // Pure pitch-black AMOLED dark canvas with stepped elevated surfaces.
   static const Color darkScaffold = Color(0xFF000000);
-  static const Color darkSurface1 = Color(0xFF121217);
-  static const Color darkSurface2 = Color(0xFF1C1C24);
+  static const Color darkSurface1 = Color(0xFF131317);
+  static const Color darkSurface2 = Color(0xFF1D1C22);
   static const Color darkSurface3 = Color(0xFF272731);
   static const Color darkGlass = Color(0x14FFFFFF);
-  static const Color darkDock = Color(0xFF14141A);
+  static const Color darkDock = Color(0xFF121216);
 
   // Porcelain & Ink light surfaces.
-  static const Color lightScaffold = Color(0xFFF6F7F9);
+  static const Color lightScaffold = Color(0xFFFAF8F5);
   static const Color lightSurface1 = Color(0xFFFFFFFF);
-  static const Color lightSurface2 = Color(0xFFF0F1F5);
-  static const Color lightSurface3 = Color(0xFFE4E7EE);
+  static const Color lightSurface2 = Color(0xFFF3EFEA);
+  static const Color lightSurface3 = Color(0xFFEAE5DF);
   static const Color lightGlass = Color(0xB8FFFFFF);
-  static const Color lightDock = Color(0xFFFFFFFF);
+  static const Color lightDock = Color(0xFFF7F5F2);
 
   static Color scaffoldOf(Brightness brightness) =>
       brightness == Brightness.dark ? darkScaffold : lightScaffold;

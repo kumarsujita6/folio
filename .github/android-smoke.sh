@@ -17,22 +17,23 @@ grep -q 'Overview' "$RUNNER_TEMP/overview.xml"
 
 # Retry only adb transport failures. An app failure must still fail the job.
 second_start() {
-  local attempt output
-  for ((attempt=1; attempt<=${1:-3}; attempt++)); do
+  local attempt output attempts=$1
+  for ((attempt=1; attempt<=attempts; attempt++)); do
+    echo "Second cold start ($attempt/$attempts)"
     if timeout 20s adb wait-for-device; then
-      if output=$(adb shell am force-stop "$app" 2>&1 &&
-                  adb shell am start -W -n "$app/.MainActivity" 2>&1); then
-        grep -q 'Status: ok' <<< "$output" || return 1
+      if output=$(timeout 15s adb shell am force-stop "$app" 2>&1 &&
+                  timeout 45s adb shell am start -W -n "$app/.MainActivity" 2>&1) &&
+          grep -q '^Status: ok' <<< "$output"; then
         sleep 8
-        if output=$(adb shell pidof "$app" 2>&1); then
-          [[ -n "$output" ]] || return 1
+        if output=$(timeout 15s adb shell pidof "$app" 2>&1) &&
+            grep -Eq '^[[:digit:]]+([[:space:]]+[[:digit:]]+)*[[:space:]]*$' <<< "$output"; then
           return 0
         fi
       fi
       echo "$output" >&2
-      grep -Eqi 'error: closed|device offline|device .*not found|no devices/emulators found|transport error' <<< "$output" || return 1
+      grep -Eqi 'error: (closed|device offline)|device .*not found|no devices/emulators found|transport error|connection reset by peer' <<< "$output" || return 1
     fi
-    sleep 2
+    sleep "$attempt"
   done
   return 1
 }

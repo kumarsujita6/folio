@@ -5,8 +5,11 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/motion/folio_tactile_ui.dart';
+import '../../core/motion/folio_transitions.dart';
 import '../../core/theme/folio_colors.dart';
 import '../../core/theme/folio_theme.dart';
+import '../../core/ui/account_picker.dart';
 import '../../core/ui/folio_floating_dock.dart';
 import '../../core/ui/folio_toast.dart';
 import '../../core/ui/money_controls.dart';
@@ -14,6 +17,7 @@ import '../../core/ui/privacy_curtain.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../data/db/app_database.dart';
 import '../../data/providers/folio_providers.dart';
+import '../banks/screens/bank_detail_screen.dart';
 import '../banks/widgets/bank_form_sheet.dart';
 import '../cards/domain/billing_cycle_utils.dart';
 import '../cards/screens/card_detail_screen.dart';
@@ -27,6 +31,7 @@ import '../shell/demo_vault.dart';
 import '../sms/screens/discover_screen.dart';
 import '../sms/widgets/sms_review_sheet.dart';
 import '../standard/activity.dart';
+import '../standard/ledger.dart';
 import '../standard/planning.dart';
 import '../statements/statement_import_coordinator.dart';
 import 'plot.dart';
@@ -38,9 +43,34 @@ String _day(DateTime day) => DateFormat('d MMM').format(day);
 String _percent(double? u) =>
     u == null ? '\u2014' : '${(u * 100).toStringAsFixed(1)}%';
 
+final _recentEntries = StreamProvider.autoDispose<List<Entry>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final ledger = Ledger(db);
+  return db
+      .customSelect(
+        'SELECT 1',
+        readsFrom: {
+          db.standardRecords,
+          db.cardTransactions,
+          db.bankTransactions,
+          db.creditCards,
+          db.bankAccounts,
+          db.paymentHistory,
+        },
+      )
+      .watch()
+      .asyncMap((_) => ledger.page(limit: 3));
+});
+
 class Dashboard extends ConsumerStatefulWidget {
-  const Dashboard({super.key, this.insights = false, this.demo = false});
+  const Dashboard({
+    super.key,
+    this.insights = false,
+    this.demo = false,
+    this.profile = "Personal",
+  });
   final bool insights, demo;
+  final String profile;
   @override
   ConsumerState<Dashboard> createState() => _DashboardState();
 }
@@ -63,25 +93,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
   }
 
   void open(Widget screen) {
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 240);
-    Navigator.push(
-      context,
-      PageRouteBuilder<void>(
-        transitionDuration: duration,
-        reverseTransitionDuration: duration,
-        pageBuilder: (_, _, _) => screen,
-        transitionsBuilder: (ctx, animation, _, child) => SlideTransition(
-          position: Tween(
-            begin: const Offset(1, 0),
-            end: Offset.zero,
-          ).animate(animation.drive(CurveTween(curve: Curves.easeOutCubic))),
-          textDirection: Directionality.of(ctx),
-          child: ColoredBox(color: ctx.folioScaffold, child: child),
-        ),
-      ),
-    );
+    Navigator.push(context, FolioSmoothRoute<void>(builder: (_) => screen));
   }
 
   void go(int index, {bool spends = false}) {
@@ -142,13 +154,35 @@ class _DashboardState extends ConsumerState<Dashboard> {
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    widget.insights ? 'Insights' : 'Overview',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: type.headlineSmall,
+                if (!widget.insights) ...[
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: context.folioSurface2,
+                    foregroundColor: context.folioTextPrimary,
+                    child: const Icon(LucideIcons.userRound, size: 18),
                   ),
+                  const SizedBox(width: FolioSpacing.xs),
+                ],
+                Expanded(
+                  child: widget.insights
+                      ? Text('Insights', style: type.headlineSmall)
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.profile,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: type.titleMedium,
+                            ),
+                            Text(
+                              'Overview',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: type.bodySmall,
+                            ),
+                          ],
+                        ),
                 ),
                 IconButton.filledTonal(
                   tooltip: 'Ask Folio',
@@ -159,7 +193,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
                   IconButton.filledTonal(
                     tooltip: 'Hide amounts',
                     onPressed: () => hiddenVault.value = true,
-                    icon: const Icon(LucideIcons.eyeOff),
+                    icon: const Icon(LucideIcons.eyeOff, size: 20),
                   ),
                 if (!widget.demo)
                   IconButton.filledTonal(
@@ -169,38 +203,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
                   ),
               ],
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: FolioSpacing.sm),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.folioSurface,
-                  borderRadius: BorderRadius.circular(FolioRadius.pill),
-                  border: Border.all(color: context.folioBorder),
-                  boxShadow: context.folioCardShadow,
-                ),
-                child: Row(
-                  children: [
-                    for (final entry in <String, Widget>{
-                      'Activity': const ActivityScreen(),
-                      'Plan': const Planning(),
-                      if (!widget.demo) 'Discover': const DiscoverScreen(),
-                    }.entries)
-                      Expanded(
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                          ),
-                          onPressed: () => open(entry.value),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(entry.key),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            if (widget.insights) links(),
             ...state.when(
               loading: () => [const LinearProgressIndicator()],
               error: (_, _) => [
@@ -280,51 +283,129 @@ class _DashboardState extends ConsumerState<Dashboard> {
   }
 
   Widget actions(Portfolio p) {
-    Widget tile(
-      String label,
-      IconData icon,
-      VoidCallback action, {
-      bool primary = false,
-    }) => Expanded(
-      child: TactileActionTile(
-        icon: icon,
-        label: label,
-        onTap: action,
-        isPrimary: primary,
-        accentColor: context.folioAccent,
-        foregroundColor: primary
-            ? context.folioOnPrimaryCta
-            : context.folioTextPrimary,
-        surfaceColor: primary
-            ? null
-            : context.isDark
-            ? context.folioSurface2
-            : context.folioSurface,
-      ),
+    return TactileSquircleActionRow(
+      items: [
+        TactileActionItem(
+          label: 'Pay Bill',
+          icon: LucideIcons.creditCard,
+          isPrimary: true,
+          onTap: () => payBill(p),
+        ),
+        TactileActionItem(
+          label: 'Add Spend',
+          icon: LucideIcons.plus,
+          onTap: () => quickEntry(p, transfer: false),
+        ),
+        TactileActionItem(
+          label: 'Transfer',
+          icon: LucideIcons.arrowLeftRight,
+          onTap: () => quickEntry(p, transfer: true),
+        ),
+        TactileActionItem(
+          label: 'Import PDF',
+          icon: LucideIcons.fileText,
+          onTap: () => StatementImportCoordinator.pickAndImport(context, ref),
+        ),
+      ],
     );
-    return Row(
-      spacing: FolioSpacing.xxs,
+  }
+
+  Future<void> bankDetails(Portfolio p) async {
+    if (p.banks.isEmpty) {
+      await BankFormSheet.show(context);
+      return;
+    }
+    final id = await pickAccount(
+      context,
+      p.banks,
+      title: 'Bank accounts',
+      emptyChoice: 'Add bank',
+    );
+    if (!mounted || id == null) return;
+    if (id == 0) {
+      await BankFormSheet.show(context);
+    } else {
+      open(BankDetailScreen(accountId: id));
+    }
+  }
+
+  Widget links() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: FolioSpacing.sm),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.folioSurface,
+        borderRadius: BorderRadius.circular(FolioRadius.pill),
+        border: Border.all(color: context.folioBorder),
+        boxShadow: context.folioCardShadow,
+      ),
+      child: Row(
+        children: [
+          for (final entry in <String, Widget>{
+            'Activity': const ActivityScreen(),
+            'Plan': const Planning(),
+            if (!widget.demo) 'Discover': const DiscoverScreen(),
+          }.entries)
+            Expanded(
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                onPressed: () => open(entry.value),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(entry.key)),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
+  Widget recentActivity() {
+    final entries = ref.watch(_recentEntries);
+    void viewAll() => open(const ActivityScreen());
+    return Column(
       children: [
-        tile(
-          'Pay Bill',
-          LucideIcons.creditCard,
-          () => payBill(p),
-          primary: true,
+        Row(
+          children: [
+            Expanded(child: Text('Recent Activity', style: type.titleMedium)),
+            TextButton(
+              onPressed: viewAll,
+              child: Text(
+                'View all',
+                style: TextStyle(
+                  color: context.folioAccent,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
         ),
-        tile(
-          'Add Spend',
-          LucideIcons.plus,
-          () => quickEntry(p, transfer: false),
-        ),
-        tile(
-          'Transfer',
-          LucideIcons.arrowLeftRight,
-          () => quickEntry(p, transfer: true),
-        ),
-        tile(
-          'Import PDF',
-          LucideIcons.fileText,
-          () => StatementImportCoordinator.pickAndImport(context, ref),
+        ...entries.when(
+          loading: () => [const LinearProgressIndicator()],
+          error: (_, _) => [
+            TextButton(
+              onPressed: () => ref.invalidate(_recentEntries),
+              child: const Text('Retry activity'),
+            ),
+          ],
+          data: (rows) => [
+            if (rows.isEmpty) small('No activity recorded yet'),
+            for (final entry in rows)
+              TactileActivityRow(
+                icon: entry.flow == 'settlement'
+                    ? LucideIcons.arrowLeftRight
+                    : entry.paise > 0
+                    ? LucideIcons.arrowDownLeft
+                    : LucideIcons.arrowUpRight,
+                iconBg: context.folioSurface2,
+                iconColor: context.folioTextPrimary,
+                title: entry.name,
+                subtitle: DateFormat('d MMM \u00B7 h:mm a').format(entry.at),
+                amountText: _money(entry.paise),
+                isCredit: entry.paise > 0,
+                onTap: viewAll,
+              ),
+          ],
         ),
       ],
     );
@@ -359,7 +440,107 @@ class _DashboardState extends ConsumerState<Dashboard> {
         ),
       ),
     );
+    void calculation() => showMoneySheet<void>(
+      context,
+      'See calculation',
+      (ctx) => [
+        if (buffer != null)
+          StatefulBuilder(
+            builder: (_, refresh) => Plot(
+              kind: PlotKind.coverage,
+              values: [p.cash.clamp(0, 0x7fffffffffffffff), p.due],
+              labels: [
+                'Liquid cash   ${_money(p.cash)}',
+                'Total due   ${_money(p.due)}',
+              ],
+              selected: coverage,
+              onSelect: (v) => refresh(() => coverage = v),
+            ),
+          ),
+        ListTile(
+          title: Text(
+            'Cash ${_money(p.cash)} less reserve ${_money(p.reserve)} and bills ${_money(p.due)}',
+            style: type.bodyMedium!.tabular,
+          ),
+          subtitle: const Text(
+            'Unbilled purchases and expected income are excluded. Missing balances make the projection incomplete.',
+          ),
+        ),
+        for (final b in p.banks)
+          ListTile(
+            title: Text(b.accountNickname),
+            subtitle: Text(
+              b.balanceKnown == false
+                  ? 'Balance unknown'
+                  : '${_money((b.currentBalance * 100).round())} \u00B7 ${b.lastBalanceSource} \u00B7 ${_day(b.balanceUpdatedAt)}',
+            ),
+          ),
+        if (p.income.isNotEmpty)
+          ListTile(
+            title: Text(
+              'With dated income, lowest cash ${_money((p.scenario.toList()..sort()).first)}',
+            ),
+            subtitle: Text(
+              p.income
+                  .map((i) => '${_day(i.at)} ${i.payload} ${_money(i.paise!)}')
+                  .join('\n'),
+            ),
+          ),
+        for (final e in timeline)
+          ListTile(
+            title: Text('${p.label(e)}  ${_money(e.amount)}'),
+            subtitle: Text(
+              '${_day(e.date)} \u00B7 ${p.banks.where((b) => b.id == p.funding(e)).firstOrNull?.accountNickname ?? "Unassigned"}',
+            ),
+          ),
+      ],
+    );
+
+    final names = p.banks.map((b) => b.bankName).toSet().toList();
+    final amount = buffer ?? (known > 0 ? p.cash : null);
+    final parts = amount == null
+        ? null
+        : CurrencyFormatter.formatInr(
+            amount / 100,
+            forceDecimals: true,
+          ).split('.');
     return [
+      const SizedBox(height: FolioSpacing.xl),
+      ValueListenableBuilder<bool>(
+        valueListenable: hiddenVault,
+        builder: (_, hidden, _) {
+          if (hidden) {
+            return Center(
+              child: Text(
+                '\u2022\u2022\u2022\u2022',
+                style: type.displayMedium,
+              ),
+            );
+          }
+          return TactileBalanceHero(
+            label: buffer == null
+                ? (known > 0 ? 'Known cash' : 'Available cash')
+                : buffer < 0
+                ? 'Projected shortfall'
+                : 'Safe to spend',
+            value: (amount ?? 0) / 100,
+            wholeText: parts?.first ?? '\u2014',
+            decimalText: parts == null ? null : '.${parts.last}',
+            onInfoTap: calculation,
+            pillLabel: names.isEmpty
+                ? 'Link a bank'
+                : names.take(2).join(' \u00B7 ') +
+                      (names.length > 2 ? ' +${names.length - 2}' : ''),
+            pillIcon: LucideIcons.landmark,
+            onPillTap: () => bankDetails(p),
+          );
+        },
+      ),
+      const SizedBox(height: FolioSpacing.xl),
+      if (!widget.demo) ...[
+        actions(p),
+        const SizedBox(height: FolioSpacing.xl),
+      ],
       if (!widget.demo &&
           p.cards.isEmpty &&
           p.banks.isEmpty &&
@@ -443,44 +624,6 @@ class _DashboardState extends ConsumerState<Dashboard> {
           ),
         ),
       const SizedBox(height: 12),
-      small(
-        buffer == null
-            ? 'COMMITTED \u00B7 CASH INCOMPLETE'
-            : buffer < 0
-            ? 'PROJECTED SHORTFALL'
-            : 'SAFE TO SPEND',
-      ),
-      const SizedBox(height: 4),
-      ValueListenableBuilder<bool>(
-        valueListenable: hiddenVault,
-        builder: (context, hidden, _) {
-          if (hidden) {
-            return Text('\u2022\u2022\u2022\u2022', style: type.displayMedium);
-          }
-          final amount = (buffer?.abs() ?? p.due) / 100;
-          final parts = CurrencyFormatter.formatInr(
-            amount,
-            forceDecimals: true,
-          ).split('.');
-          return SplitDecimalAmount(
-            value: amount,
-            wholeFormattedText: parts.first,
-            decimalText: '.${parts.last}',
-            wholeStyle: type.displayMedium!.tabular.copyWith(
-              letterSpacing: -2,
-              fontWeight: FontWeight.w700,
-            ),
-            decimalStyle: type.headlineSmall!.tabular.copyWith(
-              color: context.folioTextSecondary,
-            ),
-          );
-        },
-      ),
-      const SizedBox(height: FolioSpacing.sm),
-      if (!widget.demo) ...[
-        actions(p),
-        const SizedBox(height: FolioSpacing.md),
-      ],
       if (known == 0)
         Align(
           alignment: Alignment.centerLeft,
@@ -495,16 +638,11 @@ class _DashboardState extends ConsumerState<Dashboard> {
           Row(
             spacing: FolioSpacing.sm,
             children: [
-              RadialTickGauge(
-                size: 68,
-                tickLength: 7,
-                tickWidth: 2,
-                tickCount: 36,
-                progress: p.due == 0 ? 1.0 : (p.cash / p.due).clamp(0.0, 1.0),
-                activeColor: context.folioAccent,
-                centerBuilder: (_, v) => Text(
-                  '${(100 * v).round()}%',
-                  style: type.labelSmall!.tabular,
+              MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.05,
+                child: TactileRadialTickGauge(
+                  size: 96,
+                  progress: p.due == 0 ? 1.0 : (p.cash / p.due).clamp(0.0, 1.0),
                 ),
               ),
               Expanded(
@@ -523,9 +661,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
                           color: context.folioSurface2,
                           borderRadius: BorderRadius.circular(FolioRadius.pill),
                         ),
-                        child: small(
-                          'Incomplete \u00B7 $unknown ${unknown == 1 ? "bank" : "banks"} unknown',
-                        ),
+                        child: small('$unknown unknown'),
                       ),
                     Text(
                       unknown == 0 && p.firstGap != null
@@ -539,6 +675,7 @@ class _DashboardState extends ConsumerState<Dashboard> {
             ],
           ),
         ]),
+      recentActivity(),
       const SizedBox(height: 12),
       Row(
         children: [
@@ -561,61 +698,8 @@ class _DashboardState extends ConsumerState<Dashboard> {
           onPressed: () => open(CardDetailScreen(cardId: c.id)),
           child: Text('Check imported payments \u00B7 ${c.last4}'),
         ),
-      ExpansionTile(
-        title: const Text('See calculation'),
-        trailing: const Icon(LucideIcons.chevronDown),
-        children: [
-          if (buffer != null)
-            Plot(
-              kind: PlotKind.coverage,
-              values: [p.cash.clamp(0, 0x7fffffffffffffff), p.due],
-              labels: [
-                'Liquid cash   ${_money(p.cash)}',
-                'Total due   ${_money(p.due)}',
-              ],
-              selected: coverage,
-              onSelect: (v) => setState(() => coverage = v),
-            ),
-          ListTile(
-            title: Text(
-              'Cash ${_money(p.cash)} less reserve ${_money(p.reserve)} and bills ${_money(p.due)}',
-              style: type.bodyMedium!.tabular,
-            ),
-            subtitle: const Text(
-              'Unbilled purchases and expected income are excluded. Missing balances make the projection incomplete.',
-            ),
-          ),
-          for (final b in p.banks)
-            ListTile(
-              title: Text(b.accountNickname),
-              subtitle: Text(
-                b.balanceKnown == false
-                    ? 'Balance unknown'
-                    : '${_money((b.currentBalance * 100).round())} \u00B7 ${b.lastBalanceSource} \u00B7 ${_day(b.balanceUpdatedAt)}',
-              ),
-            ),
-          if (p.income.isNotEmpty)
-            ListTile(
-              title: Text(
-                'With dated income, lowest cash ${_money((p.scenario.toList()..sort()).first)}',
-              ),
-              subtitle: Text(
-                p.income
-                    .map(
-                      (i) => '${_day(i.at)} ${i.payload} ${_money(i.paise!)}',
-                    )
-                    .join('\n'),
-              ),
-            ),
-          for (final e in timeline)
-            ListTile(
-              title: Text('${p.label(e)}  ${_money(e.amount)}'),
-              subtitle: Text(
-                '${_day(e.date)} \u00B7 ${p.banks.where((b) => b.id == p.funding(e)).firstOrNull?.accountNickname ?? "Unassigned"}',
-              ),
-            ),
-        ],
-      ),
+      TextButton(onPressed: calculation, child: const Text('See calculation')),
+      links(),
       for (final gap in p.gaps().entries)
         Text(
           '${p.banks.firstWhere((b) => b.id == gap.key).accountNickname} short ${_money(gap.value.$2)} on ${_day(gap.value.$1.date)} for ${p.label(gap.value.$1)}',
