@@ -1,11 +1,11 @@
-# Folio 3.0.3
+# Folio 3.0.4
 
 Folio is an offline Android wallet for cards, accounts, instalments and upcoming cash needs. It uses INR and stores financial records on the device.
 
 ## Installation
 
-1. Download **Folio-v3.0.3-arm64-v8a.apk** and its matching checksum from [Folio v3.0.3 on GitHub Releases](https://github.com/kumarsujita6/folio/releases/tag/v3.0.3) for 64-bit ARM Android (`arm64-v8a`) only. Check the paired SHA-256 file and signer using the [release guide](RELEASE.md).
-2. If you already use Folio, export an encrypted backup and keep the passphrase offline. If you installed a v3.0.x split APK, keep your current installation and wait for a higher version code. On compatible devices running v3.0.2, install this update without uninstalling or clearing storage.
+1. Download **Folio-v3.0.4-arm64-v8a.apk** and its matching checksum from [Folio v3.0.4 on GitHub Releases](https://github.com/kumarsujita6/folio/releases/tag/v3.0.4) for 64-bit ARM Android (`arm64-v8a`) only. Check the paired SHA-256 file and signer using the [release guide](RELEASE.md).
+2. If you already use Folio, export an encrypted backup and keep the passphrase offline. If you installed a v3.0.x split APK, keep your current installation and wait for a higher version code. On compatible devices running v3.0.3, install this update without uninstalling or clearing storage.
 3. Open the app and compare your balances and statements. Direct mail sync has been retired. Use the Android file picker or share a PDF from mail. Settings can remove old mail credentials without deleting imported statements.
 
 ## A first session

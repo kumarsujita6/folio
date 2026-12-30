@@ -295,28 +295,25 @@ abstract final class BillingCycleUtils {
         ? dayOnly(card.activeStatementDate!)
         : lastStatementDate(card.statementDay, today);
 
+    // A manual update does not make a reimport of the active bill historical.
+    if (!stmtDay.isBefore(activeStmt)) return false;
+    if (parsedDueDate != null) {
+      final activeDue =
+          card.activeDueDate ??
+          dueDateForStatement(
+            statementDate: activeStmt,
+            statementDay: card.statementDay,
+            dueDay: card.dueDay,
+          );
+      if (!dayOnly(parsedDueDate).isBefore(dayOnly(activeDue))) return false;
+    }
+
     // Strictly older than the card's active cycle (or scheduled cycle) by > 4 days.
     if (stmtDay.difference(activeStmt).inDays < -4) {
       return true;
     }
 
-    // Past due date while the card tracks a newer cycle or was manually updated
-    // more recently than this statement date.
-    if (parsedDueDate != null && dayOnly(parsedDueDate).isBefore(today)) {
-      final tracksNewerCycle =
-          card.activeStatementDate != null &&
-          dayOnly(card.activeStatementDate!).isAfter(stmtDay);
-      final manuallyUpdatedMoreRecently =
-          card.manualBillAnchorAt != null &&
-          card.manualBillAnchorAt!.isAfter(stmtDay);
-      if (tracksNewerCycle ||
-          manuallyUpdatedMoreRecently ||
-          activeStmt.isAfter(stmtDay)) {
-        return true;
-      }
-    }
-
-    return false;
+    return parsedDueDate != null && dayOnly(parsedDueDate).isBefore(today);
   }
 
   /// Returns payments applied strictly to the card's current billing cycle

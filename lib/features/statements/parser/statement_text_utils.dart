@@ -292,6 +292,10 @@ abstract final class StatementTextUtils {
     final lower = merchant.toLowerCase();
     final upper = merchant.toUpperCase();
 
+    if (RegExp(r'^GST\b(?:\s*$|\s+ON\b)', caseSensitive: false).hasMatch(merchant)) {
+      return 'GST on charges/EMI interest';
+    }
+    if (upper.contains('FUEL SURCHARGE')) return 'Fuel surcharge';
     if (upper.contains('MER EMI') && upper.contains('INT NBR')) {
       return 'EMI interest charge';
     }

@@ -1,5 +1,10 @@
 # Changes
 
+## 3.0.4+2024
+
+- Fixed Axis and similar PDF payment summaries, including wrapped columns, credit balances and statement periods. Excluded worked examples from summary fields.
+- Kept current bills out of archive-only mode and added review alerts for standalone GST and fuel surcharges.
+
 ## 3.0.3+2023
 
 - Improved light mode contrast, signed activity amounts, the spending legend and Planning cards.

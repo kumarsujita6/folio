@@ -1,3 +1,4 @@
+import 'payment_summary.dart';
 import 'pdf_text_normalizer.dart';
 import 'statement_models.dart';
 import 'statement_text_utils.dart';
@@ -21,9 +22,18 @@ abstract final class StatementHeaderExtractor {
   );
 
   static ParsedStatementHeader extract(String text, {String? fileName}) {
-    final normalized = PdfTextNormalizer.normalize(text);
-    final bank = StatementTextUtils.detectBank(normalized);
-    final last4 = StatementTextUtils.extractLast4(normalized) ??
+    final fullText = PdfTextNormalizer.normalize(text);
+    final fence = RegExp(
+      r'\b(?:end\s+of\s+statement|finance\s+charges?\s+calculation|'
+      r'schedule\s+of\s+charges|important\s+message|illustrative\s+example|'
+      r'sample\s+calculation|terms\s+(?:and|&)\s+conditions)\b',
+      caseSensitive: false,
+    ).firstMatch(fullText);
+    final normalized = fullText.substring(0, fence?.start);
+    final payment = PaymentSummary.parse(normalized);
+    final bank = StatementTextUtils.detectBank(fullText);
+    final last4 =
+        StatementTextUtils.extractLast4(fullText) ??
         StatementTextUtils.extractLast4FromFileName(fileName);
 
     // Filter out Past Dues aging strip lines for main due amount lookups.
@@ -32,55 +42,52 @@ abstract final class StatementHeaderExtractor {
         .where((line) => !_pastDuesLine.hasMatch(line))
         .join('\n');
 
-    final statementDate = _findDate(
-      normalized,
-      [
-        RegExp(
-          r'statement\s*(?:generation\s*)?date[^\n\dA-Za-z]{0,16}' + _dateGroup,
-          caseSensitive: false,
-        ),
-        RegExp(
-          r'bill\s*date[^\n\dA-Za-z]{0,16}' + _dateGroup,
-          caseSensitive: false,
-        ),
-        RegExp(
-          r'closing\s*date[^\n\dA-Za-z]{0,16}' + _dateGroup,
-          caseSensitive: false,
-        ),
-      ],
+    // Keep date ranges out of generic label lookups even for incomplete tables.
+    final standalone = normalized.replaceAll(
+      RegExp(
+        _dateGroup + r'\s*(?:-|\u2013|to)\s*' + _dateGroup,
+        caseSensitive: false,
+      ),
+      ' ',
     );
+    final statementDate = _findDate(standalone, [
+      RegExp(
+        r'statement\s*(?:generation\s*)?date[^\n\dA-Za-z]{0,16}' + _dateGroup,
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'bill\s*date[^\n\dA-Za-z]{0,16}' + _dateGroup,
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'closing\s*date[^\n\dA-Za-z]{0,16}' + _dateGroup,
+        caseSensitive: false,
+      ),
+    ]);
 
     final periodMatch = RegExp(
-      r'(?:billing|statement)\s*period[^\n\dA-Za-z]{0,16}' +
+      r'(?:billing|statement)\s*period[^\dA-Za-z]{0,16}' +
           _dateGroup +
-          r'[ \t]*(?:-|to)[ \t]*' +
+          r'\s*(?:-|\u2013|to)\s*' +
           _dateGroup,
       caseSensitive: false,
     ).firstMatch(normalized);
-    final periodStart = periodMatch != null
-        ? StatementTextUtils.parseDate(periodMatch.group(1))
-        : null;
-    final periodEnd = periodMatch != null
-        ? StatementTextUtils.parseDate(periodMatch.group(2))
-        : null;
+    final periodStart =
+        payment?.start ?? StatementTextUtils.parseDate(periodMatch?.group(1));
+    final periodEnd =
+        payment?.end ?? StatementTextUtils.parseDate(periodMatch?.group(2));
 
-    final dueDate = _findDate(
-      normalized,
-      [
-        RegExp(
-          r'payment\s*due\s*date[^\n\dA-Za-z]{0,16}' + _dateGroup,
-          caseSensitive: false,
-        ),
-        RegExp(
-          r'due\s*date[^\n\dA-Za-z]{0,16}' + _dateGroup,
-          caseSensitive: false,
-        ),
-        RegExp(
-          r'pay\s*by[^\n\dA-Za-z]{0,16}' + _dateGroup,
-          caseSensitive: false,
-        ),
-      ],
-    );
+    final dueDate = _findDate(standalone, [
+      RegExp(
+        r'payment\s*due\s*date[^\n\dA-Za-z]{0,16}' + _dateGroup,
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'due\s*date[^\n\dA-Za-z]{0,16}' + _dateGroup,
+        caseSensitive: false,
+      ),
+      RegExp(r'pay\s*by[^\n\dA-Za-z]{0,16}' + _dateGroup, caseSensitive: false),
+    ]);
 
     // Inline lookups first, explicitly ignoring Past Dues aging strip lines.
     final totalDue = _findAmount(
@@ -107,6 +114,7 @@ abstract final class StatementHeaderExtractor {
           caseSensitive: false,
         ),
       ],
+      payable: true,
     );
 
     final minDue = _findAmount(
@@ -130,6 +138,7 @@ abstract final class StatementHeaderExtractor {
           caseSensitive: false,
         ),
       ],
+      payable: true,
     );
 
     final creditLimit = _findAmount(
@@ -227,28 +236,42 @@ abstract final class StatementHeaderExtractor {
     final summaryBox = _extractHdfcSummaryEquationBlock(normalized);
     final limitsBox = _extractHdfcLimitsAndDueBlock(filteredForDues);
     final tableFallback = _extractFromTabularHeader(filteredForDues);
-    final twoLineDateFallback = _extractTwoLineLabeledDates(filteredForDues);
+    final twoLineDateFallback = _extractTwoLineLabeledDates(standalone);
 
-    final resolvedStmtDate = statementDate ??
-        twoLineDateFallback.statementDate ??
-        periodEnd ??
-        tableFallback.statementDate;
-    final candidateDueDate = dueDate ??
-        twoLineDateFallback.dueDate ??
-        limitsBox.dueDate ??
-        tableFallback.dueDate;
-    // Sanity guard: reject stale or far-future dates (>60 days after statementDate
-    // or earlier than statementDate), preventing EMI/offer/history date leaks.
-    final DateTime? resolvedDueDate = (candidateDueDate != null &&
-            resolvedStmtDate != null &&
-            (candidateDueDate.isBefore(resolvedStmtDate) ||
-                candidateDueDate.difference(resolvedStmtDate).inDays > 60))
-        ? null
-        : candidateDueDate;
+    final resolvedStmtDate =
+        payment?.generated ??
+        payment?.end ??
+        [statementDate, twoLineDateFallback.statementDate, periodEnd]
+            .whereType<DateTime>()
+            .where((date) => date != periodStart)
+            .firstOrNull;
+    // The generic two-line lookup can mistake a period endpoint for a date
+    // when all five labels are above one row of values.
+    final dueCandidates = payment != null
+        ? [payment.due]
+        : [dueDate, twoLineDateFallback.dueDate, limitsBox.dueDate, tableFallback.dueDate];
+    final resolvedDueDate = dueCandidates.whereType<DateTime>().where((date) {
+      if (date == periodStart) return false;
+      return resolvedStmtDate == null ||
+          (!date.isBefore(resolvedStmtDate) &&
+              date.difference(resolvedStmtDate).inDays <= 60);
+    }).firstOrNull;
     final resolvedTotalDue =
-        summaryBox.totalDue ?? totalDue ?? tableFallback.totalDue;
+        PaymentSummary.equationTotal(normalized) ??
+        payment?.total ??
+        summaryBox.totalDue ??
+        totalDue ??
+        tableFallback.totalDue;
     final resolvedMinDue =
-        minDue ?? limitsBox.minDue ?? tableFallback.minDue;
+        [payment?.minimum, minDue, limitsBox.minDue, tableFallback.minDue]
+            .whereType<double>()
+            .where(
+              (value) =>
+                  resolvedTotalDue == null ||
+                  resolvedTotalDue <= 0 ||
+                  value <= resolvedTotalDue,
+            )
+            .firstOrNull;
     final resolvedCreditLimit = creditLimit ?? limitsBox.creditLimit;
     final resolvedAvlCredit =
         availableCreditLimit ?? limitsBox.availableCreditLimit;
@@ -299,10 +322,19 @@ abstract final class StatementHeaderExtractor {
     return null;
   }
 
-  static double? _findAmount(String text, List<RegExp> patterns) {
+  static final _creditSuffix = RegExp(r'[ \t]*cr\b', caseSensitive: false);
+
+  static double? _findAmount(
+    String text,
+    List<RegExp> patterns, {
+    bool payable = false,
+  }) {
     for (final p in patterns) {
       final m = p.firstMatch(text);
       if (m != null) {
+        if (payable && _creditSuffix.matchAsPrefix(text, m.end) != null) {
+          return 0.0;
+        }
         final parsed = StatementTextUtils.parseAmount(m.group(1));
         if (parsed != null && parsed >= 0) return parsed;
       }
@@ -312,18 +344,16 @@ abstract final class StatementHeaderExtractor {
 
   /// Extracts values from the line directly beneath a tabular header line
   /// such as `Payment Due Date   Total Amount Due   Minimum Amount Due`.
-  static ({
-    DateTime? statementDate,
-    DateTime? dueDate,
-    double? totalDue,
-    double? minDue,
-  }) _extractFromTabularHeader(String text) {
+  static ({DateTime? dueDate, double? totalDue, double? minDue})
+  _extractFromTabularHeader(String text) {
     final lines = text.split('\n');
     for (var i = 0; i < lines.length - 1; i++) {
       final headerLine = lines[i].toLowerCase();
-      final hasDueHeader = headerLine.contains('payment due date') ||
+      final hasDueHeader =
+          headerLine.contains('payment due date') ||
           headerLine.contains('due date');
-      final hasTotalHeader = headerLine.contains('total due') ||
+      final hasTotalHeader =
+          headerLine.contains('total due') ||
           headerLine.contains('total amount due') ||
           headerLine.contains('total dues');
       if (!hasDueHeader || !hasTotalHeader) continue;
@@ -334,8 +364,9 @@ abstract final class StatementHeaderExtractor {
           ? StatementTextUtils.parseDate(dateMatch.group(1))
           : null;
 
-      final remainder =
-          dateMatch != null ? valueLine.substring(dateMatch.end) : valueLine;
+      final remainder = dateMatch != null
+          ? valueLine.substring(dateMatch.end)
+          : valueLine;
       final amounts = RegExp(r'[0-9][0-9,]*(?:\.\d{1,2})?')
           .allMatches(remainder)
           .map((m) => StatementTextUtils.parseAmount(m.group(0)))
@@ -343,13 +374,12 @@ abstract final class StatementHeaderExtractor {
           .toList();
 
       return (
-        statementDate: null,
         dueDate: dueDate,
         totalDue: amounts.isNotEmpty ? amounts.first : null,
         minDue: amounts.length >= 2 ? amounts[1] : null,
       );
     }
-    return (statementDate: null, dueDate: null, totalDue: null, minDue: null);
+    return (dueDate: null, totalDue: null, minDue: null);
   }
 
   /// Matches the modern 3-to-4-line HDFC equation summary block:
